@@ -16,7 +16,7 @@ pub struct Shown {
     pub count: usize,
     /// How many changes are not saved yet.
     pub changes: usize,
-    /// Those that they take elsewhere or make evolve.
+    /// Those that they take elsewhere or make another.
     pub trips: Vec<Trip>,
     /// The saves that a former change did not reach.
     pub given_up: Vec<PathBuf>,
@@ -43,6 +43,8 @@ pub struct ShownCreature {
     pub twin: Option<TwinAt>,
     /// What the check says of the one of the player, for its copy in a game.
     pub original: Option<Verdict>,
+    /// The player changed what no game lets them change.
+    pub is_edited: bool,
 }
 
 /// What is told about where a creature comes from.
@@ -85,7 +87,7 @@ pub struct Absent {
     pub description: Description,
 }
 
-/// A creature that the unsaved changes take elsewhere or make evolve.
+/// A creature that the unsaved changes take elsewhere or make another.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Trip {
     pub description: Description,
@@ -113,7 +115,11 @@ pub struct Trip {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Destination {
     /// It evolves where it is.
-    Nowhere,
+    Evolved,
+    /// It has something that no game gave it.
+    Edited,
+    /// It has nothing that no game gave it any more.
+    Restored,
     Home,
     Game(usize),
     /// The one of this game leaves it, and took the place of the one at home, or not.
@@ -124,10 +130,11 @@ pub enum Destination {
 }
 
 impl Trip {
-    fn evolution(former: &Description, now: &Description) -> Self {
+    /// For one that changes where it is.
+    fn on_the_spot(to: Destination, now: &Description) -> Self {
         Self {
             description: now.clone(),
-            to: Destination::Nowhere,
+            to,
             moves: now.moves.clone(),
             waiting_moves: Vec::new(),
             waiting_item: None,
@@ -137,7 +144,7 @@ impl Trip {
             puts_item_down: false,
             learned_moves: 0,
             is_recalled: false,
-            former: Some(former.clone()),
+            former: None,
         }
     }
 }
@@ -151,6 +158,7 @@ impl Shown {
                 slots.push(match held {
                     None => ShownSlot::Empty,
                     Some(id) => ShownSlot::Held(Box::new(ShownCreature {
+                        is_edited: is_edited(session, id),
                         description: session.describe(id)?.clone(),
                         twin: None,
                         original: None,
@@ -242,6 +250,7 @@ impl ShownGame {
                     Slot::Empty => ShownSlot::Empty,
                     Slot::Unreadable => ShownSlot::Unreadable,
                     Slot::Held(resident) => ShownSlot::Held(Box::new(ShownCreature {
+                        is_edited: resident.entry.is_some_and(|id| is_edited(session, id)),
                         description: resident.description.clone(),
                         twin: resident.twin.map(|id| session.twin_at(id, index)),
                         original: resident.entry.and_then(|id| verdicts.get(&id).copied()),
@@ -277,6 +286,14 @@ impl ShownBox {
     }
 }
 
+fn is_edited<F>(session: &Session<F>, id: EntryId) -> bool
+where
+    F: Family,
+{
+    let entry = session.collection().entries.get(&id);
+    entry.is_some_and(|entry| entry.unedited.is_some())
+}
+
 fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
     let mut left = BTreeMap::new();
     let mut put_down = BTreeSet::new();
@@ -285,6 +302,7 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
     // Those of a game that took the place of the ones of the player: they are not told twice.
     let mut taken = BTreeSet::new();
     let mut arrivals = Vec::new();
+    let mut edited = BTreeSet::new();
     let mut evolved = Vec::new();
     for journey in session.journeys() {
         match journey {
@@ -328,16 +346,34 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
                     arrivals.push((*entry, Destination::Settled { game, replaced }, None));
                 }
             }
+            Journey::Edited(entry) => {
+                edited.insert(*entry);
+            }
             Journey::Evolved {
                 game,
                 to,
                 former,
                 now,
                 ..
-            } => evolved.push((game, to, Trip::evolution(former, now))),
+            } => evolved.push((
+                game,
+                to,
+                Trip {
+                    former: Some((**former).clone()),
+                    ..Trip::on_the_spot(Destination::Evolved, now)
+                },
+            )),
         }
     }
     let mut trips: Vec<_> = evolved.into_iter().map(|(_, _, trip)| trip).collect();
+    for id in edited {
+        let to = if is_edited(session, id) {
+            Destination::Edited
+        } else {
+            Destination::Restored
+        };
+        trips.push(Trip::on_the_spot(to, session.describe(id)?));
+    }
     arrivals.extend(
         session
             .arrivals()

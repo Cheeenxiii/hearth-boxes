@@ -95,7 +95,7 @@ Screen {
             spacing: root.metrics.space3
 
             Repeater {
-                model: root.egg ? [] : [...(root.one.types ?? []).map(type => Words.type(type)), root.one.shiny ? qsTr("Shiny") : ""].filter(tag => tag !== "")
+                model: root.egg ? [] : [...(root.one.types ?? []).map(type => Words.type(type)), root.one.shiny ? qsTr("Shiny") : "", root.one.edited ? qsTr("Changed") : ""].filter(tag => tag !== "")
 
                 delegate: Tag {
                     required property string modelData

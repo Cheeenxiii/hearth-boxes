@@ -9,8 +9,9 @@ use thiserror::Error;
 use crate::collection::{self, Apart, Collection, Entry, EntryId, HomeBox, LeftItem, Loan, Visit};
 use crate::family::{
     self, Answer, Book, BookSlot, BoxContent, Bytes, Creature, Departure, Description, Family,
-    Refusal, Request, Stay,
+    Move, Refusal, Request, Stay, Trait,
 };
+use crate::sorting::plain;
 use crate::vault::{self, Change, Digest, Vault};
 
 /// The name of the file with the boxes of the player, for [`Vault::open`].
@@ -130,6 +131,20 @@ pub enum IfEarlier {
     TakeEarlier,
 }
 
+/// What the player does to a creature that no game would.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edit {
+    Change {
+        changed: Trait,
+        /// How many steps, forward or back.
+        by: i32,
+    },
+    /// Puts a move in a slot; 0 empties it.
+    Teach { slot: usize, number: u16 },
+    /// Gives it back what it had before the first change.
+    Restore,
+}
+
 /// What the player has to know about a creature that changed games.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Journey {
@@ -154,6 +169,8 @@ pub enum Journey {
         game: usize,
         replaced: bool,
     },
+    /// The player changed what no game lets them change, or gave it back.
+    Edited(EntryId),
     /// It evolved where it is, as if it had been traded.
     Evolved {
         /// `None` for the boxes of the player.
@@ -512,6 +529,7 @@ impl<F: Family> Session<F> {
             Journey::CameBack { .. }
             | Journey::Recalled { .. }
             | Journey::Settled { .. }
+            | Journey::Edited(_)
             | Journey::Evolved { .. } => None,
         }))
     }
@@ -691,6 +709,91 @@ impl<F: Family> Session<F> {
             }
         }
         Ok(())
+    }
+
+    /// Changes a creature of the player, in the same change as the one before if it `goes_on`. The
+    /// games find it when it goes there. Nothing happens when no creature can be like this.
+    pub fn edit(&mut self, place: Place, edit: Edit, goes_on: bool) -> Result<(), Error> {
+        let id = self.at_home(place)?;
+        let mut entry = self.collection.entries[&id].clone();
+        let creature = &entry.original;
+        let answer = match (edit, &entry.unedited) {
+            (Edit::Change { changed, by }, _) => self.family.ask(&Request::Edit {
+                creature,
+                changed,
+                by,
+            })?,
+            (Edit::Teach { slot, number }, _) => self.family.ask(&Request::Teach {
+                creature,
+                slot,
+                number,
+            })?,
+            (Edit::Restore, Some(former)) => {
+                self.family.ask(&Request::Restore { creature, former })?
+            }
+            (Edit::Restore, None) => return Ok(()),
+        };
+        let Some(edited) = answer.edited.filter(|edited| edited != creature) else {
+            return Ok(());
+        };
+        let former = mem::replace(&mut entry.original, edited);
+        entry.unedited = match edit {
+            Edit::Restore => None,
+            Edit::Change { .. } | Edit::Teach { .. } => entry.unedited.or(Some(former)),
+        };
+        let mut step = self.begin(Plan::of(id, entry));
+        step.journeys.push(Journey::Edited(id));
+        step.goes_on = goes_on;
+        self.steps.push(step);
+        Ok(())
+    }
+
+    /// Every move that a creature of the player can have, by name.
+    pub fn moves_for(&mut self, place: Place) -> Result<Vec<Move>, Error> {
+        let id = self.at_home(place)?;
+        let request = Request::Moves {
+            creature: &self.collection.entries[&id].original,
+            language: &self.language,
+        };
+        let mut moves = expect(self.family.ask(&request)?.moves, "list of moves")?;
+        moves.sort_by_cached_key(|one| plain(&one.name));
+        Ok(moves)
+    }
+
+    /// Makes another creature that is the same in everything, and that no game knows. Returns where
+    /// it is.
+    pub fn duplicate(&mut self, place: Place) -> Result<Place, Error> {
+        let id = self.at_home(place)?;
+        let nowhere = Error::Blocked(Blocked::Nowhere);
+        let to = self.free_place().ok_or(nowhere)?;
+        let former = &self.collection.entries[&id];
+        let entry = Entry {
+            original: former.original.clone(),
+            visits: BTreeMap::new(),
+            loan: None,
+            left_items: Vec::new(),
+            apart: former.apart.clone(),
+            unedited: former.unedited.clone(),
+        };
+        let twin = self.collection.new_id();
+        let mut step = self.begin(Plan::of(twin, entry));
+        self.keep_box(&mut step, to.within);
+        self.put(Filling::Home {
+            index: to.within.index(),
+            slot: to.slot,
+            held: Some(twin),
+        });
+        self.settle(to.within);
+        self.steps.push(step);
+        Ok(to)
+    }
+
+    fn at_home(&self, place: Place) -> Result<EntryId, Error> {
+        self.check(place)?;
+        match self.content(place) {
+            Some(Content::Home(id)) => Ok(id),
+            _ => Err(Error::Blocked(Blocked::Nowhere)),
+        }
     }
 
     /// The first free slot of the boxes of the player.
@@ -1117,6 +1220,7 @@ impl<F: Family> Session<F> {
                     loan: None,
                     left_items: Vec::new(),
                     apart: Vec::new(),
+                    unedited: None,
                 };
                 let visit = Visit {
                     game: self.games[game].book.game.clone(),

@@ -118,7 +118,7 @@ impl PartialOrd for Directed {
 }
 
 /// Without capitals and accents, as a dictionary compares words.
-fn plain(name: &str) -> String {
+pub fn plain(name: &str) -> String {
     name.nfd()
         .filter(|one| !is_combining_mark(*one))
         .flat_map(char::to_lowercase)
@@ -152,6 +152,7 @@ mod tests {
             move_types: Vec::new(),
             stats: Vec::new(),
             genes: Vec::new(),
+            max_gene: 31,
             training: Vec::new(),
             checkup: Checkup {
                 verdict: Verdict::Possible,

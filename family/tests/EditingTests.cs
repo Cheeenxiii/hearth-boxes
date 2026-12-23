@@ -1,0 +1,142 @@
+using PKHeX.Core;
+
+namespace Hearth.Boxes.Family.Tests;
+
+public class EditingTests
+{
+    private const int Speed = 5;
+
+    public static TheoryData<string, Species> Creatures => new()
+    {
+        { "red-blue", Species.Pikachu },
+        { "crystal", Species.Haunter },
+        { "emerald", Species.Ralts },
+        { "emerald", Species.Unown },
+        { "platinum", Species.Machop },
+        { "platinum", Species.Azurill },
+        { "black-white", Species.Machop },
+        { "black-white", Species.Magnemite },
+    };
+
+    [Theory]
+    [MemberData(nameof(Creatures))]
+    public void OnlyWhatIsChangedChanges(string game, Species species)
+    {
+        for (var seed = 0; seed < 20; seed++)
+        {
+            var creature = Specimen.Of(Game.Of(game), (ushort)species, seed: seed);
+            var before = Describe.Of(creature, "en");
+            if (Editing.Change(creature, Trait.Shiny, 0, 1) is { } shiny)
+            {
+                var after = Describe.Of(shiny, "en");
+                Assert.NotEqual(before.Shiny, after.Shiny);
+                if (creature.Format >= 3)
+                    AssertSame(before, after with { Shiny = before.Shiny });
+            }
+            else
+            {
+                // A few of them cannot be shiny.
+                Assert.Equal(Species.Unown, species);
+            }
+            if (creature.Format < 3)
+                continue;
+            var nature = Editing.Change(creature, Trait.Nature, 0, -1)!;
+            Assert.Equal(((int)creature.Nature + 24) % 25, (int)nature.Nature);
+            AssertSame(before, Describe.Of(nature, "en") with { Nature = before.Nature });
+            Assert.True(EntityGender.GetFromPID((ushort)species, nature.PID) == nature.Gender);
+            var ability = Editing.Change(creature, Trait.Ability, 0, 1)!;
+            AssertSame(before, Describe.Of(ability, "en") with { Ability = before.Ability });
+        }
+    }
+
+    [Fact]
+    public void EveryAbilityComesInItsTurn()
+    {
+        var creature = Specimen.Of(Game.Of("black-white"), (ushort)Species.Machop);
+        var seen = new List<int>();
+        for (var step = 0; step < 6; step++)
+        {
+            creature = Editing.Change(creature, Trait.Ability, 0, 1)!;
+            seen.Add(creature.Ability);
+        }
+        Assert.Equal(3, seen.Distinct().Count());
+        Assert.Equal(seen.Take(3), seen.Skip(3));
+    }
+
+    [Theory]
+    [MemberData(nameof(Creatures))]
+    public void AGeneStopsAtItsEnds(string game, Species species)
+    {
+        var creature = Specimen.Of(Game.Of(game), (ushort)species);
+        var most = Editing.Change(creature, Trait.Gene, Speed, 99)!;
+        Assert.Equal(creature.MaxIV, most.IV_SPE);
+        Assert.Equal(0, Editing.Change(most, Trait.Gene, Speed, -99)!.IV_SPE);
+        Assert.Equal(creature.PID, most.PID);
+    }
+
+    [Theory]
+    [InlineData("emerald", "emerald")]
+    [InlineData("emerald", "platinum")]
+    [InlineData("platinum", "emerald")]
+    [InlineData("black-white", "emerald")]
+    [InlineData("emerald", "black-white")]
+    [InlineData("crystal", "red-blue")]
+    public void AGameFindsWhatWasChangedSinceItsCopyLeft(string home, string away)
+    {
+        var original = Specimen.Of(Game.Of(home), (ushort)Species.Machop);
+        var game = Game.Of(away);
+        var last = Travel.Depart(original, game).Copy;
+        var edited = Editing.Change(original, Trait.Shiny, 0, 1)!;
+        edited = Editing.Change(edited, Trait.Gene, Speed, 99)!;
+        if (edited.Format >= 3)
+            edited = Editing.Change(edited, Trait.Nature, 0, 1)!;
+        var copy = Travel.Depart(edited, game, new Stay(original, last, ItemStays: false)).Copy;
+        Assert.Equal(edited.IsShiny, copy.IsShiny);
+        Assert.Equal(edited.IV_SPE, copy.IV_SPE);
+        if (edited.Format >= 3)
+        {
+            Assert.Equal(edited.Nature, copy.Nature);
+            Assert.Equal(edited.Gender, copy.Gender);
+        }
+
+        // Back as it was, for both.
+        var restored = Editing.Restore(edited, original);
+        Assert.Equal(original.Data.ToArray(), restored.Data.ToArray());
+        var again = Travel.Depart(restored, game, new Stay(edited, copy, ItemStays: false)).Copy;
+        Assert.Equal(last.IsShiny, again.IsShiny);
+        Assert.Equal(last.IV_SPE, again.IV_SPE);
+        if (original.Format == last.Format)
+            Assert.Equal(last.PID, again.PID);
+    }
+
+    [Fact]
+    public void AnEggIsLeftAlone()
+    {
+        var egg = Specimen.Of(Game.Of("emerald"), (ushort)Species.Pichu);
+        egg.IsEgg = true;
+        Assert.Null(Editing.Change(egg, Trait.Shiny, 0, 1));
+    }
+
+    [Fact]
+    public void AMoveTakesThePlaceOfAnother()
+    {
+        var creature = Specimen.Of(Game.Of("emerald"), (ushort)Species.Pikachu);
+        var second = creature.Move2;
+        creature.Move1_PPUps = 3;
+        var taught = Editing.Teach(creature, 0, (ushort)Move.Surf);
+        Assert.Equal([(ushort)Move.Surf, second, 0, 0], taught.Moves);
+        Assert.Equal((0, 15), (taught.Move1_PPUps, taught.Move1_PP));
+        // One that is forgotten leaves no hole.
+        Assert.Equal([second, 0, 0, 0], Editing.Teach(taught, 0, 0).Moves);
+        Assert.Equal((int)Move.PsychoBoost, Describe.MovesFor(creature, "en").Length);
+    }
+
+    private static void AssertSame(Description before, Description after)
+    {
+        var (one, other) = (Rest(before), Rest(after));
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(one), System.Text.Json.JsonSerializer.Serialize(other));
+        // The number is the identity, the nature changes the values, and the check is another matter.
+        static Description Rest(Description description) =>
+            description with { Identity = "", Stats = [], Checkup = new Checkup(Verdict.Possible, []) };
+    }
+}

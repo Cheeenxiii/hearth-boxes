@@ -7,7 +7,7 @@ internal static class Describe
     private static readonly string[] Languages = ["en", "fr", "de", "es", "it", "ja", "ko"];
 
     // The order in which the games show them, and that in which PKHeX.Core counts them: speed comes fourth.
-    private static readonly int[] StatOrder = [0, 1, 2, 4, 5, 3];
+    public static readonly int[] StatOrder = [0, 1, 2, 4, 5, 3];
     private static readonly string[] TypeNames =
     [
         "normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel",
@@ -40,9 +40,21 @@ internal static class Describe
             [.. moves.Select(move => TypeNames[MoveInfo.GetType(move, creature.Context)])],
             Stats(creature),
             [.. StatOrder.Select(creature.GetIV)],
+            creature.MaxIV,
             [.. StatOrder.Select(creature.GetEV)],
             Checkup.Of(creature),
             Evolution(creature, names));
+    }
+
+    /// <summary>Every move of the generation of a creature.</summary>
+    public static MoveEntry[] MovesFor(PKM creature, string language)
+    {
+        var names = GameInfo.GetStrings(Languages.Contains(language) ? language : "en");
+        return
+        [
+            .. Enumerable.Range(1, creature.MaxMoveID).Select(move =>
+                new MoveEntry(move, Name(names.Move, move), TypeNames[MoveInfo.GetType((ushort)move, creature.Context)])),
+        ];
     }
 
     private static Evolution? Evolution(PKM creature, GameStrings names) => TradeEvolution.Of(creature) is { } evolution

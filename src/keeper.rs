@@ -8,8 +8,8 @@ use std::{fs, io};
 use tracing::{error, info, warn};
 
 use crate::collection::EntryId;
-use crate::family::{self, Book, Bytes, Family, Request};
-use crate::session::{self, Blocked, Elsewhere, IfEarlier, Place, Session, Stayed, TwinAt};
+use crate::family::{self, Book, Bytes, Family, Move, Request};
+use crate::session::{self, Blocked, Edit, Elsewhere, IfEarlier, Place, Session, Stayed, TwinAt};
 use crate::shelf::{self, Shelf};
 use crate::shown::{Cost, Passage, Shown, Trip};
 use crate::vault;
@@ -34,6 +34,16 @@ pub enum Order {
     Recall(EntryId),
     /// Makes a creature evolve as a trade would.
     Evolve(Place),
+    /// Changes a creature of the player, in the same change as the one before if it `goes_on`.
+    Edit {
+        place: Place,
+        edit: Edit,
+        goes_on: bool,
+    },
+    /// Lists every move that a creature of the player can have.
+    ListMoves(Place),
+    /// Makes another creature that is the same in everything.
+    Duplicate(Place),
     Undo,
     Save,
 }
@@ -80,8 +90,10 @@ pub enum Report {
         shown: Shown,
         stayed: Vec<Stayed>,
     },
-    /// A creature is back in the boxes of the player.
-    Recalled {
+    /// Every move that the creature can have, by name.
+    Moves(Vec<Move>),
+    /// A creature is back in the boxes of the player, or is new there.
+    Arrived {
         shown: Shown,
         to: Place,
     },
@@ -171,6 +183,16 @@ impl<F: Family> Keeper<F> {
                 .session
                 .evolve(place)
                 .and_then(|()| self.changed(Vec::new())),
+            Order::Edit {
+                place,
+                edit,
+                goes_on,
+            } => self
+                .session
+                .edit(place, edit, goes_on)
+                .and_then(|()| self.changed(Vec::new())),
+            Order::ListMoves(place) => self.session.moves_for(place).map(Report::Moves),
+            Order::Duplicate(place) => self.duplicate(place),
             Order::Undo => {
                 self.session.undo();
                 self.changed(Vec::new())
@@ -279,7 +301,13 @@ impl<F: Family> Keeper<F> {
         let to = self.session.free_place().ok_or(nowhere)?;
         self.session.recall(id, to)?;
         let shown = Shown::of(&mut self.session)?;
-        Ok(Report::Recalled { shown, to })
+        Ok(Report::Arrived { shown, to })
+    }
+
+    fn duplicate(&mut self, place: Place) -> Result<Report, session::Error> {
+        let to = self.session.duplicate(place)?;
+        let shown = Shown::of(&mut self.session)?;
+        Ok(Report::Arrived { shown, to })
     }
 
     fn tell(&mut self, place: Place) -> Report {

@@ -141,6 +141,7 @@ internal static class Travel
         {
             SetForm(result, after.Form);
         }
+        Editing.Carry(before, after, result);
         if (after.EXP != before.EXP)
             result.EXP = after.EXP;
         if (after.Nickname != before.Nickname && (after.IsNicknamed || before.IsNicknamed))
@@ -204,7 +205,7 @@ internal static class Travel
     }
 
     /// <summary>Generation 3 only writes the slot of the ability. The next ones also write the ability itself.</summary>
-    private static void SetAbility(PKM creature, int slot) =>
+    public static void SetAbility(PKM creature, int slot) =>
         creature.Ability = creature.PersonalInfo.GetAbilityAtIndex(Math.Min(slot, creature.PersonalInfo.AbilityCount - 1));
 
     private static PKM Convert(PKM original, int generation) =>
@@ -308,14 +309,18 @@ internal static class Travel
             creature.Species,
             creature.Nature,
             info.IsDualGender ? creature.Gender : null,
-            creature.Species == (int)Species.Azurill ? EntityGender.GetFromPID((ushort)Species.Marill, creature.PID) : null,
+            EvolvedGenderOf(creature),
             HasTwoAbilities(info) ? HasSecondAbility(creature, info) : null,
             generation == 3 && creature.Species == (int)Species.Unown ? creature.Form : null,
             (ushort)(creature.TID16 ^ creature.SID16),
             creature.IsShiny));
     }
 
-    private static bool HasTwoAbilities(IPersonalInfo info) => info is IPersonalAbility12 { IsAbility12Same: false };
+    /// <summary>The sex that an Azurill takes when it evolves.</summary>
+    public static byte? EvolvedGenderOf(PKM creature) =>
+        creature.Species == (int)Species.Azurill ? EntityGender.GetFromPID((ushort)Species.Marill, creature.PID) : null;
+
+    public static bool HasTwoAbilities(IPersonalInfo info) => info is IPersonalAbility12 { IsAbility12Same: false };
 
     private static bool HasSecondAbility(PKM creature, IPersonalInfo older) =>
         HasTwoAbilities(older) && older.GetIndexOfAbility(creature.Ability) switch

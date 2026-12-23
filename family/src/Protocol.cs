@@ -12,6 +12,10 @@ namespace Hearth.Boxes.Family;
 [JsonDerivedType(typeof(DepartRequest), "depart")]
 [JsonDerivedType(typeof(CarryRequest), "carry")]
 [JsonDerivedType(typeof(EvolveRequest), "evolve")]
+[JsonDerivedType(typeof(EditRequest), "edit")]
+[JsonDerivedType(typeof(MovesRequest), "moves")]
+[JsonDerivedType(typeof(TeachRequest), "teach")]
+[JsonDerivedType(typeof(RestoreRequest), "restore")]
 [JsonDerivedType(typeof(WriteRequest), "write")]
 [JsonDerivedType(typeof(PicturesRequest), "pictures")]
 internal abstract record Request;
@@ -37,6 +41,14 @@ internal sealed record Visit(Creature Original, Creature Copy, bool ItemStays);
 internal sealed record CarryRequest(Creature Original, Creature Left, Creature Back, bool ItemStayed) : Request;
 
 internal sealed record EvolveRequest(Creature Creature) : Request;
+
+internal sealed record EditRequest(Creature Creature, Trait Trait, int By, int Stat = 0) : Request;
+
+internal sealed record MovesRequest(Creature Creature, string Language) : Request;
+
+internal sealed record TeachRequest(Creature Creature, int Slot, ushort Move) : Request;
+
+internal sealed record RestoreRequest(Creature Creature, Creature Former) : Request;
 
 internal sealed record WriteRequest(byte[] Save, BoxContent[] Boxes) : Request;
 
@@ -64,11 +76,18 @@ internal sealed record Answer
     /// <summary>Absent when a trade would not start any evolution.</summary>
     public Creature? Evolved { get; init; }
 
+    /// <summary>Absent when no creature can be like this.</summary>
+    public Creature? Edited { get; init; }
+
+    public MoveEntry[]? Moves { get; init; }
+
     public byte[]? Save { get; init; }
 
     /// <summary>How many there are.</summary>
     public int? Pictures { get; init; }
 }
+
+internal sealed record MoveEntry(int Number, string Name, string Type);
 
 internal sealed record GameEntry(string Id, int Generation);
 
@@ -121,6 +140,7 @@ internal sealed record Description(
     string[] MoveTypes,
     int[] Stats,
     int[] Genes,
+    int MaxGene,
     int[] Training,
     Checkup Checkup,
     Evolution? Evolution);

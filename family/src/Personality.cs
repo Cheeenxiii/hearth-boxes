@@ -4,8 +4,8 @@ namespace Hearth.Boxes.Family;
 
 /// <summary>
 /// The number that generations 3 and 4 read the nature, the gender, the ability, the colour and the letter of a
-/// creature from. Generation 5 keeps the nature and the ability apart, so its creatures may need another number to
-/// look the same in an older game.
+/// creature from. Generation 5 keeps the nature apart, so its creatures may need another number to look the same in an
+/// older game.
 /// </summary>
 internal static class Personality
 {
@@ -13,7 +13,17 @@ internal static class Personality
     /// What a creature has to look like. A null is something that the number does not decide. An Azurill can change sex
     /// when it becomes a Marill, and has to become the same one everywhere.
     /// </summary>
-    public readonly record struct Look(ushort Species, Nature Nature, byte? Gender, byte? EvolvedGender, bool? SecondAbility, byte? Letter, ushort Trainer, bool Shiny);
+    /// <param name="AbilityBit">The place in the number of the bit that tells which ability it is.</param>
+    public readonly record struct Look(
+        ushort Species,
+        Nature? Nature,
+        byte? Gender,
+        byte? EvolvedGender,
+        bool? SecondAbility,
+        byte? Letter,
+        ushort Trainer,
+        bool Shiny,
+        int AbilityBit = 0);
 
     // The rarest look that a number can have without the colour is about one in 700: this many tries always find it.
     private const int OrdinaryTries = 1 << 20;
@@ -51,9 +61,9 @@ internal static class Personality
     }
 
     private static bool Fits(uint number, Look look) =>
-        number % 25 == (uint)look.Nature
+        (look.Nature is not { } nature || number % 25 == (uint)nature)
         && IsShiny(number, look.Trainer) == look.Shiny
-        && (look.SecondAbility is not { } second || (number & 1) == (second ? 1u : 0u))
+        && (look.SecondAbility is not { } second || ((number >> look.AbilityBit) & 1) == (second ? 1u : 0u))
         && (look.Gender is not { } gender || EntityGender.GetFromPID(look.Species, number) == gender)
         && (look.EvolvedGender is not { } evolved || EntityGender.GetFromPID((ushort)Species.Marill, number) == evolved)
         && (look.Letter is not { } letter || EntityPID.GetUnownForm3(number) == letter);

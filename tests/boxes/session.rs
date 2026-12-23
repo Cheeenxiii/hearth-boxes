@@ -979,7 +979,7 @@ fn an_evolution_is_told_if_the_creature_that_evolved_stays() -> Result {
     session.evolve(game(0, 0))?;
     session.exchange(game(0, 0), home(0, 4))?;
     session.exchange(home(0, 4), game(0, 0))?;
-    assert_eq!(told(&mut session)?, [(Destination::Nowhere, true)]);
+    assert_eq!(told(&mut session)?, [(Destination::Evolved, true)]);
     while session.undo() {}
 
     // A former save comes back, and the player keeps the one at home.
@@ -1004,7 +1004,7 @@ fn an_evolution_is_told_if_the_creature_that_evolved_stays() -> Result {
     session.settle_twin(game(0, 0), IfEarlier::KeepOriginal)?;
     assert_eq!(
         told(&mut session)?,
-        [(Destination::Nowhere, true), (settled, false)]
+        [(Destination::Evolved, true), (settled, false)]
     );
     Ok(())
 }

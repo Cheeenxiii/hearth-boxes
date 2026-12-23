@@ -2,6 +2,7 @@
 //! to the keeper and takes its reports.
 
 mod boxes;
+mod edit;
 mod review;
 mod search;
 mod sheet;
@@ -11,6 +12,7 @@ use std::path::{Path, PathBuf};
 use hearth_controller::buttons::Button;
 
 pub use boxes::{Act, Boxes, COLUMNS, Cell, Hand, Note, Side};
+pub use edit::{Editor, Line, lines};
 pub use review::Review;
 use search::Candidate;
 pub use search::{COLUMNS as SEARCH_COLUMNS, Row, Search};
@@ -29,6 +31,15 @@ pub struct Folders {
     pub inside: Vec<PathBuf>,
     /// 0 chooses the folder itself.
     pub focus: usize,
+}
+
+/// What is kept from one time to the next.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Kept {
+    /// The folder of the saves, once the player chose it.
+    pub folder: Option<PathBuf>,
+    /// The player can change on their creatures what no game lets them change.
+    pub cheating: bool,
 }
 
 #[derive(Debug, Default)]
@@ -76,6 +87,11 @@ pub enum Page {
     Sheet,
     /// Whether a real game could have made it.
     Check,
+    Settings,
+    /// Changes on a creature what no game lets the player change.
+    Edit,
+    /// The moves of that creature.
+    Moves,
 }
 
 /// An entry of the options.
@@ -86,10 +102,16 @@ pub enum Choice {
     TakeSeveral,
     /// Makes it evolve as a trade would, once [`Over::Evolving`] is answered.
     Evolve,
+    /// Shows [`Page::Edit`].
+    Edit,
+    /// Makes another one that is the same in everything.
+    Duplicate,
     Undo,
     /// Shows [`Page::Absent`].
     Find,
     ChangeFolder,
+    /// Shows [`Page::Settings`].
+    Settings,
 }
 
 /// What stands over the page, and takes the buttons.
@@ -139,8 +161,9 @@ pub struct Desk {
     trying: usize,
     /// How many of the saves that were given up the player knows of.
     told: usize,
-    /// The folder of the saves, once the player chose it.
-    folder: Option<PathBuf>,
+    /// The last one, which its pages still show as they go.
+    editor: Option<Editor>,
+    kept: Kept,
     /// An order whose report will change what is shown: the buttons wait for it.
     waiting: Option<Waiting>,
     orders: Vec<Order>,
@@ -165,7 +188,7 @@ pub enum Waiting {
 
 impl Desk {
     /// Without a folder, the player starts by choosing it, from `home`.
-    pub fn new(folder: Option<PathBuf>, home: PathBuf) -> Self {
+    pub fn new(kept: Kept, home: PathBuf) -> Self {
         let mut desk = Self {
             page: Page::Games,
             over: None,
@@ -182,12 +205,13 @@ impl Desk {
             sheet: None,
             trying: 0,
             told: 0,
-            folder,
+            editor: None,
+            kept,
             waiting: None,
             orders: Vec::new(),
             has_left: false,
         };
-        if desk.folder.is_some() {
+        if desk.kept.folder.is_some() {
             desk.look();
         } else {
             desk.list_folders(home);
@@ -202,7 +226,7 @@ impl Desk {
             over: Some(Over::Failed(failure)),
             waiting: None,
             orders: Vec::new(),
-            ..Self::new(None, PathBuf::from("/"))
+            ..Self::new(Kept::default(), PathBuf::from("/"))
         }
     }
 
@@ -275,8 +299,12 @@ impl Desk {
         self.absent
     }
 
-    pub fn folder(&self) -> Option<&PathBuf> {
-        self.folder.as_ref()
+    pub fn kept(&self) -> &Kept {
+        &self.kept
+    }
+
+    pub fn editor(&self) -> Option<&Editor> {
+        self.editor.as_ref()
     }
 
     pub fn waiting(&self) -> Option<Waiting> {
@@ -295,7 +323,7 @@ impl Desk {
     /// The options of the page.
     pub fn choices(&self) -> Vec<Choice> {
         match self.page {
-            Page::Games => vec![Choice::ChangeFolder],
+            Page::Games => vec![Choice::ChangeFolder, Choice::Settings],
             Page::Boxes => {
                 let mut choices = Vec::new();
                 if self.creature_at_hand().is_some() {
@@ -306,6 +334,9 @@ impl Desk {
                 }
                 if self.evolution().is_some() {
                     choices.push(Choice::Evolve);
+                }
+                if self.editable().is_some() {
+                    choices.extend([Choice::Edit, Choice::Duplicate]);
                 }
                 if self.shown.changes > 0 {
                     choices.push(Choice::Undo);
@@ -332,6 +363,17 @@ impl Desk {
         self.shown.held(place).map(|_| place)
     }
 
+    /// The creature that has the focus, if the player can change it: in their boxes, since the games
+    /// have copies.
+    fn editable(&self) -> Option<Place> {
+        if !self.kept.cheating || self.page != Page::Boxes || self.boxes.side() != Side::Home {
+            return None;
+        }
+        let place = self.creature_at_hand()?;
+        let is_egg = self.shown.held(place)?.description.egg;
+        (!is_egg).then_some(place)
+    }
+
     /// The creature that has the focus in the boxes, and what a trade would make of it.
     pub fn evolution(&self) -> Option<(&Description, &Evolution)> {
         if self.page != Page::Boxes || !self.boxes.can_change(&self.shown) {
@@ -348,7 +390,7 @@ impl Desk {
 
     fn look(&mut self) {
         self.page = Page::Games;
-        if let Some(folder) = self.folder.clone() {
+        if let Some(folder) = self.kept.folder.clone() {
             self.games.is_read = false;
             self.give(Order::Look(folder), Waiting::Looking);
         }
@@ -405,6 +447,12 @@ impl Desk {
                     self.page = Page::Sheet;
                 }
             }
+            Page::Settings => match button {
+                Button::Confirm => self.kept.cheating ^= true,
+                Button::Back => self.page = Page::Games,
+                _ => {}
+            },
+            Page::Edit | Page::Moves => self.press_editor(button),
         }
     }
 
@@ -452,6 +500,18 @@ impl Desk {
                             Some(Choice::Evolve) => {
                                 self.over = Some(Over::Evolving { focus: 0 });
                             }
+                            Some(Choice::Edit) => {
+                                if let Some(place) = self.editable() {
+                                    self.editor = Some(Editor::of(place, self.shown.changes));
+                                    self.page = Page::Edit;
+                                }
+                            }
+                            Some(Choice::Duplicate) => {
+                                if let Some(place) = self.editable() {
+                                    self.give(Order::Duplicate(place), Waiting::Changing);
+                                }
+                            }
+                            Some(Choice::Settings) => self.page = Page::Settings,
                             Some(Choice::Undo) => self.give(Order::Undo, Waiting::Changing),
                             Some(Choice::Find) => {
                                 self.absent = 0;
@@ -499,7 +559,7 @@ impl Desk {
     }
 
     fn change_folder(&mut self) {
-        let folder = self.folder.clone().unwrap_or_default();
+        let folder = self.kept.folder.clone().unwrap_or_default();
         self.list_first(folder.ancestors());
     }
 
@@ -524,7 +584,7 @@ impl Desk {
                         self.over = Some(Over::Failed(Failure::Folder));
                     }
                 } else {
-                    self.folder = Some(self.folders.folder.clone());
+                    self.kept.folder = Some(self.folders.folder.clone());
                     self.games = Games::default();
                     self.look();
                 }
@@ -536,7 +596,7 @@ impl Desk {
                     let is_left = |one: &PathBuf| left.starts_with(one);
                     let place = self.folders.inside.iter().position(is_left);
                     self.folders.focus = place.map_or(0, |index| index + 1);
-                } else if self.folder.is_some() {
+                } else if self.kept.folder.is_some() {
                     self.page = Page::Games;
                 } else {
                     self.has_left = true;
@@ -728,6 +788,44 @@ impl Desk {
         }
     }
 
+    fn press_editor(&mut self, button: Button) {
+        let Some(editor) = &mut self.editor else {
+            return;
+        };
+        let Some(creature) = self.shown.held(editor.place) else {
+            return;
+        };
+        let one = &creature.description;
+        let wish = if self.page == Page::Moves {
+            editor.press_moves(button, one)
+        } else {
+            editor.press(button, &lines(one, creature.is_edited))
+        };
+        match wish {
+            None => {}
+            Some(edit::Wish::Leave) => {
+                self.page = if self.page == Page::Moves {
+                    Page::Edit
+                } else {
+                    Page::Boxes
+                };
+                self.try_passages();
+            }
+            Some(edit::Wish::Do(edit)) => {
+                let order = Order::Edit {
+                    place: editor.place,
+                    edit,
+                    goes_on: self.shown.changes > editor.changes,
+                };
+                self.give(order, Waiting::Changing);
+            }
+            Some(edit::Wish::ChooseMoves) => {
+                let order = Order::ListMoves(editor.place);
+                self.give(order, Waiting::Changing);
+            }
+        }
+    }
+
     fn press_search(&mut self, button: Button) {
         match self.search.press(button) {
             None => {}
@@ -831,8 +929,20 @@ impl Desk {
                 if let Some((place, question)) = self.boxes.settle(&stayed, &self.shown) {
                     self.ask(place, question);
                 }
+                if let Some(editor) = &mut self.editor
+                    && let Some(creature) = self.shown.held(editor.place)
+                {
+                    let count = lines(&creature.description, creature.is_edited).len();
+                    editor.row = editor.row.min(count - 1);
+                }
             }
-            Report::Recalled { shown, to } => {
+            Report::Moves(moves) => {
+                if let Some(editor) = &mut self.editor {
+                    editor.moves = moves;
+                    self.page = Page::Moves;
+                }
+            }
+            Report::Arrived { shown, to } => {
                 self.shown = shown;
                 self.boxes.settle(&[], &self.shown);
                 self.boxes.look_at(to, &self.shown);

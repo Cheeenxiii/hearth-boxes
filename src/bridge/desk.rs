@@ -64,6 +64,9 @@ pub mod ffi {
         Search,
         Sheet,
         Check,
+        Settings,
+        Edit,
+        Moves,
     }
 
     /// What stands over the page.
@@ -133,6 +136,10 @@ pub mod ffi {
         #[qproperty(QMap_QString_QVariant, all, READ = all, NOTIFY = changed)]
         #[qproperty(QMap_QString_QVariant, search, READ = search, NOTIFY = changed)]
         #[qproperty(QMap_QString_QVariant, sheet, READ = sheet, NOTIFY = changed)]
+        #[qproperty(QMap_QString_QVariant, editor, READ = editor, NOTIFY = changed)]
+        #[qproperty(QMap_QString_QVariant, moves, READ = moves, NOTIFY = changed)]
+        /// Whether the player can change on creatures what no game lets them change.
+        #[qproperty(bool, cheating, READ = cheating, NOTIFY = changed)]
         /// What the creature that has the focus would become.
         #[qproperty(QMap_QString_QVariant, evolution, READ = evolution, NOTIFY = changed)]
         /// The names of the saves that a former change did not reach.
@@ -165,6 +172,9 @@ pub mod ffi {
         fn all(self: &Desk) -> QMap_QString_QVariant;
         fn search(self: &Desk) -> QMap_QString_QVariant;
         fn sheet(self: &Desk) -> QMap_QString_QVariant;
+        fn editor(self: &Desk) -> QMap_QString_QVariant;
+        fn moves(self: &Desk) -> QMap_QString_QVariant;
+        fn cheating(self: &Desk) -> bool;
         fn evolution(self: &Desk) -> QMap_QString_QVariant;
         #[cxx_name = "givenUp"]
         fn given_up(self: &Desk) -> QStringList;
@@ -246,6 +256,9 @@ impl Desk {
             Page::Search => ffi::Page::Search,
             Page::Sheet => ffi::Page::Sheet,
             Page::Check => ffi::Page::Check,
+            Page::Settings => ffi::Page::Settings,
+            Page::Edit => ffi::Page::Edit,
+            Page::Moves => ffi::Page::Moves,
         }
     }
 
@@ -336,6 +349,18 @@ impl Desk {
 
     pub fn sheet(&self) -> Object {
         self.view().sheet().0
+    }
+
+    pub fn editor(&self) -> Object {
+        self.view().editor().0
+    }
+
+    pub fn moves(&self) -> Object {
+        self.view().moves().0
+    }
+
+    pub fn cheating(&self) -> bool {
+        self.table.desk.kept().cheating
     }
 
     pub fn evolution(&self) -> Object {

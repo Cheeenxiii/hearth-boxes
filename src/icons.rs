@@ -6,6 +6,7 @@ pub fn path(name: &str) -> &'static str {
         "arrow-counter-clockwise" => path_data(include_str!(
             "../assets/phosphor/arrow-counter-clockwise-bold.svg"
         )),
+        "copy" => path_data(include_str!("../assets/phosphor/copy-bold.svg")),
         "folder" => path_data(include_str!("../assets/phosphor/folder-fill.svg")),
         "magnifying-glass" => {
             path_data(include_str!("../assets/phosphor/magnifying-glass-bold.svg"))
@@ -30,6 +31,7 @@ mod tests {
     fn an_icon_has_a_path() {
         for name in [
             "arrow-counter-clockwise",
+            "copy",
             "folder",
             "magnifying-glass",
             "prohibit",

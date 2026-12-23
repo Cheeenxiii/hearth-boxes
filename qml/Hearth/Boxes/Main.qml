@@ -179,6 +179,33 @@ Item {
         }
     }
 
+    Page {
+        page: Boxes.Settings
+        sourceComponent: SettingsView {
+            desk: root.desk
+            metrics: root.metrics
+            covered: root.covered
+        }
+    }
+
+    Page {
+        page: Boxes.Edit
+        sourceComponent: EditView {
+            desk: root.desk
+            metrics: root.metrics
+            covered: root.covered
+        }
+    }
+
+    Page {
+        page: Boxes.Moves
+        sourceComponent: MovesView {
+            desk: root.desk
+            metrics: root.metrics
+            covered: root.covered
+        }
+    }
+
     OptionsPanel {
         anchors.fill: parent
         desk: root.desk

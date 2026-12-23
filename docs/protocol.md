@@ -12,6 +12,10 @@ An answer has a single field, named after what it holds. When the request fails 
 | `depart` | `original`, `game`, `alphabet`, `last` | `departure`, or `refusal` |
 | `carry` | `original`, `left`, `back`, `itemStayed` | `return` |
 | `evolve` | `creature` | `evolved`, or nothing when a trade would not start an evolution |
+| `edit` | `creature`, `trait`, `by`, `stat` | `edited`, or nothing when no creature can be like this |
+| `moves` | `creature`, `language` | `moves`: the `number`, the `name` and the `type` of every move of its generation |
+| `teach` | `creature`, `slot`, `move` | `edited` |
+| `restore` | `creature`, `former` | `edited` |
 | `write` | `save`, `boxes` | `save`: the bytes of the new one |
 | `pictures` | `game`, `folder` | `pictures`: how many were written |
 
@@ -29,6 +33,11 @@ An answer has a single field, named after what it holds. When the request fails 
 - **`description.met`** is the `place` where the creature was found or hatched, and its `level` then. It is absent when its game does not write it, and for an egg.
 - **`description.moveTypes`** has the type of each of `moves`, in the same order.
 - **`description.evolution`** is what a trade would make of the creature: its `species`, `number` and `form`, and the `item` that this uses, if any. It is absent when a trade would not start an evolution.
+- **`description.maxGene`** is the highest that one of `genes` can be.
+- **`edit`** changes a `trait` of a creature by `by` steps: `Shiny`, `Nature`, `Ability`, or `Gene`, with its place in `description.genes` as `stat`. A gene stops at its ends, and the others come round. What the player reads on the creature otherwise stays the same. An egg can't be changed.
+- **`teach`** puts a move in a slot, from 0 to 3. The move 0 empties it, and those after move up.
+- **`restore`** gives the creature back what `former` was born with, and its moves. It keeps what it lived since.
+- **`depart`** and **`carry`** take an edited `original` as any other: the copy that a game finds next has what was edited.
 - **`description.checkup`** tells whether a real game could have made the creature. Its `verdict` is `Possible`, `Impossible` or `Unsure`, and `wrong` lists the points that fail.
 - **`boxes`** are given whole: `{"box": 0, "slots": [creature or null, …]}`. Generations 1 and 2 keep a box without holes, so its creatures move up. The program reads the new save again and fails if a creature would not come out as it went in.
 - **`pictures`** takes the path of a game of the player, of generation 3 or 4, and writes two PNG for each creature that it shows, `number-form.png` and `number-form-shiny.png`, without the margin around the creature and four times as large, so that a screen can scale it and keep it sharp. No picture comes with the program. The creatures of generation 4 that have several forms are only read from Platinum.

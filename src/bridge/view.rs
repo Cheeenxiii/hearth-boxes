@@ -1,12 +1,15 @@
 //! What the screens draw, described to QML from the state of the desk.
 
+use std::iter;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
 use cxx_qt_lib::QUrl;
 
 use crate::bridge::described::Described;
-use crate::desk::{Act, AllFocus, Cell, Choice, Desk, Hand, Note, Over, Row, SEARCH_COLUMNS, Side};
+use crate::desk::{
+    Act, AllFocus, Cell, Choice, Desk, Hand, Line, Note, Over, Row, SEARCH_COLUMNS, Side, lines,
+};
 use crate::family::{Description, Point, Refusal};
 use crate::gallery::Gallery;
 use crate::keeper::{Answer, Failure, Found, Question};
@@ -16,7 +19,7 @@ use crate::shown::{Destination, Passage, ShownBox, ShownGame, ShownSlot, Trip, T
 use crate::sorting::{By, Sorting};
 
 /// How many creatures are described on each side of the one that has the focus, among those that
-/// are found: more than the page can show, and there can be hundreds.
+/// are found: more than the page can show, and there can be hundreds. The same for the moves.
 const AROUND: usize = 64;
 
 /// How many of the places that know a creature its sheet has room for.
@@ -43,7 +46,12 @@ impl View<'_> {
     pub fn games(&self) -> Described {
         let games = self.desk.games();
         let shown = self.desk.shown();
-        let folder = self.desk.folder().map(|it| shelf::name_of(it));
+        let folder = self
+            .desk
+            .kept()
+            .folder
+            .as_ref()
+            .map(|it| shelf::name_of(it));
         Described::default()
             .list("found", games.found.iter().map(found))
             .number("focus", games.focus)
@@ -211,8 +219,17 @@ impl View<'_> {
 
     fn trip(&self, trip: &Trip) -> Described {
         let name = |game: usize| Some(self.desk.shown().games.get(game)?.game.as_str());
+        let change = match trip.to {
+            Destination::Evolved => Some("evolved"),
+            Destination::Edited => Some("edited"),
+            Destination::Restored => Some("restored"),
+            Destination::Home | Destination::Game(_) | Destination::Settled { .. } => None,
+        };
         let (game, left, replaced) = match trip.to {
-            Destination::Nowhere | Destination::Home => (None, None, false),
+            Destination::Evolved
+            | Destination::Edited
+            | Destination::Restored
+            | Destination::Home => (None, None, false),
             Destination::Game(game) => (name(game), None, false),
             Destination::Settled { game, replaced } => (None, name(game), replaced),
         };
@@ -220,6 +237,7 @@ impl View<'_> {
         self.creature(&trip.description)
             .text_if("game", game)
             .text_if("left", left)
+            .text_if("change", change)
             .with("replaced", &replaced)
             .texts("moves", &trip.moves)
             .texts("waitingMoves", &trip.waiting_moves)
@@ -386,6 +404,7 @@ impl View<'_> {
             .text_if("item", one.item.as_deref())
             .text_if("origin", one.origin.as_deref())
             .text("truth", truth(creature.truth()))
+            .with("edited", &creature.is_edited)
             .list("points", points)
             .list("elsewhere", elsewhere)
             .number("more", sheet.elsewhere.len().saturating_sub(VISITS))
@@ -435,6 +454,78 @@ impl View<'_> {
             .text_if("item", evolution.item.as_deref())
     }
 
+    /// The creature that the player changes, with what the check says, `truth`, and whether it is
+    /// `edited`; the `lines`, with a `name` and a `value`, or an `amount` out of `most`, and the one
+    /// that has the focus, `line`.
+    pub fn editor(&self) -> Described {
+        let shown = self.desk.shown();
+        let editor = self.desk.editor();
+        let Some((editor, creature)) = editor.and_then(|it| Some((it, shown.held(it.place)?)))
+        else {
+            return Described::default().list("lines", []);
+        };
+        let one = &creature.description;
+        let lines = lines(one, creature.is_edited).into_iter().map(|line| {
+            let described = Described::default();
+            match line {
+                Line::Shiny => described.text("name", "shiny").with("on", &one.shiny),
+                Line::Nature => described
+                    .text("name", "nature")
+                    .text_if("value", one.nature.as_deref()),
+                Line::Ability => described
+                    .text("name", "ability")
+                    .text_if("value", one.ability.as_deref()),
+                Line::Moves => described
+                    .text("name", "moves")
+                    .text("value", &one.moves.join(", ")),
+                Line::Gene(gene) => described
+                    .text("name", "gene")
+                    .number("gene", gene)
+                    .with("amount", &one.genes[gene])
+                    .with("most", &one.max_gene),
+                Line::Restore => described.text("name", "restore"),
+            }
+        });
+        self.creature(one)
+            .text("truth", truth(creature.truth()))
+            .with("edited", &creature.is_edited)
+            // The first two generations have a single value for both.
+            .with("oneSpecial", &one.nature.is_none())
+            .list("lines", lines)
+            .number("line", editor.row)
+    }
+
+    /// The `slots` of the moves of that creature, with a `name` and a `type`, the one that has the
+    /// focus, `slot`, and whether the list has it instead, `choosing`; how many moves there are to
+    /// choose, `count`, those `around` the `focus` and the number of the `first` of them. The one of
+    /// number 0 has no name: it stands for none.
+    pub fn moves(&self) -> Described {
+        let editor = self.desk.editor();
+        let shown = self.desk.shown();
+        let Some((editor, creature)) = editor.and_then(|it| Some((it, shown.held(it.place)?)))
+        else {
+            return Described::default().list("slots", []).list("around", []);
+        };
+        let one = &creature.description;
+        let named =
+            |name: &str, kind: &str| Described::default().text("name", name).text("type", kind);
+        let known = one.moves.iter().zip(&one.move_types);
+        let slots = known.map(|(name, kind)| named(name, kind));
+        let slots = slots.chain((one.moves.len()..4).map(|_| Described::default()));
+        let focus = editor.choice.unwrap_or_default();
+        let first = focus.saturating_sub(AROUND);
+        let all = iter::once(Described::default());
+        let all = all.chain(editor.moves.iter().map(|it| named(&it.name, &it.kind)));
+        Described::default()
+            .list("slots", slots)
+            .number("slot", editor.slot)
+            .with("choosing", &editor.choice.is_some())
+            .number("count", editor.moves.len() + 1)
+            .number("focus", focus)
+            .number("first", first)
+            .list("around", all.skip(first).take(2 * AROUND))
+    }
+
     /// The names of the options.
     pub fn choices(&self) -> Vec<&'static str> {
         let choices = self.desk.choices().into_iter();
@@ -443,9 +534,12 @@ impl View<'_> {
                 Choice::Sheet => "sheet",
                 Choice::TakeSeveral => "several",
                 Choice::Evolve => "evolve",
+                Choice::Edit => "edit",
+                Choice::Duplicate => "duplicate",
                 Choice::Undo => "undo",
                 Choice::Find => "find",
                 Choice::ChangeFolder => "folder",
+                Choice::Settings => "settings",
             })
             .collect()
     }

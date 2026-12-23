@@ -38,6 +38,8 @@ pub struct Entry {
     /// The creatures of games that look to be this one and are not: the player said so, or they were
     /// there when it arrived.
     pub apart: Vec<Apart>,
+    /// How it was before the player changed what no game lets them change.
+    pub unedited: Option<Creature>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

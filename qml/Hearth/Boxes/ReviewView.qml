@@ -4,7 +4,7 @@ import QtQuick
 import Hearth.Design
 import Hearth.Boxes
 
-// What saving will do: the creatures that change place or evolve, and what each
+// What saving will do: the creatures that change place or become others, and what each
 // one takes along.
 Screen {
     id: root
@@ -13,6 +13,17 @@ Screen {
     readonly property var trips: view.trips
     readonly property var one: trips[view.trip] ?? null
     readonly property string game: Words.game(one?.game ?? "")
+
+    function change(change: string): string {
+        switch (change) {
+        case "evolved":
+            return qsTr("Evolves");
+        case "edited":
+            return qsTr("Is changed");
+        default:
+            return qsTr("Is as it was again");
+        }
+    }
 
     title: qsTr("Save the changes")
     hints: [
@@ -115,8 +126,8 @@ Screen {
                     textStyle: UiText.Label
                     color: Tokens.textSecondary
                     text: {
-                        if (row.trip.former)
-                            return qsTr("Evolves");
+                        if (row.trip.change)
+                            return root.change(row.trip.change);
                         if (row.trip.left)
                             //: %1 is a game.
                             return qsTr("Leaves %1").arg(Words.game(row.trip.left));
@@ -170,6 +181,8 @@ Screen {
                         if (root.one?.former)
                             //: %1 and %2 are species.
                             return qsTr("%1 becomes %2").arg(root.one.former).arg(root.one.species);
+                        if (root.one?.change)
+                            return Words.name(root.one);
                         if (root.one?.left)
                             //: %1 is a creature.
                             return qsTr("Only one %1").arg(Words.name(root.one));
@@ -191,6 +204,10 @@ Screen {
                     text: {
                         if (root.one?.former)
                             return qsTr("It keeps its level, its moves and its trainer.");
+                        if (root.one?.change === "edited")
+                            return qsTr("You changed its traits. Your games find it like this the next time it goes there.");
+                        if (root.one?.change === "restored")
+                            return qsTr("It is as it was before you changed its traits.");
                         if (root.one?.replaced)
                             //: %1 is a game.
                             return qsTr("The one of %1 takes the place of the one of your boxes.").arg(Words.game(root.one.left));
@@ -209,7 +226,7 @@ Screen {
                 spacing: root.metrics.space6
 
                 Moves {
-                    title: root.one?.left || root.one?.former ? qsTr("Its moves") : qsTr("Goes with it")
+                    title: root.one?.left || root.one?.change ? qsTr("Its moves") : qsTr("Goes with it")
                     moves: root.one?.moves ?? []
                 }
 
