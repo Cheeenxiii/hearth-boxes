@@ -120,8 +120,14 @@ impl Search {
     pub(super) fn refresh(&mut self, all: &[Candidate<'_>]) {
         let focused = self.found.get(self.focus).copied();
         self.look(all);
-        let same = focused.and_then(|place| self.found.iter().position(|one| *one == place));
-        self.focus = same.unwrap_or_default();
+        if let Some(place) = focused {
+            self.go_to(place);
+        }
+    }
+
+    pub(super) fn go_to(&mut self, place: Place) {
+        let index = self.found.iter().position(|one| *one == place);
+        self.focus = index.unwrap_or_default();
     }
 
     fn keeps(&self, one: &Candidate<'_>) -> bool {

@@ -244,6 +244,44 @@ public class ServiceTests
         Assert.NotEmpty(checkup.Wrong);
     }
 
+    [Fact]
+    public void EachPointIsNamedAfterWhatIsWrong()
+    {
+        Assert.Equal([], WrongAfter(_ => { }));
+        Assert.Equal([Point.Training], WrongAfter(one => (one.EV_HP, one.EV_ATK, one.EV_DEF) = (252, 252, 252)));
+        Assert.Equal([Point.Belongings], WrongAfter(one => one.HeldItem = 52));
+        Assert.Contains(Point.Belongings, WrongAfter(one => one.Ball = (byte)Ball.Safari));
+        Assert.Equal([Point.Moves], WrongAfter(one => one.Move1 = (ushort)Move.Surf));
+        Assert.Contains(Point.Level, WrongAfter(one => one.CurrentLevel = 1));
+        Assert.Contains(Point.Genes, WrongAfter(one => one.IV_SPE ^= 1));
+    }
+
+    [Fact]
+    public void AnAbilityOfAnotherCreatureIsWrong()
+    {
+        var creature = FromEmerald().ConvertToPK4();
+        creature.Ability = (int)PKHeX.Core.Ability.Levitate;
+        creature.RefreshChecksum();
+        Assert.Contains(Point.Ability, Describe.Of(creature, "en").Checkup.Wrong);
+    }
+
+    /// <summary>What the check says of a creature that Emerald can give, once something changed.</summary>
+    private static Point[] WrongAfter(Action<PK3> change)
+    {
+        var creature = FromEmerald();
+        change(creature);
+        creature.RefreshChecksum();
+        return Describe.Of(creature, "en").Checkup.Wrong;
+    }
+
+    private static PK3 FromEmerald()
+    {
+        var trainer = new SimpleTrainerInfo(GameVersion.E) { OT = "Test", TID16 = 1, SID16 = 2, Language = (int)LanguageID.English };
+        var encounter = EncounterMovesetGenerator.GenerateEncounters(new PK3 { Species = (ushort)Species.Zigzagoon, CurrentLevel = 20 }, trainer, ReadOnlyMemory<ushort>.Empty, GameVersion.E)
+            .First(one => one is EncounterSlot3);
+        return (PK3)encounter.ConvertToPKM(trainer);
+    }
+
     private static object Entry(PKM creature) => new { generation = creature.Format, bytes = Format.Write(creature) };
 
     private static PKM?[] Alone(PKM creature, int size)

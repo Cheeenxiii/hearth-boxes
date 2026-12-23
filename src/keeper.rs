@@ -162,10 +162,7 @@ impl<F: Family> Keeper<F> {
                 .session
                 .exchange_all(&moves)
                 .and_then(|stayed| self.changed(stayed)),
-            Order::Tell(place) => self
-                .session
-                .elsewhere(place)
-                .map(|elsewhere| Report::Told { place, elsewhere }),
+            Order::Tell(place) => return self.tell(place),
             Order::Settle(settle) => self.settle(settle),
             Order::Recall(id) => self.recall(id),
             Order::Undo => {
@@ -277,6 +274,15 @@ impl<F: Family> Keeper<F> {
         self.session.recall(id, to)?;
         let shown = Shown::of(&mut self.session)?;
         Ok(Report::Recalled { shown, to })
+    }
+
+    fn tell(&mut self, place: Place) -> Report {
+        let elsewhere = self.session.elsewhere(place).unwrap_or_else(|error| {
+            // The rest of the sheet does not depend on it.
+            warn!(%error, "what a creature knows elsewhere is not known");
+            Vec::new()
+        });
+        Report::Told { place, elsewhere }
     }
 
     fn try_passages(&mut self, from: &[Place], game: usize) -> Report {

@@ -14,8 +14,8 @@ use tempfile::TempDir;
 
 /// A creature is `name:experience`, and can go on with `:type:origin`. The names in capitals only
 /// exist from generation 4 on, and those that start with `star` are shiny.
-/// No real game could have made those that start with `odd`, nor a game of
-/// generation 4 `cop`. The only move of a creature is itself.
+/// No real game could have made those that start with `odd`, nor a game of generation 4 `cop`, and
+/// nothing tells for those that start with `gift`. The only move of a creature is itself.
 pub fn creature(generation: u8, text: &str) -> Creature {
     Creature {
         generation,
@@ -205,6 +205,8 @@ fn description(creature: &Creature) -> Description {
                 || (name(creature) == "cop" && creature.generation == 4)
             {
                 Verdict::Impossible
+            } else if name(creature).starts_with("gift") {
+                Verdict::Unsure
             } else {
                 Verdict::Possible
             },

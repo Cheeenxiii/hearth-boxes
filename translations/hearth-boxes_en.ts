@@ -31,6 +31,16 @@
     </message>
 </context>
 <context>
+    <name>SheetView</name>
+    <message numerus="yes">
+        <source>And in %n other game(s)</source>
+        <translation>
+            <numerusform>And in %n other game</numerusform>
+            <numerusform>And in %n other games</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>Strip</name>
     <message numerus="yes">
         <source>%n Pokémon stayed where they were</source>

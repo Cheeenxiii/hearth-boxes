@@ -15,28 +15,32 @@ Screen {
         case "encounter":
             return [qsTr("Encounter"), wrong ? qsTr("No game gives it like this") : qsTr("A game can give it like this")];
         case "level":
-            return [qsTr("Level and evolution"), wrong ? qsTr("They don't fit how it was met") : qsTr("They fit how it was met")];
+            return [qsTr("Level and evolution"), wrong ? qsTr("One of them doesn't fit how it was met") : qsTr("They fit how it was met")];
         case "moves":
             return [qsTr("Moves"), wrong ? qsTr("It can't learn all of them") : qsTr("It can learn all of them")];
         case "ability":
             return [qsTr("Ability"), wrong ? qsTr("It can't have this one") : qsTr("It can have this one")];
         case "genes":
             return [qsTr("Values at birth"), wrong ? qsTr("A game doesn't draw them together") : qsTr("A game can draw them together")];
+        case "training":
+            return [qsTr("Training"), wrong ? qsTr("It got more than a game allows") : qsTr("It got no more than a game allows")];
+        case "belongings":
+            return [qsTr("Item, ball, ribbons and form"), wrong ? qsTr("It can't have one of them") : qsTr("It can have them")];
         default:
             return [qsTr("Trainer and name"), wrong ? qsTr("A game doesn't write them like this") : qsTr("A game can write them like this")];
         }
     }
 
-    readonly property var explanation: {
+    readonly property string explanation: {
         switch (one.truth) {
         case "possible":
-            return [qsTr("Could exist in a real game"), qsTr("A real game could have given it just as it is. That does not prove that one did.")];
+            return qsTr("A real game could have given it just as it is. That does not prove that one did.");
         case "unsure":
-            return [qsTr("Can't be confirmed"), qsTr("It says that it was given at an event, and nothing here can tell whether it was. You can keep it as it is.")];
+            return qsTr("It says that it was given at an event, and nothing here can tell whether it was. You can keep it as it is.");
         case "copy":
-            return [qsTr("Copy made for this game"), qsTr("It was not born in this game, so the game would not have given it like this. The one of your boxes is what counts: it comes back there with what it lived.")];
+            return qsTr("It was not born in this game, so the game would not have given it like this. The one of your boxes is what counts: it comes back there with what it lived.");
         default:
-            return [qsTr("Could not exist in a real game"), qsTr("You can keep it as it is. It may be refused in an online trade or in a tournament.")];
+            return qsTr("You can keep it as it is. It may be refused in an online trade or in a tournament.");
         }
     }
 
@@ -64,7 +68,7 @@ Screen {
                 readonly property var words: root.point(modelData.name, modelData.wrong)
 
                 width: parent.width
-                height: 124 * root.unit
+                height: 104 * root.unit
 
                 Icon {
                     id: sign
@@ -117,7 +121,7 @@ Screen {
                 wrapMode: Text.Wrap
                 metrics: root.metrics
                 textStyle: UiText.Heading
-                text: root.explanation[0]
+                text: Words.truth(root.one.truth ?? "")
             }
 
             UiText {
@@ -125,7 +129,7 @@ Screen {
                 wrapMode: Text.Wrap
                 metrics: root.metrics
                 color: Tokens.textSecondary
-                text: root.explanation[1]
+                text: root.explanation
             }
         }
     }

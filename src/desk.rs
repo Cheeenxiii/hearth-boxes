@@ -311,7 +311,7 @@ impl Desk {
         }
     }
 
-    /// The creature that has the focus, unless something is carried or framed.
+    /// The creature that has the focus. In the boxes, there is none while the hand is busy.
     fn creature_at_hand(&self) -> Option<Place> {
         let place = match self.page {
             Page::Boxes if self.boxes.is_free() => self.boxes.place(),
@@ -681,7 +681,10 @@ impl Desk {
             Some(sheet::Wish::Leave) => {
                 self.page = sheet.from;
                 if self.page == Page::Search {
-                    self.search.focus = sheet.index;
+                    // More may have been found meanwhile.
+                    let place = sheet.place();
+                    self.search.look(&candidates(&self.boxes, &self.shown));
+                    self.search.go_to(place);
                 } else {
                     self.boxes.look_at(sheet.place(), &self.shown);
                 }

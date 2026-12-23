@@ -41,7 +41,7 @@ pub struct ShownCreature {
     pub description: Description,
     /// It looks to be one of the player, who has not said whether it is, and which is there.
     pub twin: Option<TwinAt>,
-    /// What the check says of the one of the player, for its copy in a game.
+    /// What the check says of the one of the player, for a copy in a game where it was not born.
     pub original: Option<Verdict>,
 }
 
@@ -221,7 +221,12 @@ impl ShownGame {
                     Slot::Held(resident) => ShownSlot::Held(Box::new(ShownCreature {
                         description: resident.description.clone(),
                         twin: resident.twin.map(|id| session.twin_at(id, index)),
-                        original: resident.entry.and_then(|id| verdicts.get(&id).copied()),
+                        original: resident
+                            .entry
+                            .filter(|_| {
+                                resident.description.origin.as_ref() != Some(&game.book.game)
+                            })
+                            .and_then(|id| verdicts.get(&id).copied()),
                     })),
                 })
                 .collect(),

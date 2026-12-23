@@ -204,8 +204,13 @@ pub enum Point {
     Level,
     Moves,
     Ability,
+    /// The values that it was born with.
     Genes,
+    /// What battles added to them.
+    Training,
     Trainer,
+    /// What it holds and wears, its ball and its form.
+    Belongings,
 }
 
 impl Description {

@@ -6,8 +6,8 @@ use std::path::PathBuf;
 
 use hearth_boxes::desk::{Act, Choice, Desk, Hand, Note, Over, Page, Side, Waiting};
 use hearth_boxes::family::Refusal;
-use hearth_boxes::keeper::{Answer, Failure, Keeper, Question, Report};
-use hearth_boxes::session::{Blocked, BoxPlace, Place, TwinAt};
+use hearth_boxes::keeper::{Answer, Failure, Keeper, Order, Question, Report};
+use hearth_boxes::session::{Blocked, BoxPlace, Elsewhere, Place, TwinAt};
 use hearth_boxes::shown::{Destination, ShownCreature, ShownSlot, Truth};
 use hearth_boxes::vault::Digest;
 use hearth_controller::buttons::Button::{self, *};
@@ -478,6 +478,88 @@ fn leaving_a_folder_that_is_gone_goes_to_the_nearest_one() -> Result {
     fs::remove_dir_all(&gone)?;
     player.press(&[Back]);
     assert_eq!(player.desk.folders().folder, table.folder());
+    Ok(())
+}
+
+#[test]
+fn a_creature_is_judged_by_where_it_comes_from() -> Result {
+    let table = Table::new()?;
+    let creatures = ["cop:1:fire:third", "cop:2:fire:zoo", "gift:1", "egg:1"];
+    table.put("third", 3, &[creatures])?;
+    table.put("zoo", 4, &[["", "", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.choose(Choice::TakeSeveral);
+    player.press(&[Right, Right, Right, Confirm, Left, Confirm]);
+    player.press(&[Back, Right, Confirm, Right, Right]);
+    player.choose(Choice::TakeSeveral);
+    player.press(&[Right, Right, Right, Confirm, Right, Confirm]);
+    let truths: Vec<_> = (0..4)
+        .map(|slot| {
+            let within = player.desk.boxes().within(Side::Game);
+            let held = player.desk.shown().held(Place { within, slot });
+            held.map(ShownCreature::truth)
+        })
+        .collect();
+    // The second one says that this very game made it.
+    let expected = [
+        Truth::Copy,
+        Truth::Impossible,
+        Truth::Unsure,
+        Truth::Possible,
+    ];
+    assert_eq!(truths, expected.map(Some));
+    Ok(())
+}
+
+#[test]
+fn what_is_not_known_elsewhere_does_not_close_the_sheet() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    let place = Place {
+        within: BoxPlace::Home(0),
+        slot: 29,
+    };
+    let report = player.keeper.obey(Order::Tell(place));
+    assert!(matches!(report, Report::Told { elsewhere, .. } if elsewhere.is_empty()));
+    Ok(())
+}
+
+#[test]
+fn what_is_told_late_is_about_the_right_creature() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "bob:1", "cat:1", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.choose(Choice::TakeSeveral);
+    player.press(&[Right, Right, Confirm, Left, Confirm]);
+    player.press(&[Up, Confirm, Up, Confirm, Action, Down, Down]);
+    // The sheet is opened before all is found.
+    for button in [Right, Back, Menu, Confirm, Next, Previous] {
+        player.desk.press(button);
+    }
+    assert_eq!(player.desk.page(), Page::Sheet);
+    assert_eq!(player.desk.sheet().map(|sheet| sheet.places.len()), Some(1));
+    // What was asked about another one comes late too.
+    let other = Place {
+        within: BoxPlace::Home(0),
+        slot: 29,
+    };
+    player.desk.take(Report::Told {
+        place: other,
+        elsewhere: vec![Elsewhere {
+            game: None,
+            moves: Vec::new(),
+        }],
+    });
+    let sheet = player.desk.sheet().ok_or("there is no sheet")?;
+    assert!(sheet.elsewhere.is_empty());
+    player.settle();
+    player.press(&[Back]);
+    assert_eq!(player.found(), ["ana", "bob", "cat"]);
     Ok(())
 }
 

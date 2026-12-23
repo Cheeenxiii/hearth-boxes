@@ -19,6 +19,9 @@ use crate::sorting::{By, Sorting};
 /// are found: more than the page can show, and there can be hundreds.
 const AROUND: usize = 64;
 
+/// How many of the places that know a creature its sheet has room for.
+const VISITS: usize = 3;
+
 pub struct View<'a> {
     pub desk: &'a Desk,
     pub gallery: &'a Gallery,
@@ -337,8 +340,8 @@ impl View<'_> {
 
     /// What [`Self::about`] tells about a creature and all the rest: what the check says, `truth`,
     /// and its `points`, each one `wrong` or not; the moves that it has `elsewhere`, by `game`, or
-    /// in the boxes of the player without one; and its `index` among the `total` that the player goes
-    /// through.
+    /// in the boxes of the player without one, and how many `more` places there are; and its
+    /// `index` among the `total` that the player goes through.
     pub fn sheet(&self) -> Described {
         let sheet = self.desk.sheet();
         let creature = sheet.and_then(|sheet| self.desk.shown().held(sheet.place()));
@@ -348,13 +351,17 @@ impl View<'_> {
                 .list("elsewhere", []);
         };
         let one = &creature.description;
+        // Not in the first two generations.
+        let has_ability = one.ability.is_some();
         let points = [
             Some((Point::Encounter, "encounter")),
             Some((Point::Level, "level")),
             Some((Point::Moves, "moves")),
-            one.ability.as_ref().map(|_| (Point::Ability, "ability")),
+            has_ability.then_some((Point::Ability, "ability")),
             Some((Point::Genes, "genes")),
+            Some((Point::Training, "training")),
             Some((Point::Trainer, "trainer")),
+            Some((Point::Belongings, "belongings")),
         ];
         let points = points.into_iter().flatten().map(|(point, name)| {
             let is_wrong = one.checkup.wrong.contains(&point);
@@ -362,7 +369,7 @@ impl View<'_> {
                 .text("name", name)
                 .with("wrong", &is_wrong)
         });
-        let elsewhere = sheet.elsewhere.iter().map(|one| {
+        let elsewhere = sheet.elsewhere.iter().take(VISITS).map(|one| {
             Described::default()
                 .text_if("game", one.game.as_deref())
                 .texts("moves", &one.moves)
@@ -378,6 +385,7 @@ impl View<'_> {
             .text("truth", truth(creature.truth()))
             .list("points", points)
             .list("elsewhere", elsewhere)
+            .number("more", sheet.elsewhere.len().saturating_sub(VISITS))
             .number("index", sheet.index)
             .number("total", sheet.places.len());
         match &one.met {

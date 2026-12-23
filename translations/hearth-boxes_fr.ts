@@ -294,10 +294,6 @@
         <translation>Niveau et évolution</translation>
     </message>
     <message>
-        <source>They don&apos;t fit how it was met</source>
-        <translation>Ils ne vont pas avec sa rencontre</translation>
-    </message>
-    <message>
         <source>They fit how it was met</source>
         <translation>Ils vont avec sa rencontre</translation>
     </message>
@@ -350,32 +346,16 @@
         <translation>Un jeu peut les écrire comme ça</translation>
     </message>
     <message>
-        <source>Could exist in a real game</source>
-        <translation>Pourrait exister dans un vrai jeu</translation>
-    </message>
-    <message>
         <source>A real game could have given it just as it is. That does not prove that one did.</source>
         <translation>Un vrai jeu aurait pu le donner tel quel. Ça ne prouve pas que ce soit arrivé.</translation>
-    </message>
-    <message>
-        <source>Can&apos;t be confirmed</source>
-        <translation>Impossible à confirmer</translation>
     </message>
     <message>
         <source>It says that it was given at an event, and nothing here can tell whether it was. You can keep it as it is.</source>
         <translation>Il dit avoir été donné lors d’un évènement, et rien ici ne permet de le vérifier. Tu peux le garder comme ça.</translation>
     </message>
     <message>
-        <source>Copy made for this game</source>
-        <translation>Copie faite pour ce jeu</translation>
-    </message>
-    <message>
         <source>It was not born in this game, so the game would not have given it like this. The one of your boxes is what counts: it comes back there with what it lived.</source>
         <translation>Il n’est pas né dans ce jeu, qui ne l’aurait donc pas donné comme ça. C’est celui de tes boîtes qui compte&#xa0;: il y reviendra avec ce qu’il a vécu.</translation>
-    </message>
-    <message>
-        <source>Could not exist in a real game</source>
-        <translation>Ne pourrait pas exister dans un vrai jeu</translation>
     </message>
     <message>
         <source>You can keep it as it is. It may be refused in an online trade or in a tournament.</source>
@@ -389,6 +369,34 @@
     <message>
         <source>Back</source>
         <translation>Retour</translation>
+    </message>
+    <message>
+        <source>One of them doesn&apos;t fit how it was met</source>
+        <translation>L’un des deux ne va pas avec sa rencontre</translation>
+    </message>
+    <message>
+        <source>Training</source>
+        <translation>Entraînement</translation>
+    </message>
+    <message>
+        <source>It got more than a game allows</source>
+        <translation>Il en a reçu plus qu’un jeu ne le permet</translation>
+    </message>
+    <message>
+        <source>It got no more than a game allows</source>
+        <translation>Il n’en a pas reçu plus qu’un jeu ne le permet</translation>
+    </message>
+    <message>
+        <source>Item, ball, ribbons and form</source>
+        <translation>Objet, Ball, rubans et forme</translation>
+    </message>
+    <message>
+        <source>It can&apos;t have one of them</source>
+        <translation>Il ne peut pas avoir l’un d’eux</translation>
+    </message>
+    <message>
+        <source>It can have them</source>
+        <translation>Il peut les avoir</translation>
     </message>
 </context>
 <context>
@@ -962,6 +970,17 @@
     <message>
         <source>Level then</source>
         <translation>Niveau alors</translation>
+    </message>
+    <message>
+        <source>Sex</source>
+        <translation>Sexe</translation>
+    </message>
+    <message numerus="yes">
+        <source>And in %n other game(s)</source>
+        <translation>
+            <numerusform>Et dans %n autre jeu</numerusform>
+            <numerusform>Et dans %n autres jeux</numerusform>
+        </translation>
     </message>
 </context>
 <context>

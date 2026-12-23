@@ -95,7 +95,7 @@ Screen {
             spacing: root.metrics.space3
 
             Repeater {
-                model: root.egg ? [] : [...(root.one.types ?? []).map(type => Words.type(type)), root.gender(root.one.gender ?? ""), root.one.shiny ? qsTr("Shiny") : ""].filter(tag => tag !== "")
+                model: root.egg ? [] : [...(root.one.types ?? []).map(type => Words.type(type)), root.one.shiny ? qsTr("Shiny") : ""].filter(tag => tag !== "")
 
                 delegate: Tag {
                     required property string modelData
@@ -114,7 +114,7 @@ Screen {
             spacing: root.metrics.space2
 
             Repeater {
-                model: [[qsTr("Trainer"), root.egg ? "" : root.one.trainer], [qsTr("Nature"), root.egg ? "" : root.one.nature], [qsTr("Ability"), root.egg ? "" : root.one.ability], [qsTr("Item"), root.one.item]].filter(line => line[1])
+                model: [[qsTr("Trainer"), root.egg ? "" : root.one.trainer], [qsTr("Sex"), root.egg ? "" : root.gender(root.one.gender ?? "")], [qsTr("Nature"), root.egg ? "" : root.one.nature], [qsTr("Ability"), root.egg ? "" : root.one.ability], [qsTr("Item"), root.one.item]].filter(line => line[1])
 
                 delegate: Fact {
                     required property var modelData
@@ -166,8 +166,7 @@ Screen {
         }
 
         Repeater {
-            // What the page has room for.
-            model: root.one.elsewhere?.slice(0, 4) ?? []
+            model: root.one.elsewhere ?? []
 
             delegate: Column {
                 id: visit
@@ -195,6 +194,15 @@ Screen {
                     text: visit.modelData.moves.join(", ")
                 }
             }
+        }
+
+        UiText {
+            topPadding: root.metrics.space4
+            visible: root.one.more > 0
+            metrics: root.metrics
+            textStyle: UiText.Label
+            color: Tokens.textSecondary
+            text: qsTr("And in %n other game(s)", "", root.one.more ?? 0)
         }
     }
 
