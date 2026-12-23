@@ -89,6 +89,8 @@ internal static class Service
 
     private static Book Read(SaveBook save, string language) => new(
         save.Game.Id,
+        save.Game.Generation,
+        save.Playthrough,
         save.Alphabet,
         save.Intact,
         save.Trainer,

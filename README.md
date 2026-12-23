@@ -3,7 +3,7 @@
 Every creature of your games in one place, for [Hearth](https://github.com/Cheeenxiii/hearth), driven entirely with a controller.
 
 > [!IMPORTANT]
-> In development. So far there is only the program that reads and writes the saves; it has no screens yet.
+> In development. It reads, converts and writes the saves, and has no screens yet.
 
 ## Build
 

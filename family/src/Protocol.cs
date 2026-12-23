@@ -72,6 +72,8 @@ internal sealed record GameEntry(string Id, int Generation);
 
 internal sealed record Book(
     string Game,
+    int Generation,
+    string Playthrough,
     Alphabet Alphabet,
     bool Intact,
     string Trainer,

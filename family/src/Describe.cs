@@ -50,7 +50,8 @@ internal static class Describe
     {
         var genes = string.Join('.', StatOrder.Select(creature.GetIV));
         return creature.Format <= 2
-            ? $"{creature.TID16}-{creature.OriginalTrainerName}-{genes}"
+            // The first of its line, among those of generation 2: an evolution does not change it.
+            ? $"{creature.TID16}-{creature.OriginalTrainerName}-{EvolutionTree.Evolves2.GetBaseSpeciesForm(creature.Species, 0).Species}-{genes}"
             // A Shedinja is what is left of the creature that became a Ninjask, down to its number.
             : $"{creature.PID:x8}-{creature.ID32:x8}-{genes}{(creature.Species == (int)Species.Shedinja ? "-shedinja" : "")}";
     }

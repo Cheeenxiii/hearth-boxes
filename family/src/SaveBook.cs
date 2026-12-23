@@ -29,6 +29,9 @@ internal sealed class SaveBook
 
     public string Trainer => save.OT;
 
+    /// <summary>What a game never changes once a playthrough began: it tells it from another one.</summary>
+    public string Playthrough => $"{Game.Id}-{save.TID16}-{save.SID16}-{save.OT}";
+
     public int PlayedMinutes => (save.PlayedHours * 60) + save.PlayedMinutes;
 
     public int Seen => save.SeenCount;

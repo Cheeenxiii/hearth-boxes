@@ -65,6 +65,38 @@ public class ServiceTests
     }
 
     [Fact]
+    public void AnEvolutionKeepsItsIdentityAndAnotherLineHasItsOwn()
+    {
+        var pikachu = Specimen.Of(Game.Of("red-blue"), (ushort)Species.Pikachu);
+        var identity = Identity(pikachu);
+        Assert.Equal(identity, Identity(Travel.Depart(pikachu, Game.Of("crystal")).Copy));
+        var raichu = pikachu.Clone();
+        Travel.Evolve(raichu, (ushort)Species.Raichu, 0);
+        Assert.Equal(identity, Identity(raichu));
+        var other = pikachu.Clone();
+        other.Species = (ushort)Species.Snorlax;
+        Assert.NotEqual(identity, Identity(other));
+
+        static string Identity(PKM creature) =>
+            (string)Ask(new { @do = "describe", creature = Entry(creature), language = "en" })["description"]!["identity"]!;
+    }
+
+    [Fact]
+    public void APlaythroughHasANameOfItsOwn()
+    {
+        Assert.NotEqual(Playthrough("Ana", 1), Playthrough("Ana", 2));
+        Assert.NotEqual(Playthrough("Ana", 1), Playthrough("Bob", 1));
+        Assert.Equal(Playthrough("Ana", 1), Playthrough("Ana", 1));
+
+        static string Playthrough(string trainer, ushort number)
+        {
+            Assert.True(SaveUtil.TryGetSaveFile(EmptySave.Of("platinum"), out var save));
+            (save.OT, save.TID16) = (trainer, number);
+            return (string)Ask(new { @do = "open", save = save.Write().ToArray(), language = "en" })["book"]!["playthrough"]!;
+        }
+    }
+
+    [Fact]
     public void ARefusalSaysWhy() =>
         Assert.Equal("Unknown", (string)Ask(new
         {
