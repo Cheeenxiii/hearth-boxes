@@ -823,6 +823,10 @@
         <source>Settings</source>
         <translation>Réglages</translation>
     </message>
+    <message>
+        <source>Sort</source>
+        <translation>Ranger</translation>
+    </message>
 </context>
 <context>
     <name>ReviewView</name>
@@ -1197,6 +1201,107 @@
     </message>
 </context>
 <context>
+    <name>SortView</name>
+    <message>
+        <source>What</source>
+        <translation>Quoi</translation>
+    </message>
+    <message>
+        <source>By</source>
+        <translation>Par</translation>
+    </message>
+    <message>
+        <source>Order</source>
+        <translation>Ordre</translation>
+    </message>
+    <message>
+        <source>All the boxes</source>
+        <translation>Toutes les boîtes</translation>
+    </message>
+    <message>
+        <source>This box</source>
+        <translation>Cette boîte</translation>
+    </message>
+    <message>
+        <source>Sort</source>
+        <translation>Ranger</translation>
+    </message>
+    <message>
+        <source>Your boxes</source>
+        <translation>Tes boîtes</translation>
+    </message>
+    <message>
+        <source>See it sorted</source>
+        <translation>Voir une fois rangé</translation>
+    </message>
+    <message>
+        <source>See it as it is now</source>
+        <translation>Voir comme maintenant</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Changer</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>Maintenant</translation>
+    </message>
+    <message>
+        <source>Once sorted</source>
+        <translation>Après</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n Pokémon</source>
+        <translation>
+            <numerusform>%n Pokémon</numerusform>
+            <numerusform>%n Pokémon</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Stays as it is</source>
+        <translation>Reste telle quelle</translation>
+    </message>
+    <message>
+        <source>Empty</source>
+        <translation>Vide</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n Pokémon change places</source>
+        <translation>
+            <numerusform>%n Pokémon change de place</numerusform>
+            <numerusform>%n Pokémon changent de place</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>They are in this order already</source>
+        <translation>Ils sont déjà dans cet ordre</translation>
+    </message>
+    <message>
+        <source>They follow each other from the first box, with no free place between them.</source>
+        <translation>Ils se suivent depuis la première boîte, sans place vide.</translation>
+    </message>
+    <message>
+        <source>None of them leaves the box.</source>
+        <translation>Aucun ne quitte la boîte.</translation>
+    </message>
+    <message>
+        <source>Boxes %1 to %2 of %3</source>
+        <extracomment>%1 and %2 are the numbers of the first and the last box that are shown, %3 how many there are.</extracomment>
+        <translation>Boîtes %1 à %2 sur %3</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n box(es) can&apos;t be read whole and stay as they are.</source>
+        <translation>
+            <numerusform>%n boîte a une place illisible et reste telle quelle.</numerusform>
+            <numerusform>%n boîtes ont une place illisible et restent telles quelles.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>Strip</name>
     <message numerus="yes">
         <source>%n Pokémon stayed where they were</source>
@@ -1278,6 +1383,14 @@
     <message>
         <source>A part of the group would be outside this box.</source>
         <translation>Une partie du groupe serait en dehors de cette boîte.</translation>
+    </message>
+    <message>
+        <source>The Pokémon are sorted</source>
+        <translation>Les Pokémon sont rangés</translation>
+    </message>
+    <message>
+        <source>The options can give them back the order that they had.</source>
+        <translation>Les options peuvent leur rendre l’ordre d’avant.</translation>
     </message>
 </context>
 <context>

@@ -41,6 +41,30 @@
     </message>
 </context>
 <context>
+    <name>SortView</name>
+    <message numerus="yes">
+        <source>%n Pokémon</source>
+        <translation>
+            <numerusform>%n Pokémon</numerusform>
+            <numerusform>%n Pokémon</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n Pokémon change places</source>
+        <translation>
+            <numerusform>%n Pokémon changes places</numerusform>
+            <numerusform>%n Pokémon change places</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n box(es) can&apos;t be read whole and stay as they are.</source>
+        <translation>
+            <numerusform>%n box can&apos;t be read whole and stays as it is.</numerusform>
+            <numerusform>%n boxes can&apos;t be read whole and stay as they are.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>Strip</name>
     <message numerus="yes">
         <source>%n Pokémon stayed where they were</source>

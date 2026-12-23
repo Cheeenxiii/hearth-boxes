@@ -9,7 +9,9 @@ use tracing::{error, info, warn};
 
 use crate::collection::EntryId;
 use crate::family::{self, Book, Bytes, Family, Move, Request};
-use crate::session::{self, Blocked, Edit, Elsewhere, IfEarlier, Place, Session, Stayed, TwinAt};
+use crate::session::{
+    self, Blocked, BoxPlace, Edit, Elsewhere, IfEarlier, Place, Session, Stayed, TwinAt,
+};
 use crate::shelf::{self, Shelf};
 use crate::shown::{Cost, Passage, Shown, Trip};
 use crate::vault;
@@ -22,6 +24,11 @@ pub enum Order {
     Open(PathBuf),
     /// Exchanges slots two by two, in this order and as one change.
     Move(Vec<(Place, Place)>),
+    /// Fills boxes of the player, or of a game, with their own creatures in this order.
+    Arrange {
+        boxes: Vec<BoxPlace>,
+        order: Vec<Place>,
+    },
     /// Tells whether creatures can go to a game.
     Try {
         from: Vec<Place>,
@@ -90,6 +97,8 @@ pub enum Report {
         shown: Shown,
         stayed: Vec<Stayed>,
     },
+    /// The creatures are in the order that was asked for.
+    Sorted(Shown),
     /// Every move that the creature can have, by name.
     Moves(Vec<Move>),
     /// A creature is back in the boxes of the player, or is new there.
@@ -176,6 +185,10 @@ impl<F: Family> Keeper<F> {
                 .session
                 .exchange_all(&moves)
                 .and_then(|stayed| self.changed(stayed)),
+            Order::Arrange { boxes, order } => self
+                .session
+                .arrange(&boxes, &order)
+                .and_then(|()| Ok(Report::Sorted(Shown::of(&mut self.session)?))),
             Order::Tell(place) => return self.tell(place),
             Order::Settle(settle) => self.settle(settle),
             Order::Recall(id) => self.recall(id),

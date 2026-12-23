@@ -180,6 +180,15 @@ Item {
     }
 
     Page {
+        page: Boxes.Sort
+        sourceComponent: SortView {
+            desk: root.desk
+            metrics: root.metrics
+            covered: root.covered
+        }
+    }
+
+    Page {
         page: Boxes.Settings
         sourceComponent: SettingsView {
             desk: root.desk

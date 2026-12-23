@@ -1185,3 +1185,29 @@ const GENE: Edit = Edit::Change {
     changed: Trait::Gene(1),
     by: 3,
 };
+
+#[test]
+fn sorting_loses_nobody() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:1", "bob:1", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    let boxes = [BoxPlace::Game(0, 0)];
+    for order in [
+        vec![game(0, 0)],
+        vec![game(0, 0), game(0, 0)],
+        vec![game(0, 0), game(0, 2)],
+        vec![game(0, 0), home(0, 0)],
+    ] {
+        assert!(session.arrange(&boxes, &order).is_err());
+    }
+    let twice = [BoxPlace::Game(0, 0), BoxPlace::Game(0, 0)];
+    assert!(session.arrange(&twice, &[game(0, 1), game(0, 0)]).is_err());
+    let both = [BoxPlace::Game(0, 0), BoxPlace::Home(0)];
+    assert!(session.arrange(&both, &[game(0, 1), game(0, 0)]).is_err());
+    assert_eq!(session.changes(), 0);
+    session.arrange(&boxes, &[game(0, 1), game(0, 0)])?;
+    assert_eq!(held_in(&session, 0, 0), "bob:1");
+    assert_eq!(held_in(&session, 0, 1), "ana:1");
+    Ok(())
+}

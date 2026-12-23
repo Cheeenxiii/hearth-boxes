@@ -13,6 +13,7 @@ pub fn path(name: &str) -> &'static str {
         }
         "prohibit" => path_data(include_str!("../assets/phosphor/prohibit-bold.svg")),
         "selection-plus" => path_data(include_str!("../assets/phosphor/selection-plus-bold.svg")),
+        "sort-ascending" => path_data(include_str!("../assets/phosphor/sort-ascending-bold.svg")),
         _ => "",
     }
 }
@@ -36,6 +37,7 @@ mod tests {
             "magnifying-glass",
             "prohibit",
             "selection-plus",
+            "sort-ascending",
         ] {
             assert!(path(name).starts_with('M'), "{name}");
         }

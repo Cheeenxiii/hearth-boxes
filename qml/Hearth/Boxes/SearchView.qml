@@ -181,55 +181,14 @@ Screen {
                     text: line.row.part === "sort" ? qsTr("Sort") : qsTr("Filter")
                 }
 
-                RowFrame {
-                    id: frame
-
+                ChoiceRow {
                     width: parent.width
                     metrics: root.metrics
                     focused: line.index === root.view.row
-
-                    UiText {
-                        id: label
-
-                        x: frame.contentX
-                        anchors.verticalCenter: parent.verticalCenter
-                        metrics: root.metrics
-                        text: root.name(line.row.name)
-                    }
-
-                    Row {
-                        id: choice
-
-                        anchors.right: parent.right
-                        anchors.rightMargin: root.metrics.rowPadding
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: root.metrics.space2
-
-                        Icon {
-                            anchors.verticalCenter: parent.verticalCenter
-                            visible: frame.focused
-                            name: "caret-left"
-                            size: root.metrics.chevronSize
-                            color: Tokens.textPrimary
-                        }
-
-                        UiText {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: Math.min(implicitWidth, frame.width - label.width - 2 * frame.contentX - 3 * root.metrics.space2 - 2 * root.metrics.chevronSize)
-                            elide: Text.ElideRight
-                            metrics: root.metrics
-                            color: line.row.value ? Tokens.textPrimary : Tokens.textSecondary
-                            text: root.value(line.row.name, line.row.value)
-                        }
-
-                        Icon {
-                            anchors.verticalCenter: parent.verticalCenter
-                            visible: frame.focused
-                            name: "caret-right"
-                            size: root.metrics.chevronSize
-                            color: Tokens.textPrimary
-                        }
-                    }
+                    name: root.name(line.row.name)
+                    value: root.value(line.row.name, line.row.value)
+                    // It keeps everything.
+                    neutral: !line.row.value
                 }
             }
         }

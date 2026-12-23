@@ -154,7 +154,10 @@ fn a_group_is_framed_and_keeps_its_shape() -> Result {
     let mut player = Player::at(&table)?;
     player.press(&[Confirm]);
     player.press(&TO_THE_GAME);
-    assert_eq!(player.desk.choices(), [Choice::Sheet, Choice::TakeSeveral]);
+    assert_eq!(
+        player.desk.choices(),
+        [Choice::Sheet, Choice::TakeSeveral, Choice::Sort]
+    );
     player.choose(Choice::TakeSeveral);
     player.press(&[Right, Right, Confirm]);
     assert!(
@@ -1139,7 +1142,7 @@ fn no_creature_is_lost_whatever_the_buttons() -> Result {
         Menu, Next, Action,
     ];
     const SEEDS: u64 = 4;
-    let (mut saved, mut most_open, mut evolved) = (0, 0, 0);
+    let (mut saved, mut most_open, mut evolved, mut sorted) = (0, 0, 0, 0);
     for seed in 0..SEEDS {
         let table = Table::new()?;
         table.put("third", 3, &[["ana:1", "larva:1", "", "cat:1"], [""; 4]])?;
@@ -1162,6 +1165,15 @@ fn no_creature_is_lost_whatever_the_buttons() -> Result {
                 player.press(&[Right, Confirm]);
                 evolved += 1;
             }
+            if press % 100 == 0
+                && player.desk.over().is_none()
+                && player.desk.choices().contains(&Choice::Sort)
+            {
+                player.choose(Choice::Sort);
+                let changes = player.desk.shown().changes;
+                player.press(&[Down, Down, Right, Down, Confirm]);
+                sorted += usize::from(player.desk.shown().changes > changes);
+            }
             most_open = most_open.max(player.desk.shown().games.len());
             if player.desk.has_left() || player.desk.page() == Page::Folders {
                 drop(player);
@@ -1182,6 +1194,7 @@ fn no_creature_is_lost_whatever_the_buttons() -> Result {
     assert!(saved > 20, "{saved} times saved");
     assert!(most_open > 1, "{most_open} games open");
     assert!(evolved > 1, "{evolved} evolved");
+    assert!(sorted > 20, "{sorted} times sorted");
     Ok(())
 }
 
@@ -1409,5 +1422,143 @@ fn a_second_one_is_another_creature() -> Result {
     drop(player);
     let player = Player::at(&table)?;
     assert_eq!(player.names(Side::Home, 0..2), ["ana", "ana"]);
+    Ok(())
+}
+
+#[test]
+fn a_box_is_sorted_once_the_player_has_seen_it() -> Result {
+    let table = Table::new()?;
+    table.put(
+        "third",
+        3,
+        &[["dan:1", "", "ana:3", "cat:2"], ["bob:9", "", "", ""]],
+    )?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    // There is nothing to sort at home.
+    assert!(!player.desk.choices().contains(&Choice::Sort));
+    player.press(&TO_THE_GAME);
+    player.choose(Choice::Sort);
+    assert_eq!(player.desk.page(), Page::Sort);
+    // By name.
+    player.press(&[Down, Right]);
+    let moving = |player: &Player| player.desk.sorter().map(|sorter| sorter.moving);
+    assert_eq!(moving(&player), Some(3));
+    player.press(&[Back]);
+    assert_eq!(player.desk.shown().changes, 0);
+    // It remembers how the player sorts.
+    player.choose(Choice::Sort);
+    player.press(&[Down, Down, Down, Confirm]);
+    assert_eq!(player.desk.page(), Page::Boxes);
+    assert_eq!(player.desk.boxes().note(), Some(&Note::Sorted));
+    assert_eq!(player.names(Side::Game, 0..4), ["ana", "cat", "dan", ""]);
+    assert_eq!(player.desk.shown().changes, 1);
+
+    // Again, for nothing.
+    player.choose(Choice::Sort);
+    assert_eq!(moving(&player), Some(0));
+    player.press(&[Down, Down, Down, Confirm]);
+    assert_eq!(player.desk.page(), Page::Sort);
+    // All of them, from the highest level.
+    player.press(&[Up, Up, Right, Up, Right, Down, Down, Down, Confirm]);
+    assert_eq!(player.names(Side::Game, 0..4), ["bob", "ana", "cat", "dan"]);
+    assert_eq!(player.desk.shown().changes, 2);
+    player.choose(Choice::Undo);
+    assert_eq!(player.names(Side::Game, 0..4), ["ana", "cat", "dan", ""]);
+    player.press(&[Action, Down, Confirm]);
+    assert_eq!(
+        table.held("third")?,
+        [["ana:3", "cat:2", "dan:1", ""], ["bob:9", "", "", ""]]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_box_that_cannot_be_read_stays_as_it_is_among_those_that_are_sorted() -> Result {
+    let table = Table::new()?;
+    table.put(
+        "third",
+        3,
+        &[
+            ["", "", "", "dan:1"],
+            ["cat:1", "?", "", ""],
+            ["", "bob:1", "ana:1", ""],
+        ],
+    )?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.choose(Choice::Sort);
+    player.press(&[Right, Down, Right, Down, Down, Confirm]);
+    assert_eq!(player.names(Side::Game, 0..4), ["ana", "bob", "dan", ""]);
+    player.press(&[Next]);
+    assert_eq!(player.name(Side::Game, 0), "cat");
+    // It can't be sorted alone, but the others still can.
+    player.choose(Choice::Sort);
+    player.press(&[Right, Right]);
+    assert!(player.desk.sorter().is_some_and(|sorter| sorter.all));
+    player.press(&[Back, Next]);
+    assert_eq!(player.names(Side::Game, 0..4), ["", "", "", ""]);
+    Ok(())
+}
+
+#[test]
+fn what_is_shown_before_is_what_sorting_gives() -> Result {
+    let table = Table::new()?;
+    // Generation 2 has no holes in its boxes.
+    table.put(
+        "old",
+        2,
+        &[
+            ["fay:1", "dan:1", "", ""],
+            ["bob:1", "?", "", ""],
+            ["ana:1", "eve:1", "cat:1", "gil:1"],
+        ],
+    )?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.choose(Choice::Sort);
+    player.press(&[Right, Down, Right, Down, Down]);
+    let names = |player: &Player, places: &[Place]| -> Vec<_> {
+        let held = places.iter().filter_map(|it| player.desk.shown().held(*it));
+        held.map(|held| held.description.name().to_owned())
+            .collect()
+    };
+    let sorter = player.desk.sorter().ok_or("nothing is sorted")?;
+    let within = |index| BoxPlace::Game(0, index);
+    let before: Vec<_> = (0..3)
+        .map(|index| names(&player, sorter.after(within(index), player.desk.shown())))
+        .collect();
+    assert_eq!(before[0], ["ana", "cat", "dan", "eve"]);
+    assert_eq!(before[2], ["fay", "gil"]);
+    player.press(&[Confirm]);
+    for index in [0, 2] {
+        let slots = (0..4).map(|slot| Place {
+            within: within(index),
+            slot,
+        });
+        assert_eq!(names(&player, &slots.collect::<Vec<_>>()), before[index]);
+    }
+    player.press(&[Action, Down, Confirm]);
+    assert_eq!(table.held("old")?[1], ["bob:1", "?", "", ""]);
+    Ok(())
+}
+
+#[test]
+fn a_sorting_that_failed_is_not_told_as_done() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["dan:1", "ana:1", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.choose(Choice::Sort);
+    player.press(&[Down, Right, Down, Down]);
+    player.desk.press(Confirm);
+    player.desk.take_orders();
+    player.desk.take(Report::Failed(Failure::Other));
+    player.press(&[Confirm, Back]);
+    assert_eq!(player.desk.page(), Page::Boxes);
+    assert_eq!(player.desk.boxes().note(), None);
     Ok(())
 }

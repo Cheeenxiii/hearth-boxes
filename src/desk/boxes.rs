@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use hearth_controller::buttons::Button;
 
+use super::sort::is_sortable;
 use crate::keeper::{Order, Question};
 use crate::session::{Blocked, BoxPlace, Place, Stayed};
 use crate::shown::{Passage, Shown};
@@ -88,6 +89,8 @@ impl Carried {
 pub enum Note {
     /// Those that stayed where they were, by name, and why the first one did.
     Stayed(Vec<String>, Blocked),
+    /// The creatures were sorted.
+    Sorted,
 }
 
 #[derive(Debug, Default)]
@@ -243,6 +246,16 @@ impl Boxes {
             && shown
                 .box_at(self.within(self.side))
                 .is_some_and(|one| !one.has_unreadable())
+    }
+
+    /// Whether a box of the side of the cursor can be sorted.
+    pub(super) fn can_sort(&self, shown: &Shown) -> bool {
+        let mut boxes = shown.siblings(self.within(self.side)).iter();
+        self.hand == Hand::Empty && !self.is_closed(shown) && boxes.any(is_sortable)
+    }
+
+    pub(super) fn tell_sorted(&mut self) {
+        self.note = Some(Note::Sorted);
     }
 
     pub(super) fn start_frame(&mut self) {
