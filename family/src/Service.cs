@@ -45,7 +45,7 @@ internal static class Service
         var original = Read(request.Original);
         if (Travel.Refuse(original, game, request.Alphabet) is { } refusal)
             return new Answer { Refusal = refusal };
-        var last = request.Last is { } visit ? new Stay(Read(visit.Original), Read(visit.Copy)) : null;
+        var last = request.Last is { } visit ? new Stay(Read(visit.Original), Read(visit.Copy), visit.ItemStays) : null;
         var departure = Travel.Depart(original, game, last);
         return new Answer
         {
@@ -61,13 +61,13 @@ internal static class Service
 
     private static Answer Carry(CarryRequest request)
     {
-        var back = Travel.Carry(Read(request.Left), Read(request.Back), Read(request.Original));
+        var back = Travel.Carry(Read(request.Left), Read(request.Back), Read(request.Original), request.ItemStayed);
         return new Answer
         {
             Return = new ReturnEntry(
                 Write(back.Creature),
                 back.LearnedMoves,
-                back.StrandedItem == 0 ? null : back.StrandedItem,
+                back.ItemStays,
                 back.LeftItem == 0 ? null : back.LeftItem),
         };
     }

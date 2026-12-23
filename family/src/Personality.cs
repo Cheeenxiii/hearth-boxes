@@ -9,15 +9,19 @@ namespace Hearth.Boxes.Family;
 /// </summary>
 internal static class Personality
 {
-    /// <summary>What a creature has to look like. A null is something that the number does not decide.</summary>
-    public readonly record struct Look(ushort Species, Nature Nature, byte? Gender, bool? SecondAbility, byte? Letter, ushort Trainer, bool Shiny);
+    /// <summary>
+    /// What a creature has to look like. A null is something that the number does not decide. An Azurill can change sex
+    /// when it becomes a Marill, and has to become the same one everywhere.
+    /// </summary>
+    public readonly record struct Look(ushort Species, Nature Nature, byte? Gender, byte? EvolvedGender, bool? SecondAbility, byte? Letter, ushort Trainer, bool Shiny);
 
-    // The rarest look that a number can have without the colour is one in 1,400: this many tries always find it.
+    // The rarest look that a number can have without the colour is about one in 700: this many tries always find it.
     private const int OrdinaryTries = 1 << 20;
 
     /// <summary>
     /// The number itself if it fits, or else one that only depends on it: the same creature always gets the same. There
-    /// is none for a few shiny Unown, whose trainer, nature and letter exclude each other.
+    /// is none for a creature that no game could make, nor for a few shiny Unown, whose trainer, nature and letter
+    /// exclude each other.
     /// </summary>
     public static uint? Fitting(uint number, Look look)
     {
@@ -51,6 +55,7 @@ internal static class Personality
         && IsShiny(number, look.Trainer) == look.Shiny
         && (look.SecondAbility is not { } second || (number & 1) == (second ? 1u : 0u))
         && (look.Gender is not { } gender || EntityGender.GetFromPID(look.Species, number) == gender)
+        && (look.EvolvedGender is not { } evolved || EntityGender.GetFromPID((ushort)Species.Marill, number) == evolved)
         && (look.Letter is not { } letter || EntityPID.GetUnownForm3(number) == letter);
 
     private static bool IsShiny(uint number, ushort trainer) =>

@@ -12,6 +12,11 @@ internal static class Format
 
     public static PKM Blank(int generation) => EntityBlank.GetBlank((byte)generation);
 
+    /// <summary>Whether the bytes are a creature that the games of its generation accept, and are not damaged.</summary>
+    public static bool IsSound(PKM creature) =>
+        creature.Species != 0 && creature.Species <= creature.MaxSpeciesID && creature.Valid && creature.ChecksumValid
+        && creature is not PK3 { FlagIsBadEgg: true };
+
     public static byte[] Write(PKM creature)
     {
         creature.RefreshChecksum();
@@ -40,8 +45,8 @@ internal static class Format
             },
             _ => null,
         };
-        return creature?.Format == generation && creature.Species != 0
+        return creature?.Format == generation && IsSound(creature)
             ? creature
-            : throw new RequestException($"these bytes are not a creature of generation {generation}");
+            : throw new RequestException($"these bytes are not an undamaged creature of generation {generation}");
     }
 }

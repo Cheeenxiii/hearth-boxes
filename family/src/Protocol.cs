@@ -31,10 +31,10 @@ internal sealed record DescribeRequest(Creature Creature, string Language) : Req
 /// </summary>
 internal sealed record DepartRequest(Creature Original, string Game, Alphabet Alphabet, Visit? Last = null) : Request;
 
-internal sealed record Visit(Creature Original, Creature Copy);
+internal sealed record Visit(Creature Original, Creature Copy, bool ItemStays);
 
 /// <summary>Carries what changed between the copy that left and the one that comes back onto the original.</summary>
-internal sealed record CarryRequest(Creature Original, Creature Left, Creature Back) : Request;
+internal sealed record CarryRequest(Creature Original, Creature Left, Creature Back, bool ItemStayed) : Request;
 
 internal sealed record CheckRequest(Creature Creature) : Request;
 
@@ -93,7 +93,7 @@ internal sealed record DepartureEntry(
     bool NicknameStays,
     bool TrainerChanges);
 
-internal sealed record ReturnEntry(Creature Creature, ushort[] LearnedMoves, int? StrandedItem, int? LeftItem);
+internal sealed record ReturnEntry(Creature Creature, ushort[] LearnedMoves, bool ItemStays, int? LeftItem);
 
 /// <summary>What the player reads about a creature, in their language.</summary>
 internal sealed record Description(

@@ -43,10 +43,10 @@ public class TravelTests
         foreach (var original in Travellers(Game.Of(from), Game.Of(to)))
         {
             var copy = Travel.Depart(original, Game.Of(to)).Copy;
-            var back = Travel.Carry(copy, copy.Clone(), original);
+            var back = Travel.Carry(copy, copy.Clone(), original, itemsApart: false);
             Assert.Equal(Format.Write(original), Format.Write(back.Creature));
             Assert.Empty(back.LearnedMoves);
-            Assert.Equal(0, back.StrandedItem);
+            Assert.False(back.ItemStays);
         }
     }
 
@@ -60,7 +60,7 @@ public class TravelTests
             after.CurrentLevel += 3;
             after.SetEV(1, after.GetEV(1) + 20);
             after.OriginalTrainerFriendship += 30;
-            var back = Travel.Carry(copy, after, original).Creature;
+            var back = Travel.Carry(copy, after, original, itemsApart: false).Creature;
 
             var expected = original.Clone();
             expected.EXP = after.EXP;
@@ -82,6 +82,9 @@ public class TravelTests
                 var creature = Specimen.Of(from, species, form);
                 if (Travel.Refuse(creature, to, Alphabet.Western) is null)
                     yield return creature;
+                else
+                    // The Pichu of an event is the only creature that does not leave its games.
+                    Assert.True(!to.Knows(species, 0) || (species, form) == ((int)Species.Pichu, 1), Who(creature));
             }
         }
     }

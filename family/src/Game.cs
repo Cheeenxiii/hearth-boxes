@@ -5,7 +5,7 @@ namespace Hearth.Boxes.Family;
 /// <summary>A game, or a pair of twins whose saves do not always tell which one wrote them.</summary>
 internal sealed record Game(string Id, int Generation, GameVersion Version, GameVersion[] Twins, IPersonalTable Creatures)
 {
-    private const int GriseousOrb = 112;
+    public const int GriseousOrb = 112;
 
     public static readonly Game[] All =
     [

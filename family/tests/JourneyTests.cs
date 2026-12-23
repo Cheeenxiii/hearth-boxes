@@ -20,7 +20,7 @@ public class JourneyTests
 
         var after = departure.Copy.Clone();
         after.SetMoves([(ushort)Move.Surf, (ushort)Move.Thunderbolt]);
-        var back = Travel.Carry(departure.Copy, after, original);
+        var back = Travel.Carry(departure.Copy, after, original, departure.ItemStays);
         Assert.Equal(original.Moves, back.Creature.Moves);
         Assert.Equal([(ushort)Move.Surf], back.LearnedMoves);
     }
@@ -41,13 +41,13 @@ public class JourneyTests
         var departure = Travel.Depart(original, Emerald);
         Assert.True(departure.ItemStays);
         Assert.Equal(0, departure.Copy.HeldItem);
-        Assert.Equal(287, Travel.Carry(departure.Copy, departure.Copy.Clone(), original).Creature.HeldItem);
+        Assert.Equal(287, Travel.Carry(departure.Copy, departure.Copy.Clone(), original, departure.ItemStays).Creature.HeldItem);
 
         var after = departure.Copy.Clone();
         after.HeldItem = 200; // Leftovers
-        var back = Travel.Carry(departure.Copy, after, original);
+        var back = Travel.Carry(departure.Copy, after, original, departure.ItemStays);
         Assert.Equal(287, back.Creature.HeldItem);
-        Assert.Equal(200, back.StrandedItem);
+        Assert.True(back.ItemStays);
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public class JourneyTests
         Assert.Equal(200, copy.HeldItem);
         var after = copy.Clone();
         after.HeldItem = 0;
-        Assert.Equal(0, Travel.Carry(copy, after, original).Creature.HeldItem);
+        Assert.Equal(0, Travel.Carry(copy, after, original, itemsApart: false).Creature.HeldItem);
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public class JourneyTests
         var copy = Travel.Depart(original, Emerald).Copy;
         var after = copy.Clone();
         Travel.Evolve(after, (ushort)Species.Charmeleon, 0);
-        var back = Travel.Carry(copy, after, original).Creature;
+        var back = Travel.Carry(copy, after, original, itemsApart: false).Creature;
         Assert.Equal((ushort)Species.Charmeleon, back.Species);
         Assert.Equal(5, back.Format);
         Assert.Equal(original.PID, back.PID);
@@ -82,7 +82,7 @@ public class JourneyTests
         var copy = Travel.Depart(original, Platinum).Copy;
         var after = copy.Clone();
         Travel.Evolve(after, (ushort)Species.Rhyperior, 0);
-        var back = Travel.Carry(copy, after, original).Creature;
+        var back = Travel.Carry(copy, after, original, itemsApart: false).Creature;
         Assert.Equal((ushort)Species.Rhyperior, back.Species);
         Assert.Equal(4, back.Format);
         Assert.Equal(original.PID, back.PID);
@@ -98,7 +98,7 @@ public class JourneyTests
         var after = copy.Clone();
         after.IsNicknamed = true;
         after.Nickname = "Biscuit";
-        var back = Travel.Carry(copy, after, original).Creature;
+        var back = Travel.Carry(copy, after, original, itemsApart: false).Creature;
         Assert.Equal("Biscuit", back.Nickname);
         Assert.True(back.IsNicknamed);
     }
@@ -111,7 +111,7 @@ public class JourneyTests
         var after = (PK3)copy.Clone();
         after.RibbonEffort = true;
         after.ContestCool = 40;
-        var back = Travel.Carry(copy, after, original).Creature;
+        var back = Travel.Carry(copy, after, original, itemsApart: false).Creature;
         Assert.True(((PK5)back).RibbonEffort);
         Assert.Equal(40, ((PK5)back).ContestCool);
     }
@@ -150,7 +150,7 @@ public class JourneyTests
         egg.IsEgg = true;
         var copy = Travel.Depart(egg, Game.Of("heartgold-soulsilver")).Copy;
         var hatched = Specimen.Of(Game.Of("heartgold-soulsilver"), (ushort)Species.Pichu);
-        Assert.Equal(Format.Write(hatched), Format.Write(Travel.Carry(copy, hatched, egg).Creature));
+        Assert.Equal(Format.Write(hatched), Format.Write(Travel.Carry(copy, hatched, egg, itemsApart: false).Creature));
     }
 
     [Fact]
@@ -160,7 +160,7 @@ public class JourneyTests
         original.HeldItem = 287; // Choice Scarf
         var last = Travel.Depart(original, Emerald).Copy;
         last.HeldItem = 200; // Leftovers
-        var stay = new Stay(original.Clone(), last);
+        var stay = new Stay(original.Clone(), last, ItemStays: true);
 
         original.HeldItem = 0;
         var again = Travel.Depart(original, Emerald, stay);
@@ -174,15 +174,70 @@ public class JourneyTests
     }
 
     [Fact]
+    public void TwoObjectsOfTheSameKindAreNotOne()
+    {
+        var original = Specimen.Of(Platinum, (ushort)Species.Pikachu);
+        var last = Travel.Depart(original, Emerald).Copy;
+        last.HeldItem = 200; // Leftovers
+        var stay = new Stay(original.Clone(), last, ItemStays: true);
+        original.HeldItem = 234; // Leftovers too, under their number in generation 4
+        var departure = Travel.Depart(original, Emerald, stay);
+        Assert.Equal(200, departure.Copy.HeldItem);
+        Assert.True(departure.ItemStays);
+
+        var after = departure.Copy.Clone();
+        after.HeldItem = 0;
+        var back = Travel.Carry(departure.Copy, after, original, departure.ItemStays);
+        Assert.Equal(234, back.Creature.HeldItem);
+        Assert.False(back.ItemStays);
+    }
+
+    [Fact]
+    public void AnObjectTravelsOnceTheOtherIsGone()
+    {
+        var original = Specimen.Of(Platinum, (ushort)Species.Giratina, form: 1);
+        original.HeldItem = 112; // Griseous Orb
+        var diamond = Game.Of("diamond-pearl");
+        var stay = new Stay(original.Clone(), Travel.Depart(original, diamond).Copy, ItemStays: false);
+        original.HeldItem = 234;
+        var departure = Travel.Depart(original, diamond, stay);
+        Assert.Equal(234, departure.Copy.HeldItem);
+        Assert.False(departure.ItemStays);
+    }
+
+    [Fact]
+    public void AFormFollowsTheObjectThatIsHeld()
+    {
+        var giratina = Specimen.Of(Platinum, (ushort)Species.Giratina);
+        var last = Travel.Depart(giratina, Game.Of("heartgold-soulsilver")).Copy;
+        last.HeldItem = 217; // Quick Claw
+        var stay = new Stay(giratina.Clone(), last, ItemStays: true);
+        giratina.HeldItem = 112; // Griseous Orb
+        giratina.Form = 1;
+        Assert.Equal(0, Travel.Depart(giratina, Game.Of("heartgold-soulsilver"), stay).Copy.Form);
+
+        var arceus = Specimen.Of(Platinum, (ushort)Species.Arceus, form: 10);
+        arceus.HeldItem = 298; // Flame Plate
+        var departure = Travel.Depart(arceus, Black);
+        // Generation 5 no longer counts the unknown type.
+        Assert.Equal(9, departure.Copy.Form);
+        var after = departure.Copy.Clone();
+        after.HeldItem = 299; // Splash Plate
+        after.Form = 10;
+        var back = Travel.Carry(departure.Copy, after, arceus, departure.ItemStays).Creature;
+        Assert.Equal((299, 11), (back.HeldItem, back.Form));
+    }
+
+    [Fact]
     public void AnObjectOfGeneration5DoesNotEnterGeneration4()
     {
         var original = Specimen.Of(Platinum, (ushort)Species.Pikachu);
         var copy = Travel.Depart(original, Black).Copy;
         var after = copy.Clone();
         after.HeldItem = 116; // Douse Drive
-        var back = Travel.Carry(copy, after, original);
+        var back = Travel.Carry(copy, after, original, itemsApart: false);
         Assert.Equal(0, back.Creature.HeldItem);
-        Assert.Equal(116, back.StrandedItem);
+        Assert.True(back.ItemStays);
     }
 
     [Fact]
@@ -192,14 +247,14 @@ public class JourneyTests
         original.SetMoves([(ushort)Move.Surf, (ushort)Move.Strength]);
         original.Move1_PPUps = 2;
         original.HeldItem = 121; // A letter
-        var copy = Travel.Depart(original, Platinum).Copy;
-        var after = copy.Clone();
+        var departure = Travel.Depart(original, Platinum);
+        var after = departure.Copy.Clone();
         Travel.Evolve(after, (ushort)Species.Rhyperior, 0);
-        var back = Travel.Carry(copy, after, original);
+        var back = Travel.Carry(departure.Copy, after, original, departure.ItemStays);
         Assert.Equal([(ushort)Move.Surf, (ushort)Move.Strength, 0, 0], back.Creature.Moves);
         Assert.Equal(2, back.Creature.Move1_PPUps);
         Assert.Equal(121, back.LeftItem);
-        Assert.Equal(0, back.StrandedItem);
+        Assert.False(back.ItemStays);
     }
 
     [Fact]
@@ -208,11 +263,11 @@ public class JourneyTests
         var original = Specimen.Of(Emerald, (ushort)Species.Magneton);
         var last = Travel.Depart(original, Black).Copy;
         last.SetMoves([(ushort)Move.VoltSwitch]);
-        var stay = new Stay(original, last);
+        var stay = new Stay(original, last, ItemStays: false);
         var copy = Travel.Depart(original, Platinum).Copy;
         var after = copy.Clone();
         Travel.Evolve(after, (ushort)Species.Magnezone, 0);
-        var home = Travel.Carry(copy, after, original).Creature;
+        var home = Travel.Carry(copy, after, original, itemsApart: false).Creature;
         var again = Travel.Depart(home, Black, stay).Copy;
         Assert.Equal((ushort)Species.Magnezone, again.Species);
         Assert.Equal((ushort)Move.VoltSwitch, again.Move1);
@@ -233,7 +288,7 @@ public class JourneyTests
         Assert.Contains(departure.Copy.Ability, Enumerable.Range(0, 2).Select(departure.Copy.PersonalInfo.GetAbilityAtIndex));
         Assert.True(departure.AbilityChanges);
         Assert.Equal(0, departure.Copy.HeldItem);
-        var back = Travel.Carry(departure.Copy, departure.Copy.Clone(), original).Creature;
+        var back = Travel.Carry(departure.Copy, departure.Copy.Clone(), original, departure.ItemStays).Creature;
         Assert.Equal(Format.Write(original), Format.Write(back));
     }
 
@@ -244,7 +299,7 @@ public class JourneyTests
         var copy = Travel.Depart(original, Game.Of("heartgold-soulsilver")).Copy;
         var after = copy.Clone();
         after.Form = 3;
-        Assert.Equal(3, Travel.Carry(copy, after, original).Creature.Form);
+        Assert.Equal(3, Travel.Carry(copy, after, original, itemsApart: false).Creature.Form);
     }
 
     [Fact]
@@ -255,6 +310,19 @@ public class JourneyTests
         original.Gender = 1;
         Travel.Evolve(original, (ushort)Species.Marill, 0);
         Assert.Equal(0, original.Gender);
+    }
+
+    [Fact]
+    public void AnAzurillBecomesTheSameMarillEverywhere()
+    {
+        for (var seed = 0; seed < 100; seed++)
+        {
+            var original = Specimen.Of(Black, (ushort)Species.Azurill, seed: seed);
+            var copy = Travel.Depart(original, Emerald).Copy;
+            var after = copy.Clone();
+            Travel.Evolve(after, (ushort)Species.Marill, 0);
+            Assert.Equal(after.Gender, Travel.Carry(copy, after, original, itemsApart: false).Creature.Gender);
+        }
     }
 
     [Theory]
@@ -288,7 +356,7 @@ public class JourneyTests
         var copy = Travel.Depart(original, Emerald).Copy;
         var after = copy.Clone();
         after.Move1_PPUps = 3;
-        var back = Travel.Carry(copy, after, original).Creature;
+        var back = Travel.Carry(copy, after, original, itemsApart: false).Creature;
         Assert.Equal(3, back.Move1_PPUps);
         Assert.Equal(0, back.Move2_PPUps);
     }

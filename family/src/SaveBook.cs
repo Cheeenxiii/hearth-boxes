@@ -25,7 +25,7 @@ internal sealed class SaveBook
     };
 
     /// <summary>A save that is not intact is shown and never written: what is wrong with it could get worse.</summary>
-    public bool Intact => save.ChecksumsValid;
+    public bool Intact => save.ChecksumsValid && (Game.Generation >= 3 || CartridgeLists.AreWhole(save));
 
     public string Trainer => save.OT;
 
@@ -45,14 +45,14 @@ internal sealed class SaveBook
     public PKM? At(int box, int slot)
     {
         var creature = save.GetBoxSlotAtIndex(box, slot);
-        return IsCreature(creature) ? creature : null;
+        return IsOccupied(box, slot, creature) && IsCreature(box, slot, creature) ? creature : null;
     }
 
     /// <summary>False when a slot holds something that is no creature of the game, or a damaged one.</summary>
     public bool IsReadable(int box, int slot)
     {
         var creature = save.GetBoxSlotAtIndex(box, slot);
-        return IsCreature(creature) || !IsOccupied(creature);
+        return !IsOccupied(box, slot, creature) || IsCreature(box, slot, creature);
     }
 
     /// <summary>
@@ -65,7 +65,7 @@ internal sealed class SaveBook
             throw new RequestException("this save is not intact");
         var changed = Read(bytes);
         if (changed is SAV1 { BoxesInitialized: false } first)
-            LayOut(first);
+            CartridgeLists.LayOut(first);
         foreach (var (box, slots) in boxes)
         {
             if ((uint)box >= (uint)BoxCount || slots.Length != BoxSize)
@@ -83,6 +83,8 @@ internal sealed class SaveBook
             }
         }
         var written = changed.Write().ToArray();
+        if (Game.Generation == 4)
+            written = WithoutSideEffects(written);
         var read = Open(written);
         foreach (var (box, slots) in boxes)
         {
@@ -99,33 +101,29 @@ internal sealed class SaveBook
         // The reader keeps the buffer that it is given.
         SaveUtil.TryGetSaveFile(bytes.ToArray(), out var save) ? save : throw new RequestException("no known game wrote this save");
 
-    private bool IsCreature(PKM creature) =>
-        creature.Species != 0 && creature.Species <= save.MaxSpeciesID && creature.Valid && creature.ChecksumValid
-        && creature is not PK3 { FlagIsBadEgg: true };
+    private bool IsCreature(int box, int slot, PKM creature) =>
+        Format.IsSound(creature) && (Game.Generation >= 3 || CartridgeLists.IsMarked(save, box, slot, creature));
 
-    private static bool IsOccupied(PKM creature) => creature.Format switch
+    private bool IsOccupied(int box, int slot, PKM creature) => Game.Generation switch
     {
-        <= 2 => EntityDetection.IsPresentGB(creature.Data),
+        <= 2 => CartridgeLists.IsOccupied(save, box, slot),
         3 => creature.Data[..creature.SIZE_STORED].ContainsAnyExcept((byte)0),
         _ => EntityDetection.IsPresent(creature.Data),
     };
 
     /// <summary>
-    /// Empties the stored boxes, as the first games do when the player first changes box. Until then these boxes hold
-    /// whatever the memory of the cartridge held, and the game only trusts the current one.
+    /// PKHeX.Core also signs the second copy of the game that a save of generation 4 keeps, without looking at what is
+    /// in it. A damaged one has to stay recognisable: what a write alone changes gets its former value back.
     /// </summary>
-    private static void LayOut(SAV1 save)
+    private byte[] WithoutSideEffects(byte[] written)
     {
-        const int firstBank = 0x4000, secondBank = 0x6000;
-        var length = PokeList1.GetListLength(save.BoxSlotCount, save.Japanese, party: false);
-        var perBank = save.BoxCount / 2;
-        for (var box = 0; box < save.BoxCount; box++)
+        var untouched = Read(bytes).Write().Span;
+        for (var at = 0; at < written.Length; at++)
         {
-            var list = save.Data.Slice((box < perBank ? firstBank : secondBank) + (box % perBank * length), length);
-            list.Clear();
-            list[1] = PokeList1.SlotEmpty;
+            if (written[at] == untouched[at])
+                written[at] = bytes[at];
         }
-        save.BoxesInitialized = true;
+        return written;
     }
 
     /// <summary>The game notes the creature in its encyclopaedia, and nothing is touched on the creature itself.</summary>

@@ -36,9 +36,9 @@ public class ServiceTests
 
         var found = Ask(new { @do = "open", save = emerald, language = "fr" })["book"]!["boxes"]![2]!["slots"]![4]!["creature"]!;
         Assert.True(JsonNode.DeepEquals(left, found));
-        var home = Ask(new { @do = "carry", original, left, back = found })["return"]!;
+        var home = Ask(new { @do = "carry", original, left, back = found, itemStayed = departure["itemStays"] })["return"]!;
         Assert.True(JsonNode.DeepEquals(original, home["creature"]));
-        Assert.Null(home["strandedItem"]);
+        Assert.False((bool)home["itemStays"]!);
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public class ServiceTests
             original = Entry(now),
             game = "emerald",
             alphabet = "Western",
-            last = new { original = Entry(original), copy = Entry(last) },
+            last = new { original = Entry(original), copy = Entry(last), itemStays = false },
         })["departure"]!;
         var copy = Format.Read(3, departure["copy"]!["bytes"]!.GetValue<JsonElement>().GetBytesFromBase64());
         Assert.Equal((ushort)Move.Surf, copy.Move1);
@@ -98,6 +98,18 @@ public class ServiceTests
     {
         var answer = JsonNode.Parse(Service.Answer(line))!.AsObject();
         Assert.Equal(["error"], answer.Select(entry => entry.Key));
+    }
+
+    [Theory]
+    [InlineData("emerald")]
+    [InlineData("platinum")]
+    [InlineData("black-white")]
+    public void ADamagedCreatureIsRefused(string game)
+    {
+        var creature = Specimen.Of(Game.Of(game), (ushort)Species.Pikachu);
+        var bytes = Format.Write(creature);
+        bytes[0x24] ^= 1;
+        Assert.Throws<RequestException>(() => Format.Read(creature.Format, bytes));
     }
 
     [Theory]

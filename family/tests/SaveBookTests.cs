@@ -113,6 +113,72 @@ public class SaveBookTests
     }
 
     [Theory]
+    [InlineData("red-blue", 0x30C0)]
+    [InlineData("red-blue", 0x2F2C)]
+    [InlineData("crystal", 0x4000 + (3 * 0x450))]
+    public void AListWithAGlitchIsShownAndNeverWritten(string id, int list)
+    {
+        var bytes = EmptySave.Of(id);
+        // Two entries, the second of which has a mark that names nothing.
+        new byte[] { 2, 25, 0, 0xFF }.CopyTo(bytes, list);
+        if (id == "red-blue")
+            Sign(bytes);
+        Assert.True(SaveUtil.TryGetSaveFile(bytes.ToArray(), out var raw));
+        Assert.True(raw.ChecksumsValid);
+        var save = SaveBook.Open(bytes);
+        Assert.False(save.Intact);
+        Assert.Throws<RequestException>(() => save.With([(1, new PKM?[20])]));
+    }
+
+    [Fact]
+    public void TheCurrentBoxSurvivesTheFirstWrite()
+    {
+        foreach (var id in (string[])["red-blue", "red-blue in Japanese"])
+        {
+            Assert.True(SaveUtil.TryGetSaveFile(EmptySave.Of(id), out var raw));
+            var japanese = id != "red-blue";
+            var resident = new PK1(japanese) { Species = 25, CurrentLevel = 12, OriginalTrainerName = japanese ? "テスト" : "Test", Move1 = 1 };
+            resident.SetDefaultNickname();
+            raw.SetBoxSlotAtIndex(resident, 0, 0, EntityImportSettings.None);
+            var bytes = raw.Write().ToArray();
+            new Random(1).NextBytes(bytes.AsSpan(0x4000));
+            Assert.False(((SAV1)raw).BoxesInitialized);
+
+            var save = SaveBook.Open(bytes);
+            var box = new PKM?[save.BoxSize];
+            box[0] = resident;
+            var read = SaveBook.Open(save.With([(save.BoxCount - 1, box)]));
+            Assert.Equal(Bytes(resident), Bytes(read.At(0, 0)));
+            Assert.Equal(Bytes(resident), Bytes(read.At(save.BoxCount - 1, 0)));
+            Assert.All(Enumerable.Range(1, save.BoxCount - 2), other => Assert.Null(read.At(other, 0)));
+        }
+    }
+
+    [Theory]
+    [InlineData("diamond-pearl")]
+    [InlineData("platinum")]
+    [InlineData("heartgold-soulsilver")]
+    public void ADamagedSecondCopyOfTheGameStaysRecognisable(string id)
+    {
+        var bytes = EmptySave.Of(id);
+        var reference = bytes.ToArray();
+        // Whichever copy the game reads, the other one is damaged.
+        var other = Enumerable.Range(0, 2).Select(copy => (copy * 0x40000) + 0x100).First(at =>
+        {
+            var tried = reference.ToArray();
+            tried[at] ^= 0xFF;
+            return SaveBook.Open(tried).Intact;
+        });
+        bytes[other] ^= 0xFF;
+        Assert.Equal(bytes, SaveBook.Open(bytes).With([]));
+        var box = new PKM?[30];
+        box[0] = Specimen.Of(Game.Of(id), 25);
+        var written = SaveBook.Open(bytes).With([(0, box)]);
+        var partition = other / 0x40000 * 0x40000;
+        Assert.Equal(bytes.AsSpan(partition, 0xC000), written.AsSpan(partition, 0xC000));
+    }
+
+    [Theory]
     [InlineData("emerald")]
     [InlineData("platinum")]
     [InlineData("black-white")]
@@ -144,6 +210,16 @@ public class SaveBookTests
     {
         Assert.Throws<RequestException>(() => SaveBook.Open(new byte[0x20000]));
         Assert.Throws<RequestException>(() => SaveBook.Open([]));
+    }
+
+    /// <summary>Works out the checksum of generation 1 again. It covers the current box and the party.</summary>
+    private static void Sign(byte[] bytes)
+    {
+        const int start = 0x2598, checksum = 0x3523;
+        byte sum = 0;
+        foreach (var value in bytes.AsSpan(start, checksum - start))
+            sum += value;
+        bytes[checksum] = (byte)~sum;
     }
 
     private static byte[]? Bytes(PKM? creature) => creature is null ? null : Format.Write(creature);

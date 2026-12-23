@@ -18,7 +18,8 @@ internal enum Refusal
     Generation,
 
     /// <summary>
-    /// The number that generations 3 and 4 read the look of a creature from cannot show this one: a few shiny Unown.
+    /// The number that generations 3 and 4 read the look of a creature from cannot show this one: it is one that no
+    /// game could make, or one of a few shiny Unown.
     /// </summary>
     Look,
 }
@@ -31,10 +32,12 @@ internal enum Alphabet
     Korean,
 }
 
-/// <summary>What a copy looked like when it last left a game, and what its original was then.</summary>
-internal sealed record Stay(PKM Original, PKM Copy);
+/// <summary>What a copy was when it last left a game, and what its original was then.</summary>
+/// <param name="ItemStays">What <see cref="Return.ItemStays"/> said then.</param>
+internal sealed record Stay(PKM Original, PKM Copy, bool ItemStays);
 
 /// <summary>A copy of a creature for a game, and what of the original is not on it.</summary>
+/// <param name="ItemStays">The original holds an object that is not the one of the copy.</param>
 internal sealed record Departure(
     PKM Copy,
     ushort[] LostMoves,
@@ -44,11 +47,11 @@ internal sealed record Departure(
     bool TrainerChanges);
 
 /// <summary>A creature back home, and what it could not take in.</summary>
-/// <param name="StrandedItem">The object that only the copy has, under its number in the copy's generation, or 0.</param>
+/// <param name="ItemStays">The copy holds an object that is not the one of the original.</param>
 /// <param name="LeftItem">
 /// The object that the creature had to put down to go up to a new generation, under its number in the former one, or 0.
 /// </param>
-internal sealed record Return(PKM Creature, ushort[] LearnedMoves, int StrandedItem, int LeftItem);
+internal sealed record Return(PKM Creature, ushort[] LearnedMoves, bool ItemStays, int LeftItem);
 
 /// <summary>
 /// Takes creatures from one generation to another. The original stays as it was: a game gets a copy, and what changes
@@ -82,12 +85,14 @@ internal static class Travel
     /// <summary>The copy for a game: a new one, or the one that was there last with what the original lived since.</summary>
     public static Departure Depart(PKM original, Game game, Stay? last = null)
     {
-        var copy = last is null ? Convert(original, game.Generation) : Carry(last.Original, original, last.Copy).Creature;
+        var updated = last is null ? null : Carry(last.Original, original, last.Copy, last.ItemStays);
+        var copy = updated?.Creature ?? Convert(original, game.Generation);
         if (copy.Format != game.Generation)
             throw new RequestException("the last copy is not of this game");
         SetForm(copy, FormIn(copy, game));
         if (!game.Holds(copy.HeldItem))
             copy.HeldItem = 0;
+        FollowItem(copy);
         if (copy.MoveCount == 0)
             Teach(copy);
         copy.HealPP();
@@ -96,7 +101,7 @@ internal static class Travel
         return new Departure(
             copy,
             [.. MovesOf(original).Where(move => !known.Contains(move))],
-            ItemStays: original.HeldItem != 0 && (copy.HeldItem == 0 || copy.HeldItem != ItemIn(copy, original.HeldItem, original)),
+            ItemStays: updated is { ItemStays: true } || (original.HeldItem != 0 && copy.HeldItem == 0),
             AbilityChanges: original.Format >= 3 && copy.Ability != original.Ability,
             NicknameStays: original.IsNicknamed && copy.Nickname != original.Nickname,
             TrainerChanges: copy.OriginalTrainerName != original.OriginalTrainerName);
@@ -106,7 +111,10 @@ internal static class Travel
     /// Carries what changed between two states of a creature onto another state of it, which can be of another
     /// generation. Everything else on that one stays as it is.
     /// </summary>
-    public static Return Carry(PKM before, PKM after, PKM onto)
+    /// <param name="itemsApart">
+    /// Each side has an object of its own. Two objects of the same kind look the same, so this has to be known.
+    /// </param>
+    public static Return Carry(PKM before, PKM after, PKM onto, bool itemsApart)
     {
         // The creature went up to a new generation between the two states.
         if (before.Format < after.Format)
@@ -115,7 +123,7 @@ internal static class Travel
             throw new RequestException("the second state of the creature is of an older generation");
         // Nothing is known of what is in an egg. Once hatched, it is the creature that the game made of it.
         if (before.IsEgg && !after.IsEgg)
-            return new Return(after.Clone(), [], 0, 0);
+            return new Return(after.Clone(), [], false, 0);
         var (result, leftItem) = (onto.Clone(), 0);
         if (after.Species != before.Species)
         {
@@ -124,7 +132,7 @@ internal static class Travel
                 (result, leftItem) = Raise(result, after.Format);
             Evolve(result, after.Species, after.Form);
         }
-        else if (after.Form != before.Form && (result.Format == after.Format || after.Form < result.PersonalInfo.FormCount))
+        else if (after.Form != before.Form && !HasFormOfItem(result.Species) && (result.Format == after.Format || after.Form < result.PersonalInfo.FormCount))
         {
             SetForm(result, after.Form);
         }
@@ -144,10 +152,12 @@ internal static class Travel
         CarryContests(before, after, result);
         CarryBoosts(before, after, result);
         Ribbons.Carry(before, after, result);
-        var strandedItem = CarryItem(before, after, result);
+        var itemStays = CarryItem(before, after, result, itemsApart);
+        if (result.HeldItem != onto.HeldItem)
+            FollowItem(result);
         result.RefreshChecksum();
         var known = MovesOf(before);
-        return new Return(result, [.. MovesOf(after).Where(move => !known.Contains(move))], strandedItem, leftItem);
+        return new Return(result, [.. MovesOf(after).Where(move => !known.Contains(move))], itemStays, leftItem);
     }
 
     /// <summary>Turns a creature into its evolution, as the games do.</summary>
@@ -203,7 +213,6 @@ internal static class Travel
         raised.SetMoves(creature.Moves);
         SetBoosts(raised, Boosts(creature));
         raised.HealPP();
-        raised.HeldItem = ItemIn(raised, creature.HeldItem, creature);
         raised.RefreshChecksum();
         return (raised, raised.HeldItem == 0 ? creature.HeldItem : 0);
     }
@@ -218,8 +227,12 @@ internal static class Travel
             5 => typeof(PK5),
             _ => throw new RequestException($"no game takes a creature up to generation {generation}"),
         };
-        return EntityConverter.ConvertToType(creature, format, out var result)
+        var converted = EntityConverter.ConvertToType(creature, format, out var result)
             ?? throw new RequestException($"the creature cannot reach generation {generation}: {result}");
+        // The games take the object away on the way up. Here it only stays when the new generation does not have it.
+        if (creature.Format >= 3)
+            converted.HeldItem = ItemIn(converted, creature.HeldItem, creature);
+        return converted;
     }
 
     /// <summary>The way back that the games never had, from generations 4 and 5 to 3 and 4.</summary>
@@ -286,6 +299,7 @@ internal static class Travel
             creature.Species,
             creature.Nature,
             info.IsDualGender ? creature.Gender : null,
+            creature.Species == (int)Species.Azurill ? EntityGender.GetFromPID((ushort)Species.Marill, creature.PID) : null,
             HasTwoAbilities(info) ? HasSecondAbility(creature, info) : null,
             generation == 3 && creature.Species == (int)Species.Unown ? creature.Form : null,
             (ushort)(creature.TID16 ^ creature.SID16),
@@ -333,17 +347,27 @@ internal static class Travel
     }
 
     /// <summary>
-    /// The creature holds what the other state of it holds now, unless each had an object of its own: then both keep
-    /// theirs. Returns the object that could not be carried.
+    /// Gives the creature the object that its other state holds now, unless it has one of its own. Returns whether the
+    /// other state is then the only one with its object.
     /// </summary>
-    private static int CarryItem(PKM before, PKM after, PKM onto)
+    private static bool CarryItem(PKM before, PKM after, PKM onto, bool apart)
     {
-        if (after.HeldItem == before.HeldItem)
-            return 0;
-        if (onto.HeldItem != ItemIn(onto, before.HeldItem, before))
-            return after.HeldItem;
+        if (onto.HeldItem != 0 && (apart || after.HeldItem == before.HeldItem))
+            return apart && after.HeldItem != 0;
         onto.HeldItem = ItemIn(onto, after.HeldItem, after);
-        return onto.HeldItem == 0 ? after.HeldItem : 0;
+        return after.HeldItem != 0 && onto.HeldItem == 0;
+    }
+
+    private static bool HasFormOfItem(ushort species) =>
+        species is (int)Species.Giratina or (int)Species.Arceus or (int)Species.Genesect;
+
+    /// <summary>Gives a creature whose form comes from the object that it holds the form of that object.</summary>
+    private static void FollowItem(PKM creature)
+    {
+        if (creature.Species == (int)Species.Giratina)
+            SetForm(creature, creature.HeldItem == Game.GriseousOrb ? (byte)1 : (byte)0);
+        else if (HasFormOfItem(creature.Species) && FormItem.TryGetForm(creature.Species, creature.HeldItem, creature.Format, out var form))
+            SetForm(creature, form);
     }
 
     /// <summary>What was done to raise the number of uses of a move that both states know.</summary>
