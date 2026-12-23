@@ -172,13 +172,10 @@ impl Vault {
         fs::read(path).map_err(at(path))
     }
 
-    /// Whether a file is still as it was read.
-    pub fn check(&self, path: &Path, before: &Digest) -> Result<(), Error> {
-        match digest(path).map_err(at(path))? {
-            Some(current) if current == *before => Ok(()),
-            Some(_) => Err(Error::Changed(path.to_owned())),
-            None => Err(Error::Absent(path.to_owned())),
-        }
+    /// Whether a file is still as it was read, once what is decided for it is done.
+    pub fn check(&mut self, path: &Path, before: &Digest) -> Result<(), Error> {
+        self.finish();
+        is_unchanged(path, before)
     }
 
     /// Replaces the file of the application and these others. Returns those that are out of reach:
@@ -186,7 +183,7 @@ impl Vault {
     pub fn write(&mut self, content: String, changes: &[Change]) -> Result<Vec<PathBuf>, Error> {
         self.finish();
         for change in changes {
-            self.check(&change.path, &change.before)?;
+            is_unchanged(&change.path, &change.before)?;
         }
         let content = RawValue::from_string(content)
             .map_err(|error| Error::File(self.file.clone(), error.into()))?;
@@ -329,6 +326,14 @@ impl Pending {
             // Its directory is away, or another card is in its place.
             _ => Ok(Progress::Waits),
         }
+    }
+}
+
+fn is_unchanged(path: &Path, before: &Digest) -> Result<(), Error> {
+    match digest(path).map_err(at(path))? {
+        Some(current) if current == *before => Ok(()),
+        Some(_) => Err(Error::Changed(path.to_owned())),
+        None => Err(Error::Absent(path.to_owned())),
     }
 }
 
@@ -626,6 +631,23 @@ mod tests {
         assert_eq!(files.vault()?.given_up(), [one]);
         assert_eq!(files.contents()?, ["played", "new"]);
         assert_eq!((files.litter()?, files.pending()?), (0, 0));
+        Ok(())
+    }
+
+    #[test]
+    fn a_file_is_checked_once_what_waits_for_it_is_done() -> Result {
+        let mut files = Files::new()?;
+        let (card, away) = (files.path("card"), files.path("away"));
+        fs::create_dir(&card)?;
+        fs::write(card.join("save"), "old")?;
+        files.decide(&["card/save"])?;
+        fs::rename(&card, &away)?;
+        files.reopen()?;
+        fs::rename(&away, &card)?;
+        let vault = files.vault()?;
+        vault.check(&card.join("save"), &Digest::of(b"new"))?;
+        let changed = vault.check(&card.join("save"), &Digest::of(b"old"));
+        assert!(matches!(changed, Err(Error::Changed(_))));
         Ok(())
     }
 

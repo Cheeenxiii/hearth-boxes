@@ -367,9 +367,9 @@
         <translation>Un ancien changement n’a pas pu être terminé</translation>
     </message>
     <message>
-        <source>Your last changes did not reach %1. No Pokémon is lost: when you open the game, those that did not arrive are in its options, and those that are there twice are marked.</source>
+        <source>Your last changes did not reach %1. No Pokémon is lost: when you open the game, those that did not arrive are in its options, and those that you also have elsewhere are marked.</source>
         <extracomment>%1 is the names of files.</extracomment>
-        <translation>Tes derniers changements n’ont pas atteint %1. Aucun Pokémon n’est perdu&#xa0;: quand tu ouvres le jeu, ceux qui ne sont pas arrivés sont dans ses options, et ceux qui y sont en double sont signalés.</translation>
+        <translation>Tes derniers changements n’ont pas atteint %1. Aucun Pokémon n’est perdu&#xa0;: quand tu ouvres le jeu, ceux qui ne sont pas arrivés sont dans ses options, et ceux que tu as aussi ailleurs sont signalés.</translation>
     </message>
 </context>
 <context>

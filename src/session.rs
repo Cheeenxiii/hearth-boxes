@@ -724,7 +724,7 @@ impl<F: Family> Session<F> {
     pub fn save(&mut self) -> Result<Vec<PathBuf>, Error> {
         let content = self.collection.write()?;
         // If the game was played since, it may have again what it did not have.
-        for journey in self.journeys() {
+        for journey in self.steps.iter().flat_map(|step| &step.journeys) {
             if let Journey::Recalled { game, .. } = journey {
                 let game = &self.games[*game];
                 self.vault.check(&game.path, &Digest::of(&game.bytes.0))?;

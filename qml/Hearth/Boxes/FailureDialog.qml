@@ -77,7 +77,7 @@ DialogLayer {
                 return qsTr("Its save is not the one that was opened, so nothing was written. Open it again to move your Pokémon.");
             case "unfinished":
                 //: %1 is the names of files.
-                return qsTr("Your last changes did not reach %1. No Pokémon is lost: when you open the game, those that did not arrive are in its options, and those that are there twice are marked.").arg(root.saves);
+                return qsTr("Your last changes did not reach %1. No Pokémon is lost: when you open the game, those that did not arrive are in its options, and those that you also have elsewhere are marked.").arg(root.saves);
             default:
                 return qsTr("Nothing was written. No Pokémon is lost.");
             }
