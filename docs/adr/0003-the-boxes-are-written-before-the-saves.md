@@ -21,7 +21,7 @@ A move touches up to three files: the boxes of the player and the saves of two g
 - **Taking back everything after a crash**: a game may have written its save since, and what it wrote would be lost.
 
 ## Consequences
-- Two creatures of generations 1 and 2 can share an identity, so the question can be asked about two that are different. The answer holds until one of them changes.
+- Two creatures of generations 1 and 2 can share an identity, so the question can be asked about two that are different. The answer holds until one of them changes. If a second one only appears while the first is out of the boxes, nothing tells that it is another.
 - An egg of generation 2 takes the trainer who hatches it, so it only goes back to the playthrough that it comes from.
 - A former save that only differs by the training values is not seen as one.
 - A save on a card that is away is finished when it is opened again.

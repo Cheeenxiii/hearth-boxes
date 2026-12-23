@@ -766,6 +766,14 @@ impl<F: Family> Session<F> {
         {
             return Err(Error::Blocked(Blocked::Refused(Refusal::Egg)));
         }
+        // The game may already have one that looks the same, which is another one.
+        let alike = residents(&self.games[game].boxes).filter(|(_, other)| {
+            other.entry.is_none() && other.description.identity == description.identity
+        });
+        entry.apart.extend(alike.map(|(_, other)| Apart {
+            playthrough: book.playthrough.clone(),
+            creature: other.creature.clone(),
+        }));
         entry.loan = Some(Loan {
             original: entry.original.clone(),
             playthrough: book.playthrough.clone(),
@@ -942,29 +950,34 @@ fn unknown(boxes: &mut [GameBox]) -> impl Iterator<Item = &mut Resident> {
 
 /// Finds which creatures of a game are copies of those of the player.
 fn recognise(collection: &Collection, playthrough: &str, boxes: &mut [GameBox]) {
-    let mut lent: Vec<(EntryId, &Entry, &Loan)> = collection
+    let mut lent: Vec<(EntryId, &Loan)> = collection
         .entries
         .iter()
-        .filter_map(|(id, entry)| Some((*id, entry, entry.loan.as_ref()?)))
-        .filter(|(.., loan)| loan.playthrough == playthrough)
+        .filter_map(|(id, entry)| Some((*id, entry.loan.as_ref()?)))
+        .filter(|(_, loan)| loan.playthrough == playthrough)
         .collect();
     // Which one it is does not matter when they are the same in everything.
     for resident in unknown(boxes) {
         let same = lent
             .iter()
-            .position(|(.., loan)| loan.copy == resident.creature);
+            .position(|(_, loan)| loan.copy == resident.creature);
         resident.entry = same.map(|index| lent.swap_remove(index).0);
     }
-    // One that changed is known by its identity if it is the only one to have it. Otherwise it is a
-    // twin, and the player says which one it is.
+    // One that changed is known by its identity if no other creature is known to have it. Otherwise it
+    // is a twin, and the player says which one it is.
     let alone = |identity: &str| {
-        let mut same = lent.iter().filter(|(.., loan)| loan.identity == identity);
-        let (id, entry, _) = same.next().filter(|_| same.next().is_none())?;
-        entry
+        let mut same = collection.entries.iter().filter(|(_, entry)| {
+            entry
+                .known_as(playthrough)
+                .is_some_and(|(_, known)| known == identity)
+        });
+        let (id, entry) = same.next().filter(|_| same.next().is_none())?;
+        let is_lent = lent.iter().any(|(lent, _)| lent == id);
+        let has_twin = entry
             .apart
             .iter()
-            .all(|apart| apart.playthrough != playthrough)
-            .then_some(*id)
+            .any(|apart| apart.playthrough == playthrough);
+        (is_lent && !has_twin).then_some(*id)
     };
     let identities: Vec<_> = unknown(boxes)
         .map(|resident| resident.description.identity.clone())

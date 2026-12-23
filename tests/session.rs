@@ -889,3 +889,62 @@ fn an_old_egg_only_goes_back_where_it_was_laid() -> Result {
     session.exchange(home(0, 0), game(0, 0))?;
     Ok(())
 }
+
+#[test]
+fn one_that_was_there_before_is_not_taken_for_the_lent_one() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let fourth = table.put("fourth", 4, &[["ana:50", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.open_game(&fourth)?;
+    session.exchange(game(0, 0), game(1, 1))?;
+    session.save()?;
+    drop(session);
+    table.put("fourth", 4, &[["ana:50", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    let missing = session.missing(0).len();
+    assert_eq!(missing, 1, "the native one is taken for the lent one");
+    Ok(())
+}
+
+#[test]
+fn one_that_goes_out_and_back_is_told_from_its_clone() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:1", "ana:50", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    session.save()?;
+    session.exchange(home(0, 0), game(0, 0))?;
+    session.save()?;
+    drop(session);
+    table.put("third", 3, &[["", "ana:50", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    assert_eq!(session.missing(0).len(), 1, "guessed");
+    Ok(())
+}
+
+#[test]
+fn one_that_is_at_home_is_not_taken_for_the_lent_one() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:1", "ana:50", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    session.exchange(game(0, 1), home(0, 1))?;
+    session.exchange(home(0, 0), game(0, 0))?;
+    session.save()?;
+    drop(session);
+    table.put("third", 3, &[["", "ana:50", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    let result = session.exchange(game(0, 1), home(0, 0));
+    assert!(
+        matches!(blocked(result), Some(Blocked::Twin(_))),
+        "one became the other"
+    );
+    Ok(())
+}

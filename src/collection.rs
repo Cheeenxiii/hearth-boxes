@@ -35,7 +35,8 @@ pub struct Entry {
     /// The objects that it had to put down to go up to a new generation, under their number in the
     /// former one.
     pub left_items: Vec<LeftItem>,
-    /// The creatures of games that look to be this one, and that the player said are not.
+    /// The creatures of games that look to be this one and are not: the player said so, or they were
+    /// there when it arrived.
     pub apart: Vec<Apart>,
 }
 
@@ -46,7 +47,7 @@ pub struct Apart {
 }
 
 impl Entry {
-    /// Whether the player said that this creature of a game is another one.
+    /// Whether this creature of a game is known to be another one.
     pub fn is_apart(&self, playthrough: &str, creature: &Creature) -> bool {
         self.apart
             .iter()
