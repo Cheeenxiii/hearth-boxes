@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Hearth.Boxes.Family.Pictures;
 using PKHeX.Core;
 
 namespace Hearth.Boxes.Family;
@@ -36,6 +37,7 @@ internal static class Service
         CheckRequest check => new Answer { Checkup = Checkup.Of(Read(check.Creature)) },
         EvolveRequest evolve => Evolve(evolve),
         WriteRequest write => Write(write),
+        PicturesRequest pictures => new Answer { Pictures = Gallery.Extract(pictures.Game, pictures.Folder) },
         _ => throw new RequestException("unknown request"),
     };
 

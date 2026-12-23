@@ -14,6 +14,7 @@ namespace Hearth.Boxes.Family;
 [JsonDerivedType(typeof(CheckRequest), "check")]
 [JsonDerivedType(typeof(EvolveRequest), "evolve")]
 [JsonDerivedType(typeof(WriteRequest), "write")]
+[JsonDerivedType(typeof(PicturesRequest), "pictures")]
 internal abstract record Request;
 
 /// <summary>A creature, as the games of its generation write it.</summary>
@@ -42,6 +43,9 @@ internal sealed record EvolveRequest(Creature Creature, string Game) : Request;
 
 internal sealed record WriteRequest(byte[] Save, BoxContent[] Boxes) : Request;
 
+/// <summary>Reads the pictures of a game, whose path is given, into a folder.</summary>
+internal sealed record PicturesRequest(string Game, string Folder) : Request;
+
 internal sealed record BoxContent(int Box, Creature?[] Slots);
 
 internal sealed record Answer
@@ -66,6 +70,9 @@ internal sealed record Answer
     public Creature? Evolved { get; init; }
 
     public byte[]? Save { get; init; }
+
+    /// <summary>How many there are.</summary>
+    public int? Pictures { get; init; }
 }
 
 internal sealed record GameEntry(string Id, int Generation);

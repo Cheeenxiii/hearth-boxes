@@ -14,6 +14,7 @@ An answer has a single field, named after what it holds. When the request fails 
 | `check` | `creature` | `checkup` |
 | `evolve` | `creature`, `game` | `evolved`, or nothing when a trade would not start an evolution |
 | `write` | `save`, `boxes` | `save`: the bytes of the new one |
+| `pictures` | `game`, `folder` | `pictures`: how many were written |
 
 - **`creature`** is `{"generation": 4, "bytes": "…"}`, as the games of this generation write it.
 - **`book.playthrough`** tells a playthrough from another one of the same game, whatever file it is in.
@@ -27,3 +28,4 @@ An answer has a single field, named after what it holds. When the request fails 
 - **`itemStays`** goes back with the next request, as `itemStayed` in `carry` and in `last` for `depart`: two objects of the same kind look the same, so only this tells that there are two.
 - **`checkup.verdict`** is `Possible`, `Impossible` or `Unsure`, and `wrong` lists the points that fail.
 - **`boxes`** are given whole: `{"box": 0, "slots": [creature or null, …]}`. Generations 1 and 2 keep a box without holes, so its creatures move up. The program reads the new save again and fails if a creature would not come out as it went in.
+- **`pictures`** takes the path of a game of the player, of generation 3 or 4, and writes two PNG for each creature that it shows, `number-form.png` and `number-form-shiny.png`, without the margin around the creature and four times as large, so that a screen can scale it and keep it sharp. No picture comes with the program. The creatures of generation 4 that have several forms are only read from Platinum.
