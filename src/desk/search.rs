@@ -204,7 +204,7 @@ fn is_of_type(one: &Description, kind: &str) -> bool {
 }
 
 /// The next value, or the one before; the last one leads to the first.
-fn beside<T: Copy + PartialEq>(values: &[T], value: T, forward: bool) -> T {
+pub(super) fn beside<T: Copy + PartialEq>(values: &[T], value: T, forward: bool) -> T {
     let count = values.len();
     let place = values.iter().position(|one| *one == value);
     place.map_or(value, |place| {

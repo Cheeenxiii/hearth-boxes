@@ -8,7 +8,8 @@ use cxx_qt_lib::QUrl;
 
 use crate::bridge::described::Described;
 use crate::desk::{
-    Act, AllFocus, Cell, Choice, Desk, Hand, Line, Note, Over, Row, SEARCH_COLUMNS, Side, lines,
+    Act, AllFocus, Cell, Choice, Desk, Hand, Line, Note, Over, Row, SEARCH_COLUMNS, Side, SortLine,
+    Sorter, lines,
 };
 use crate::family::{Description, Point, Refusal};
 use crate::gallery::Gallery;
@@ -21,6 +22,9 @@ use crate::sorting::{By, Sorting};
 /// How many creatures are described on each side of the one that has the focus, among those that
 /// are found: more than the page can show, and there can be hundreds. The same for the moves.
 const AROUND: usize = 64;
+
+/// How many boxes the page that sorts shows.
+const SORTED_BOXES: usize = 9;
 
 /// How many of the places that know a creature its sheet has room for.
 const VISITS: usize = 3;
@@ -165,10 +169,13 @@ impl View<'_> {
         } else if matches!(shown.slot(boxes.place()), Some(ShownSlot::Unreadable)) {
             described = described.with("unreadable", &true);
         }
-        if let Some(Note::Stayed(names, blocked)) = boxes.note() {
-            let note = Described::default()
-                .texts("names", names)
-                .text("reason", reason(*blocked));
+        if let Some(note) = boxes.note() {
+            let note = match note {
+                Note::Stayed(names, blocked) => Described::default()
+                    .texts("names", names)
+                    .text("reason", reason(*blocked)),
+                Note::Sorted => Described::default().with("sorted", &true),
+            };
             described = described.object("note", note);
         }
         let within = boxes.within(boxes.side());
@@ -454,6 +461,77 @@ impl View<'_> {
             .text_if("item", evolution.item.as_deref())
     }
 
+    /// The `rows` of what can be chosen, with a `name` and a `value`, and the `line` that has the
+    /// focus, after them for the button; how many creatures there are, `count`, and how many are
+    /// `moving`; whether the page shows what is there `now`; and what it shows: the box `within`
+    /// with its `slots`, or the first `boxes`, with how many creatures each has, the `first` ones and
+    /// whether it stays as it is, `kept`, among the `total`.
+    pub fn sorter(&self) -> Described {
+        let Some(sorter) = self.desk.sorter() else {
+            return ["rows", "slots", "boxes"]
+                .into_iter()
+                .fold(Described::default(), |described, name| {
+                    described.list(name, [])
+                });
+        };
+        let rows = SortLine::ALL.iter().filter_map(|line| {
+            let (name, value) = match line {
+                SortLine::What => ("what", if sorter.all { "all" } else { "box" }),
+                SortLine::By => ("by", by(sorter.sorting.by)),
+                SortLine::Order => ("order", order(sorter.sorting)),
+                SortLine::Go => return None,
+            };
+            Some(Described::default().text("name", name).text("value", value))
+        });
+        let described = Described::default()
+            .list("rows", rows)
+            .number("line", sorter.line)
+            .number("count", sorter.order.len())
+            .number("moving", sorter.moving)
+            .with("now", &sorter.shows_now)
+            .object("within", self.named(sorter.within));
+        let total = self.desk.shown().siblings(sorter.within).len();
+        if sorter.all {
+            let boxes = (0..total).take(SORTED_BOXES);
+            let boxes = boxes.map(|index| self.sorted_box(sorter, sorter.within.sibling(index)));
+            described
+                .number("total", total)
+                .list("slots", [])
+                .list("boxes", boxes)
+        } else {
+            let size = self.desk.shown().box_at(sorter.within);
+            let size = size.map_or(0, |one| one.slots.len());
+            let held = self.sorted(sorter, sorter.within);
+            let slots = (0..size).map(|slot| match held.get(slot) {
+                Some(Some(place)) => self.slot(*place),
+                _ => Described::default(),
+            });
+            described.list("slots", slots).list("boxes", [])
+        }
+    }
+
+    /// Where the creatures are that a box has, slot after slot, now or once it is sorted.
+    fn sorted(&self, sorter: &Sorter, within: BoxPlace) -> Vec<Option<Place>> {
+        if !sorter.shows_now && sorter.boxes.contains(&within) {
+            let after = sorter.after(within, self.desk.shown());
+            return after.iter().copied().map(Some).collect();
+        }
+        let shown = self.desk.shown();
+        let size = shown.box_at(within).map_or(0, |one| one.slots.len());
+        let places = (0..size).map(|slot| Place { within, slot });
+        places
+            .map(|place| shown.held(place).map(|_| place))
+            .collect()
+    }
+
+    fn sorted_box(&self, sorter: &Sorter, within: BoxPlace) -> Described {
+        let held: Vec<_> = self.sorted(sorter, within).into_iter().flatten().collect();
+        self.named(within)
+            .number("held", held.len())
+            .with("kept", &!sorter.boxes.contains(&within))
+            .list("first", held.iter().take(3).map(|place| self.slot(*place)))
+    }
+
     /// The creature that the player changes, with what the check says, `truth`, and whether it is
     /// `edited`; the `lines`, with a `name` and a `value`, or an `amount` out of `most`, and the one
     /// that has the focus, `line`.
@@ -533,6 +611,7 @@ impl View<'_> {
             .map(|choice| match choice {
                 Choice::Sheet => "sheet",
                 Choice::TakeSeveral => "several",
+                Choice::Sort => "sort",
                 Choice::Evolve => "evolve",
                 Choice::Edit => "edit",
                 Choice::Duplicate => "duplicate",

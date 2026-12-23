@@ -66,7 +66,7 @@ Rectangle {
         anchors.fill: parent
         sourceComponent: {
             if (root.view.note)
-                return stayed;
+                return root.view.note.sorted ? sorted : stayed;
             if (root.view.cramped)
                 return cramped;
             if (root.view.carried)
@@ -98,6 +98,18 @@ Rectangle {
                     return qsTr("%1 stayed where it was").arg(names[0] ?? "");
                 }
                 details: Words.refusal(root.view.note.reason, names[0] ?? "", root.gameName)
+            }
+        }
+    }
+
+    Component {
+        id: sorted
+
+        Item {
+            Message {
+                sign: "check"
+                text: qsTr("The Pokémon are sorted")
+                details: qsTr("The options can give them back the order that they had.")
             }
         }
     }

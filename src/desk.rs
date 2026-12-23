@@ -6,6 +6,7 @@ mod edit;
 mod review;
 mod search;
 mod sheet;
+mod sort;
 
 use std::path::{Path, PathBuf};
 
@@ -17,6 +18,7 @@ pub use review::Review;
 use search::Candidate;
 pub use search::{COLUMNS as SEARCH_COLUMNS, Row, Search};
 pub use sheet::Sheet;
+pub use sort::{SortLine, Sorter};
 
 use crate::family::{Description, Evolution};
 use crate::keeper::{Answer, Failure, Found, Order, Question, Report, Settle};
@@ -87,6 +89,8 @@ pub enum Page {
     Sheet,
     /// Whether a real game could have made it.
     Check,
+    /// Sorts a box, or all of them.
+    Sort,
     Settings,
     /// Changes on a creature what no game lets the player change.
     Edit,
@@ -100,6 +104,8 @@ pub enum Choice {
     /// Shows [`Page::Sheet`].
     Sheet,
     TakeSeveral,
+    /// Shows [`Page::Sort`].
+    Sort,
     /// Makes it evolve as a trade would, once [`Over::Evolving`] is answered.
     Evolve,
     /// Shows [`Page::Edit`].
@@ -163,6 +169,8 @@ pub struct Desk {
     told: usize,
     /// The last one, which its pages still show as they go.
     editor: Option<Editor>,
+    /// The same.
+    sorter: Option<Sorter>,
     kept: Kept,
     /// An order whose report will change what is shown: the buttons wait for it.
     waiting: Option<Waiting>,
@@ -206,6 +214,7 @@ impl Desk {
             trying: 0,
             told: 0,
             editor: None,
+            sorter: None,
             kept,
             waiting: None,
             orders: Vec::new(),
@@ -307,6 +316,10 @@ impl Desk {
         self.editor.as_ref()
     }
 
+    pub fn sorter(&self) -> Option<&Sorter> {
+        self.sorter.as_ref()
+    }
+
     pub fn waiting(&self) -> Option<Waiting> {
         self.waiting
     }
@@ -337,6 +350,9 @@ impl Desk {
                 }
                 if self.editable().is_some() {
                     choices.extend([Choice::Edit, Choice::Duplicate]);
+                }
+                if self.boxes.can_sort(&self.shown) {
+                    choices.push(Choice::Sort);
                 }
                 if self.shown.changes > 0 {
                     choices.push(Choice::Undo);
@@ -447,6 +463,7 @@ impl Desk {
                     self.page = Page::Sheet;
                 }
             }
+            Page::Sort => self.press_sorter(button),
             Page::Settings => match button {
                 Button::Confirm => self.kept.cheating ^= true,
                 Button::Back => self.page = Page::Games,
@@ -497,6 +514,7 @@ impl Desk {
                         match choices.get(focus) {
                             Some(Choice::Sheet) => self.open_sheet(),
                             Some(Choice::TakeSeveral) => self.boxes.start_frame(),
+                            Some(Choice::Sort) => self.open_sorter(),
                             Some(Choice::Evolve) => {
                                 self.over = Some(Over::Evolving { focus: 0 });
                             }
@@ -784,6 +802,35 @@ impl Desk {
                     self.boxes.look_at(sheet.place(), &self.shown);
                 }
                 self.try_passages();
+            }
+        }
+    }
+
+    fn open_sorter(&mut self) {
+        let within = self.boxes.within(self.boxes.side());
+        let last = self.sorter.as_ref().map(|sorter| sorter.sorting);
+        let sorting = last.unwrap_or_default();
+        self.sorter = Some(Sorter::of(within, sorting, &self.shown));
+        self.page = Page::Sort;
+    }
+
+    fn press_sorter(&mut self, button: Button) {
+        let Some(sorter) = &mut self.sorter else {
+            return;
+        };
+        let wish = sorter.press(button, &self.shown);
+        let (boxes, order) = (&sorter.boxes, &sorter.order);
+        match wish {
+            None => {}
+            Some(sort::Wish::Leave) => self.page = Page::Boxes,
+            Some(sort::Wish::Sort) => {
+                self.orders.push(Order::Arrange {
+                    boxes: boxes.clone(),
+                    order: order.clone(),
+                });
+                self.waiting = Some(Waiting::Changing);
+                self.boxes.tell_sorted();
+                self.page = Page::Boxes;
             }
         }
     }

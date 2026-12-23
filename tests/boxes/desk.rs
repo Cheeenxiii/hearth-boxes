@@ -154,7 +154,10 @@ fn a_group_is_framed_and_keeps_its_shape() -> Result {
     let mut player = Player::at(&table)?;
     player.press(&[Confirm]);
     player.press(&TO_THE_GAME);
-    assert_eq!(player.desk.choices(), [Choice::Sheet, Choice::TakeSeveral]);
+    assert_eq!(
+        player.desk.choices(),
+        [Choice::Sheet, Choice::TakeSeveral, Choice::Sort]
+    );
     player.choose(Choice::TakeSeveral);
     player.press(&[Right, Right, Confirm]);
     assert!(
@@ -1409,5 +1412,79 @@ fn a_second_one_is_another_creature() -> Result {
     drop(player);
     let player = Player::at(&table)?;
     assert_eq!(player.names(Side::Home, 0..2), ["ana", "ana"]);
+    Ok(())
+}
+
+#[test]
+fn a_box_is_sorted_once_the_player_has_seen_it() -> Result {
+    let table = Table::new()?;
+    table.put(
+        "third",
+        3,
+        &[["dan:1", "", "ana:3", "cat:2"], ["bob:9", "", "", ""]],
+    )?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    // There is nothing to sort at home.
+    assert!(!player.desk.choices().contains(&Choice::Sort));
+    player.press(&TO_THE_GAME);
+    player.choose(Choice::Sort);
+    assert_eq!(player.desk.page(), Page::Sort);
+    // By name.
+    player.press(&[Down, Right]);
+    let moving = |player: &Player| player.desk.sorter().map(|sorter| sorter.moving);
+    assert_eq!(moving(&player), Some(3));
+    player.press(&[Back]);
+    assert_eq!(player.desk.shown().changes, 0);
+    // It remembers how the player sorts.
+    player.choose(Choice::Sort);
+    player.press(&[Down, Down, Down, Confirm]);
+    assert_eq!(player.desk.page(), Page::Boxes);
+    assert_eq!(player.desk.boxes().note(), Some(&Note::Sorted));
+    assert_eq!(player.names(Side::Game, 0..4), ["ana", "cat", "dan", ""]);
+    assert_eq!(player.desk.shown().changes, 1);
+
+    // Again, for nothing.
+    player.choose(Choice::Sort);
+    assert_eq!(moving(&player), Some(0));
+    player.press(&[Down, Down, Down, Confirm]);
+    assert_eq!(player.desk.page(), Page::Sort);
+    // All of them, from the highest level.
+    player.press(&[Up, Up, Right, Up, Right, Down, Down, Down, Confirm]);
+    assert_eq!(player.names(Side::Game, 0..4), ["bob", "ana", "cat", "dan"]);
+    assert_eq!(player.desk.shown().changes, 2);
+    player.choose(Choice::Undo);
+    assert_eq!(player.names(Side::Game, 0..4), ["ana", "cat", "dan", ""]);
+    player.press(&[Action, Down, Confirm]);
+    assert_eq!(
+        table.held("third")?,
+        [["ana:3", "cat:2", "dan:1", ""], ["bob:9", "", "", ""]]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_box_that_cannot_be_read_stays_as_it_is_among_those_that_are_sorted() -> Result {
+    let table = Table::new()?;
+    table.put(
+        "third",
+        3,
+        &[
+            ["", "", "", "dan:1"],
+            ["cat:1", "?", "", ""],
+            ["", "bob:1", "ana:1", ""],
+        ],
+    )?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.choose(Choice::Sort);
+    player.press(&[Right, Down, Right, Down, Down, Confirm]);
+    assert_eq!(player.names(Side::Game, 0..4), ["ana", "bob", "dan", ""]);
+    player.press(&[Next]);
+    assert_eq!(player.name(Side::Game, 0), "cat");
+    assert!(!player.desk.choices().contains(&Choice::Sort));
+    player.press(&[Next]);
+    assert_eq!(player.names(Side::Game, 0..4), ["", "", "", ""]);
     Ok(())
 }

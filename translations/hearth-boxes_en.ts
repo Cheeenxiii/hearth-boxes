@@ -41,6 +41,23 @@
     </message>
 </context>
 <context>
+    <name>SortView</name>
+    <message numerus="yes">
+        <source>%n Pokémon</source>
+        <translation>
+            <numerusform>%n Pokémon</numerusform>
+            <numerusform>%n Pokémon</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n Pokémon change places</source>
+        <translation>
+            <numerusform>%n Pokémon changes places</numerusform>
+            <numerusform>%n Pokémon change places</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>Strip</name>
     <message numerus="yes">
         <source>%n Pokémon stayed where they were</source>

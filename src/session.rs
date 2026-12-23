@@ -1,8 +1,8 @@
 //! The boxes of the player and those of their games side by side, until all is written at once.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::mem;
 use std::path::{Path, PathBuf};
+use std::{iter, mem};
 
 use thiserror::Error;
 
@@ -478,6 +478,75 @@ impl<F: Family> Session<F> {
             step.goes_on = true;
         }
         done
+    }
+
+    /// Fills boxes of the player, or of one game, with the creatures that are in them, in this order.
+    pub fn arrange(&mut self, boxes: &[BoxPlace], order: &[Place]) -> Result<(), Error> {
+        let slots: Vec<_> = boxes
+            .iter()
+            .flat_map(|within| {
+                let count = self.slot_count(*within);
+                (0..count).map(|slot| Place {
+                    within: *within,
+                    slot,
+                })
+            })
+            .collect();
+        let is_one_side = |pair: &[BoxPlace]| pair[0].sibling(0) == pair[1].sibling(0);
+        let held: BTreeSet<_> = slots
+            .iter()
+            .filter(|place| self.content(**place).is_some())
+            .collect();
+        // Each one is there once: none is lost, and none becomes two.
+        if !boxes.windows(2).all(is_one_side)
+            || order.len() != held.len()
+            || order.iter().collect::<BTreeSet<_>>() != held
+        {
+            return Err(Error::Blocked(Blocked::Nowhere));
+        }
+        let mut step = self.new_step();
+        for within in boxes {
+            self.check(Place {
+                within: *within,
+                slot: 0,
+            })?;
+            self.keep_box(&mut step, *within);
+        }
+        let creatures: Vec<_> = order.iter().map(|place| self.content(*place)).collect();
+        let creatures = creatures.into_iter().chain(iter::repeat_with(|| None));
+        for (to, content) in slots.iter().zip(creatures) {
+            let Place { within, slot } = *to;
+            self.put(match (content, within) {
+                (Some(Content::Home(id)), BoxPlace::Home(index)) => Filling::Home {
+                    index,
+                    slot,
+                    held: Some(id),
+                },
+                (Some(Content::Game(_, resident)), BoxPlace::Game(game, index)) => Filling::Game {
+                    game,
+                    index,
+                    slot,
+                    held: Slot::Held(resident),
+                },
+                _ => Filling::none(*to),
+            });
+        }
+        self.steps.push(step);
+        Ok(())
+    }
+
+    fn slot_count(&self, within: BoxPlace) -> usize {
+        match within {
+            BoxPlace::Home(index) => {
+                let one = self.collection.boxes.get(index);
+                one.map_or(0, |one| one.slots.len())
+            }
+            BoxPlace::Game(game, index) => {
+                let game = self.games.get(game);
+                let one = game.and_then(|game| game.boxes.get(index));
+                one.map_or(0, |one| one.slots.len())
+            }
+        }
     }
 
     fn exchange_slots(&mut self, from: Place, to: Place) -> Result<(), Error> {
