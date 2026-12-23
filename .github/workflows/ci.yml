@@ -78,18 +78,35 @@ jobs:
     if: github.event_name != 'schedule'
     needs: family
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_TERM_COLOR: always
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/packages
+        with:
+          packages: >-
+            pkg-config clang libclang-dev libudev-dev libegl-dev libgl1-mesa-dev libxkbcommon-dev
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: "6.8.3"
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
+          install-deps: false
+      - name: Point the build at Qt
+        run: echo "QMAKE=$QT_ROOT_DIR/bin/qmake" >> "$GITHUB_ENV"
       - uses: ./.github/actions/toolchain
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo fmt --check
-      - run: cargo clippy --all-targets --locked -- -D warnings
-      - run: cargo test --locked
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo xtask translations check
+      - run: cargo test --workspace --locked
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: family
@@ -98,6 +115,19 @@ jobs:
         run: |
           chmod +x out/hearth-boxes-family
           HEARTH_BOXES_FAMILY="$PWD/out/hearth-boxes-family" cargo test --locked --test family -- --ignored
+      - run: cargo build --locked
+      - name: The window opens
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_BACKEND: software
+        run: |
+          # It stays open until it is told to stop.
+          code=0
+          timeout 10 target/debug/hearth-boxes --family out/hearth-boxes-family 2> window.log || code=$?
+          cat window.log
+          test "$code" -eq 124
+          grep --quiet 'the window is open' window.log
+          ! grep --quiet --extended-regexp 'ERROR|qrc:/' window.log
 
   dependencies:
     name: Dependency policy

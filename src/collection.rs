@@ -80,6 +80,8 @@ pub struct Visit {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Loan {
     pub playthrough: String,
+    /// What the copy became, when only the player could say that it was this one.
+    pub recognised: Option<Creature>,
     /// The creature of the player when the copy was made.
     pub original: Creature,
     pub copy: Creature,
@@ -149,6 +151,14 @@ impl Collection {
     pub fn write(&self) -> Result<String, Error> {
         self.check()?;
         Ok(serde_json::to_string(self)?)
+    }
+
+    /// The creatures that are in the boxes.
+    pub fn at_home(&self) -> impl Iterator<Item = EntryId> {
+        self.boxes
+            .iter()
+            .flat_map(|one| &one.slots)
+            .filter_map(|held| *held)
     }
 
     pub fn new_id(&mut self) -> EntryId {

@@ -1,244 +1,19 @@
-//! Moves creatures between boxes and saves, with a family of games made for these tests.
+//! Moves creatures between boxes and saves.
 
 use std::error::Error as StdError;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use hearth_boxes::collection::EntryId;
-use hearth_boxes::family::{
-    Alphabet, Answer, Book, BookBox, BookSlot, Bytes, Creature, Departure, Description, Error,
-    Family, Refusal, Request, Return,
-};
+use hearth_boxes::family::Refusal;
 use hearth_boxes::session::{
-    self, Blocked, BoxPlace, COLLECTION, IfEarlier, Journey, Place, Session, Slot,
+    self, ArrivedAt, Blocked, BoxPlace, IfEarlier, Journey, Place, Session, Slot, Stayed,
 };
-use hearth_boxes::vault::{self, Vault};
-use serde::{Deserialize, Serialize};
-use tempfile::TempDir;
+use hearth_boxes::vault;
+
+use crate::table::{Save, Table, TestFamily, text};
 
 type Result = std::result::Result<(), Box<dyn StdError>>;
-
-/// A creature is `name:experience`. The names in capitals only exist from generation 4 on.
-fn creature(generation: u8, text: &str) -> Creature {
-    Creature {
-        generation,
-        bytes: Bytes(text.as_bytes().to_vec()),
-    }
-}
-
-fn text(creature: &Creature) -> String {
-    String::from_utf8_lossy(&creature.bytes.0).into_owned()
-}
-
-fn name(creature: &Creature) -> String {
-    text(creature)
-        .split(':')
-        .next()
-        .unwrap_or_default()
-        .to_owned()
-}
-
-fn experience(creature: &Creature) -> u32 {
-    text(creature)
-        .split(':')
-        .nth(1)
-        .and_then(|number| number.parse().ok())
-        .unwrap_or_default()
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-struct Save {
-    playthrough: String,
-    generation: u8,
-    intact: bool,
-    /// `?` is not readable.
-    boxes: Vec<Vec<Option<String>>>,
-}
-
-struct TestFamily;
-
-impl Family for TestFamily {
-    fn ask(&mut self, request: &Request<'_>) -> std::result::Result<Answer, Error> {
-        let unreadable = |error: serde_json::Error| Error::Failed(error.to_string());
-        let mut answer = Answer::default();
-        match request {
-            Request::Open { save, .. } => {
-                let save: Save = serde_json::from_slice(&save.0).map_err(unreadable)?;
-                let slot = |held: &String| match held.as_str() {
-                    "?" => BookSlot::default(),
-                    held => {
-                        let creature = creature(save.generation, held);
-                        BookSlot {
-                            description: Some(description(&creature)),
-                            creature: Some(creature),
-                        }
-                    }
-                };
-                let boxes = save.boxes.iter().map(|slots| BookBox {
-                    name: String::new(),
-                    slots: slots.iter().map(|held| held.as_ref().map(slot)).collect(),
-                });
-                answer.book = Some(Book {
-                    game: save.playthrough.clone(),
-                    generation: save.generation,
-                    playthrough: save.playthrough.clone(),
-                    alphabet: Alphabet::Western,
-                    intact: save.intact,
-                    trainer: String::new(),
-                    played_minutes: 0,
-                    seen: 0,
-                    box_size: 4,
-                    boxes: boxes.collect(),
-                });
-            }
-            Request::Describe { creature, .. } => answer.description = Some(description(creature)),
-            Request::Depart {
-                original,
-                game,
-                last,
-                ..
-            } => {
-                let generation = if ["old", "other"].contains(game) {
-                    2
-                } else if *game == "third" {
-                    3
-                } else {
-                    4
-                };
-                if generation < 4 && name(original).chars().all(char::is_uppercase) {
-                    answer.refusal = Some(Refusal::Unknown);
-                } else {
-                    // The game finds the creature as it left it, unless it lived something since.
-                    let bytes = match last {
-                        Some(last) if last.original == *original => last.copy.bytes.clone(),
-                        _ => original.bytes.clone(),
-                    };
-                    answer.departure = Some(Departure {
-                        copy: Creature { generation, bytes },
-                        lost_moves: Vec::new(),
-                        item_stays: false,
-                        ability_changes: false,
-                        nickname_stays: false,
-                        trainer_changes: false,
-                    });
-                }
-            }
-            Request::Carry {
-                original,
-                left,
-                back,
-                ..
-            } => {
-                let changed = left.bytes != back.bytes;
-                answer.back = Some(Return {
-                    creature: Creature {
-                        generation: original.generation,
-                        bytes: if changed {
-                            back.bytes.clone()
-                        } else {
-                            original.bytes.clone()
-                        },
-                    },
-                    learned_moves: Vec::new(),
-                    item_stays: false,
-                    left_item: None,
-                    earlier: experience(back) < experience(left)
-                        || (changed && experience(back) < experience(original)),
-                });
-            }
-            Request::Write { save, boxes } => {
-                let mut save: Save = serde_json::from_slice(&save.0).map_err(unreadable)?;
-                for one in boxes {
-                    save.boxes[one.index] = one
-                        .slots
-                        .iter()
-                        .map(|slot| slot.as_ref().map(text))
-                        .collect();
-                }
-                answer.save = Some(Bytes(serde_json::to_vec(&save).map_err(unreadable)?));
-            }
-        }
-        Ok(answer)
-    }
-}
-
-fn description(creature: &Creature) -> Description {
-    Description {
-        identity: name(creature),
-        number: 0,
-        form: 0,
-        species: name(creature),
-        nickname: None,
-        level: 1,
-        types: Vec::new(),
-        gender: None,
-        nature: None,
-        ability: None,
-        item: None,
-        shiny: false,
-        egg: name(creature).starts_with("egg"),
-        trainer: String::new(),
-        moves: Vec::new(),
-        stats: Vec::new(),
-        genes: Vec::new(),
-        training: Vec::new(),
-    }
-}
-
-struct Table {
-    directory: TempDir,
-}
-
-impl Table {
-    fn new() -> std::io::Result<Self> {
-        Ok(Self {
-            directory: TempDir::new()?,
-        })
-    }
-
-    fn state(&self) -> PathBuf {
-        self.directory.path().join("state")
-    }
-
-    fn path(&self, playthrough: &str) -> PathBuf {
-        self.directory.path().join(format!("{playthrough}.sav"))
-    }
-
-    fn put(
-        &self,
-        playthrough: &str,
-        generation: u8,
-        boxes: &[[&str; 4]],
-    ) -> std::io::Result<PathBuf> {
-        let slot = |held: &&str| (!held.is_empty()).then(|| (*held).to_owned());
-        let save = Save {
-            playthrough: playthrough.to_owned(),
-            generation,
-            intact: true,
-            boxes: boxes
-                .iter()
-                .map(|slots| slots.iter().map(slot).collect())
-                .collect(),
-        };
-        let path = self.path(playthrough);
-        fs::write(&path, serde_json::to_vec(&save)?)?;
-        Ok(path)
-    }
-
-    fn held(&self, playthrough: &str) -> std::io::Result<Vec<Vec<String>>> {
-        let save: Save = serde_json::from_slice(&fs::read(self.path(playthrough))?)?;
-        let slot = |held: Option<String>| held.unwrap_or_default();
-        Ok(save
-            .boxes
-            .into_iter()
-            .map(|slots| slots.into_iter().map(slot).collect())
-            .collect())
-    }
-
-    fn session(&self) -> std::result::Result<Session<TestFamily>, session::Error> {
-        Session::open(TestFamily, Vault::open(self.state(), COLLECTION)?, "en")
-    }
-}
 
 fn home(index: usize, slot: usize) -> Place {
     Place {
@@ -523,7 +298,7 @@ fn a_save_that_the_game_wrote_meanwhile_is_not_replaced() -> Result {
 fn a_playthrough_is_open_once() -> Result {
     let table = Table::new()?;
     let third = table.put("third", 3, &[["ana:1", "", "", ""]])?;
-    let copy = table.directory.path().join("copy.sav");
+    let copy = table.folder().join("copy.sav");
     fs::copy(&third, &copy)?;
     let mut session = table.session()?;
     session.open_game(&third)?;
@@ -708,6 +483,13 @@ fn the_player_says_which_of_two_was_lent() -> Result {
     session.reconnect(game(0, 1))?;
     assert!(session.missing(0).is_empty());
     assert_eq!(blocked(session.reconnect(game(0, 0))), Some(Blocked::Lent));
+    session.save()?;
+    drop(session);
+
+    // It is not asked again.
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    assert!(session.missing(0).is_empty());
     session.exchange(game(0, 1), home(0, 0))?;
     assert_eq!(original(&session, id), "ana:9");
     Ok(())
@@ -946,5 +728,213 @@ fn one_that_is_at_home_is_not_taken_for_the_lent_one() -> Result {
         matches!(blocked(result), Some(Blocked::Twin(_))),
         "one became the other"
     );
+    Ok(())
+}
+
+#[test]
+fn a_group_keeps_its_shape_and_is_one_change() -> Result {
+    let table = Table::new()?;
+    let old = table.put("old", 2, &[["ana:1", "bob:1", "eve:1", "zoe:1"]])?;
+    let third = table.put("third", 3, &[["", "tom:1", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&old)?;
+    session.open_game(&third)?;
+    // The first one leaves a hole, which only closes once the others have left.
+    let moves = [
+        (game(0, 0), home(0, 0)),
+        (game(0, 1), home(0, 1)),
+        (game(0, 2), home(0, 2)),
+    ];
+    assert_eq!(session.exchange_all(&moves)?, []);
+    assert_eq!(held_in(&session, 0, 0), "zoe:1");
+    let ids: Vec<_> = (0..3).filter_map(|slot| at_home(&session, slot)).collect();
+    let names: Vec<_> = ids.iter().map(|id| original(&session, *id)).collect();
+    assert_eq!(names, ["ana:1", "bob:1", "eve:1"]);
+
+    // Moved by one slot onto itself, from the last one: what was there takes the free place.
+    let moves = [2, 1, 0].map(|slot| (home(0, slot), home(0, slot + 1)));
+    session.exchange(game(1, 1), home(0, 3))?;
+    session.exchange_all(&moves)?;
+    let ids: Vec<_> = (0..4).filter_map(|slot| at_home(&session, slot)).collect();
+    let names: Vec<_> = ids.iter().map(|id| original(&session, *id)).collect();
+    assert_eq!(names, ["tom:1", "ana:1", "bob:1", "eve:1"]);
+
+    assert_eq!(session.changes(), 3);
+    assert!(session.undo() && session.undo() && session.undo());
+    assert!(!session.undo());
+    assert_eq!(held_in(&session, 0, 0), "ana:1");
+    assert_eq!(held_in(&session, 0, 3), "zoe:1");
+    assert!(session.collection().entries.is_empty());
+    Ok(())
+}
+
+#[test]
+fn those_of_a_group_that_cannot_go_stay() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["", "", "", ""]])?;
+    let fourth = table.put("fourth", 4, &[["ana:1", "BOB:1", "eve:1", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.open_game(&fourth)?;
+    assert!(session.try_departure(game(1, 0), 0)?.is_some());
+    assert!(session.try_departure(game(1, 0), 1)?.is_none());
+    assert_eq!(
+        blocked(session.try_departure(game(1, 1), 0).map(drop)),
+        Some(Blocked::Refused(Refusal::Unknown))
+    );
+    assert_eq!(session.changes(), 0);
+
+    let moves = [0, 1, 2].map(|slot| (game(1, slot), game(0, slot)));
+    assert_eq!(
+        session.exchange_all(&moves)?,
+        [Stayed {
+            at: game(1, 1),
+            to: game(0, 1),
+            why: Blocked::Refused(Refusal::Unknown),
+        }]
+    );
+    assert_eq!(held_in(&session, 0, 2), "eve:1");
+    assert_eq!(held_in(&session, 1, 1), "BOB:1");
+    assert_eq!(session.changes(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_twin_takes_the_place_of_the_one_at_home_as_the_player_says() -> Result {
+    for (kept, expected) in [
+        (IfEarlier::KeepOriginal, "ana:1"),
+        (IfEarlier::TakeEarlier, "ana:9"),
+    ] {
+        let table = Table::new()?;
+        let third = table.put("third", 3, &[["ana:1", "", "", ""]])?;
+        let mut session = table.session()?;
+        session.open_game(&third)?;
+        session.exchange(game(0, 0), home(0, 4))?;
+        session.save()?;
+        drop(session);
+        table.put("third", 3, &[["ana:9", "", "", ""]])?;
+        let mut session = table.session()?;
+        session.open_game(&third)?;
+        session.settle_twin(game(0, 0), kept)?;
+        let id = at_home(&session, 4).ok_or("the slot is empty")?;
+        assert_eq!(original(&session, id), expected);
+        assert_eq!(held_in(&session, 0, 0), "");
+        assert_eq!(session.collection().entries.len(), 1);
+        assert_eq!(session.changes(), 1);
+        assert_eq!(
+            session.journeys().last(),
+            Some(&Journey::Settled {
+                entry: id,
+                game: 0,
+                replaced: kept == IfEarlier::TakeEarlier,
+            })
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_save_that_is_not_there_keeps_the_changes() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    let away = table.folder().join("away");
+    fs::rename(&third, &away)?;
+    assert!(matches!(
+        session.save(),
+        Err(session::Error::Vault(vault::Error::Absent(_)))
+    ));
+    assert_eq!(session.changes(), 1);
+    fs::rename(&away, &third)?;
+    session.save()?;
+    assert_eq!(table.held("third")?, [["", "", "", ""]]);
+    Ok(())
+}
+
+#[test]
+fn a_box_that_cannot_be_read_does_not_close_the_others() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["?", "", "", ""], [""; 4]])?;
+    let fourth = table.put("fourth", 4, &[["ana:1", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.open_game(&fourth)?;
+    assert!(session.try_departure(game(1, 0), 0)?.is_some());
+    Ok(())
+}
+
+#[test]
+fn only_what_ends_elsewhere_has_arrived() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:1", "bob:1", "eve:1", ""]])?;
+    let fourth = table.put("fourth", 4, &[["", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.open_game(&fourth)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    session.exchange(home(0, 0), game(0, 3))?;
+    session.exchange(game(0, 1), game(1, 0))?;
+    session.exchange(game(0, 2), home(0, 0))?;
+    let arrivals = |session: &Session<TestFamily>| {
+        let mut names: Vec<_> = session
+            .arrivals()
+            .iter()
+            .map(|arrival| {
+                let to = match arrival.at {
+                    ArrivedAt::Home => None,
+                    ArrivedAt::Game(game, _) => Some(game),
+                };
+                (original(session, arrival.entry), to)
+            })
+            .collect();
+        names.sort();
+        names
+    };
+    let expected = [("bob:1".to_owned(), Some(1)), ("eve:1".to_owned(), None)];
+    assert_eq!(arrivals(&session), expected);
+    session.save()?;
+    assert_eq!(arrivals(&session), []);
+    session.exchange(home(0, 0), game(1, 3))?;
+    session.exchange(game(1, 3), home(0, 7))?;
+    assert_eq!(arrivals(&session), []);
+    Ok(())
+}
+
+#[test]
+fn one_that_stays_in_a_list_is_told_where_it_ends() -> Result {
+    let table = Table::new()?;
+    let old = table.put("old", 2, &[["ana:1", "BOB:1", "", ""]])?;
+    let other = table.put("other", 2, &[["", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&old)?;
+    session.open_game(&other)?;
+    let stayed = session.exchange_all(&[0, 1].map(|slot| (game(0, slot), game(1, slot))))?;
+    assert_eq!(stayed.len(), 1);
+    assert_eq!(stayed[0].at, game(0, 0));
+    assert_eq!(held_in(&session, 0, 0), "BOB:1");
+    Ok(())
+}
+
+#[test]
+fn one_that_did_not_change_is_known_before_one_that_was_recognised() -> Result {
+    let table = Table::new()?;
+    let fourth = lend(&table)?;
+    // The first one is the one that was lent. The second one is new, and is lent as it is.
+    table.put("fourth", 4, &[["ana:9", "ana:9", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    session.reconnect(game(0, 0))?;
+    session.tell_apart(game(0, 1))?;
+    session.exchange(game(0, 1), home(0, 0))?;
+    session.exchange(home(0, 0), game(0, 1))?;
+    session.save()?;
+    drop(session);
+
+    table.put("fourth", 4, &[["ana:9", "ana:5", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    assert!(session.missing(0).is_empty());
     Ok(())
 }

@@ -2,6 +2,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::io::{self, BufRead, BufReader, Write};
+use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
@@ -100,6 +101,11 @@ pub enum Request<'a> {
         save: &'a Bytes,
         boxes: Vec<BoxContent>,
     },
+    /// Writes the pictures of a game in a folder that is there and empty.
+    Pictures {
+        game: &'a Path,
+        folder: &'a Path,
+    },
 }
 
 #[derive(Debug, Serialize)]
@@ -161,6 +167,13 @@ pub struct Description {
     pub stats: Vec<u32>,
     pub genes: Vec<u32>,
     pub training: Vec<u32>,
+}
+
+impl Description {
+    /// The one that its trainer gave it, or that of its kind.
+    pub fn name(&self) -> &str {
+        self.nickname.as_deref().unwrap_or(&self.species)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]

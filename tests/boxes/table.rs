@@ -1,0 +1,252 @@
+//! A folder of saves, and a family of games made for these tests.
+
+use std::fs;
+use std::path::PathBuf;
+
+use hearth_boxes::family::{
+    Alphabet, Answer, Book, BookBox, BookSlot, Bytes, Creature, Departure, Description, Error,
+    Family, Refusal, Request, Return,
+};
+use hearth_boxes::session::{self, COLLECTION, Session};
+use hearth_boxes::vault::Vault;
+use serde::{Deserialize, Serialize};
+use tempfile::TempDir;
+
+/// A creature is `name:experience`. The names in capitals only exist from generation 4 on.
+pub fn creature(generation: u8, text: &str) -> Creature {
+    Creature {
+        generation,
+        bytes: Bytes(text.as_bytes().to_vec()),
+    }
+}
+
+pub fn text(creature: &Creature) -> String {
+    String::from_utf8_lossy(&creature.bytes.0).into_owned()
+}
+
+pub fn name(creature: &Creature) -> String {
+    text(creature)
+        .split(':')
+        .next()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+pub fn experience(creature: &Creature) -> u32 {
+    text(creature)
+        .split(':')
+        .nth(1)
+        .and_then(|number| number.parse().ok())
+        .unwrap_or_default()
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Save {
+    pub playthrough: String,
+    pub generation: u8,
+    pub intact: bool,
+    /// `?` is not readable.
+    pub boxes: Vec<Vec<Option<String>>>,
+}
+
+/// The program of the family does not survive this file.
+pub const BREAKS: &[u8] = b"breaks";
+
+/// `nick` has a name that games do not take. `item` puts an object down when it comes back, and
+/// `learner` learns a move when it lives something.
+pub struct TestFamily;
+
+impl Family for TestFamily {
+    fn ask(&mut self, request: &Request<'_>) -> std::result::Result<Answer, Error> {
+        let unreadable = |error: serde_json::Error| Error::Failed(error.to_string());
+        let mut answer = Answer::default();
+        match request {
+            Request::Open { save, .. } if save.0 == BREAKS => {
+                return Err(Error::Unexpected("nothing".to_owned()));
+            }
+            Request::Open { save, .. } => {
+                let save: Save = serde_json::from_slice(&save.0).map_err(unreadable)?;
+                let slot = |held: &String| match held.as_str() {
+                    "?" => BookSlot::default(),
+                    held => {
+                        let creature = creature(save.generation, held);
+                        BookSlot {
+                            description: Some(description(&creature)),
+                            creature: Some(creature),
+                        }
+                    }
+                };
+                let boxes = save.boxes.iter().map(|slots| BookBox {
+                    name: String::new(),
+                    slots: slots.iter().map(|held| held.as_ref().map(slot)).collect(),
+                });
+                answer.book = Some(Book {
+                    game: save.playthrough.clone(),
+                    generation: save.generation,
+                    playthrough: save.playthrough.clone(),
+                    alphabet: Alphabet::Western,
+                    intact: save.intact,
+                    trainer: String::new(),
+                    played_minutes: 0,
+                    seen: 0,
+                    box_size: 4,
+                    boxes: boxes.collect(),
+                });
+            }
+            Request::Describe { creature, .. } => answer.description = Some(description(creature)),
+            Request::Depart {
+                original,
+                game,
+                last,
+                ..
+            } => {
+                let generation = if ["old", "other"].contains(game) {
+                    2
+                } else if *game == "third" {
+                    3
+                } else {
+                    4
+                };
+                if generation < 4 && name(original).chars().all(char::is_uppercase) {
+                    answer.refusal = Some(Refusal::Unknown);
+                } else {
+                    // The game finds the creature as it left it, unless it lived something since.
+                    let bytes = match last {
+                        Some(last) if last.original == *original => last.copy.bytes.clone(),
+                        _ => original.bytes.clone(),
+                    };
+                    answer.departure = Some(Departure {
+                        copy: Creature { generation, bytes },
+                        lost_moves: Vec::new(),
+                        item_stays: false,
+                        ability_changes: false,
+                        nickname_stays: name(original) == "nick",
+                        trainer_changes: false,
+                    });
+                }
+            }
+            Request::Carry {
+                original,
+                left,
+                back,
+                ..
+            } => {
+                let changed = left.bytes != back.bytes;
+                answer.back = Some(Return {
+                    creature: Creature {
+                        generation: original.generation,
+                        bytes: if changed {
+                            back.bytes.clone()
+                        } else {
+                            original.bytes.clone()
+                        },
+                    },
+                    learned_moves: if changed && name(original) == "learner" {
+                        vec![1]
+                    } else {
+                        Vec::new()
+                    },
+                    item_stays: false,
+                    left_item: (name(original) == "item").then_some(1),
+                    earlier: experience(back) < experience(left)
+                        || (changed && experience(back) < experience(original)),
+                });
+            }
+            Request::Write { save, boxes } => {
+                let mut save: Save = serde_json::from_slice(&save.0).map_err(unreadable)?;
+                for one in boxes {
+                    save.boxes[one.index] = one
+                        .slots
+                        .iter()
+                        .map(|slot| slot.as_ref().map(text))
+                        .collect();
+                }
+                answer.save = Some(Bytes(serde_json::to_vec(&save).map_err(unreadable)?));
+            }
+            Request::Pictures { .. } => return Err(Error::Failed("there is none".to_owned())),
+        }
+        Ok(answer)
+    }
+}
+
+fn description(creature: &Creature) -> Description {
+    Description {
+        identity: name(creature),
+        number: 0,
+        form: 0,
+        species: name(creature),
+        nickname: None,
+        level: experience(creature),
+        types: Vec::new(),
+        gender: None,
+        nature: None,
+        ability: None,
+        item: None,
+        shiny: false,
+        egg: name(creature).starts_with("egg"),
+        trainer: String::new(),
+        moves: Vec::new(),
+        stats: Vec::new(),
+        genes: Vec::new(),
+        training: Vec::new(),
+    }
+}
+
+pub struct Table {
+    directory: TempDir,
+}
+
+impl Table {
+    pub fn new() -> std::io::Result<Self> {
+        Ok(Self {
+            directory: TempDir::new()?,
+        })
+    }
+
+    pub fn folder(&self) -> PathBuf {
+        self.directory.path().to_owned()
+    }
+
+    pub fn state(&self) -> PathBuf {
+        self.directory.path().join(".state")
+    }
+
+    pub fn path(&self, playthrough: &str) -> PathBuf {
+        self.directory.path().join(format!("{playthrough}.sav"))
+    }
+
+    pub fn put(
+        &self,
+        playthrough: &str,
+        generation: u8,
+        boxes: &[[&str; 4]],
+    ) -> std::io::Result<PathBuf> {
+        let slot = |held: &&str| (!held.is_empty()).then(|| (*held).to_owned());
+        let save = Save {
+            playthrough: playthrough.to_owned(),
+            generation,
+            intact: true,
+            boxes: boxes
+                .iter()
+                .map(|slots| slots.iter().map(slot).collect())
+                .collect(),
+        };
+        let path = self.path(playthrough);
+        fs::write(&path, serde_json::to_vec(&save)?)?;
+        Ok(path)
+    }
+
+    pub fn held(&self, playthrough: &str) -> std::io::Result<Vec<Vec<String>>> {
+        let save: Save = serde_json::from_slice(&fs::read(self.path(playthrough))?)?;
+        let slot = |held: Option<String>| held.unwrap_or_default();
+        Ok(save
+            .boxes
+            .into_iter()
+            .map(|slots| slots.into_iter().map(slot).collect())
+            .collect())
+    }
+
+    pub fn session(&self) -> std::result::Result<Session<TestFamily>, session::Error> {
+        Session::open(TestFamily, Vault::open(self.state(), COLLECTION)?, "en")
+    }
+}
