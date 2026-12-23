@@ -97,6 +97,8 @@ pub enum Report {
         shown: Shown,
         stayed: Vec<Stayed>,
     },
+    /// The creatures are in the order that was asked for.
+    Sorted(Shown),
     /// Every move that the creature can have, by name.
     Moves(Vec<Move>),
     /// A creature is back in the boxes of the player, or is new there.
@@ -186,7 +188,7 @@ impl<F: Family> Keeper<F> {
             Order::Arrange { boxes, order } => self
                 .session
                 .arrange(&boxes, &order)
-                .and_then(|()| self.changed(Vec::new())),
+                .and_then(|()| Ok(Report::Sorted(Shown::of(&mut self.session)?))),
             Order::Tell(place) => return self.tell(place),
             Order::Settle(settle) => self.settle(settle),
             Order::Recall(id) => self.recall(id),

@@ -102,19 +102,40 @@ Screen {
             text: root.view.now ? qsTr("Now") : qsTr("Once sorted")
         }
 
-        UiText {
+        Row {
             anchors.right: parent.right
             anchors.rightMargin: 24 * root.unit
             height: 72 * root.unit
-            verticalAlignment: Text.AlignVCenter
-            metrics: root.metrics
-            textStyle: UiText.Label
-            color: Tokens.textSecondary
-            text: {
-                if (root.all && root.view.total > root.view.boxes.length)
-                    //: %1 is how many boxes are shown, %2 how many there are.
-                    return qsTr("The first %1 boxes of %2").arg(root.view.boxes.length).arg(root.view.total);
-                return qsTr("%n Pokémon", "", root.view.count ?? 0);
+            spacing: root.metrics.space3
+
+            component Shoulder: ControllerGlyph {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.all && root.view.total > root.view.boxes.length
+                buttonLabels: root.desk.buttonLabels
+                size: root.metrics.glyphSize
+                color: Tokens.textPrimary
+            }
+
+            Shoulder {
+                place: Controller.L1Button
+            }
+
+            UiText {
+                anchors.verticalCenter: parent.verticalCenter
+                metrics: root.metrics
+                textStyle: UiText.Label
+                color: Tokens.textSecondary
+                text: {
+                    const boxes = root.view.boxes;
+                    if (root.all && root.view.total > boxes.length && boxes.length > 0)
+                        //: %1 and %2 are the numbers of the first and the last box that are shown, %3 how many there are.
+                        return qsTr("Boxes %1 to %2 of %3").arg(boxes[0].index + 1).arg(boxes[boxes.length - 1].index + 1).arg(root.view.total);
+                    return qsTr("%n Pokémon", "", root.view.count ?? 0);
+                }
+            }
+
+            Shoulder {
+                place: Controller.R1Button
             }
         }
 
@@ -172,8 +193,6 @@ Screen {
                     }
 
                     UiText {
-                        id: held
-
                         x: name.x
                         anchors.top: name.bottom
                         metrics: root.metrics
@@ -229,7 +248,13 @@ Screen {
                 metrics: root.metrics
                 textStyle: UiText.Label
                 color: Tokens.textSecondary
-                text: root.all ? qsTr("They follow each other from the first box, with no free place between them.") : qsTr("None of them leaves the box.")
+                text: {
+                    if (!root.all)
+                        return qsTr("None of them leaves the box.");
+                    if (root.view.kept > 0)
+                        return qsTr("%n box(es) can't be read whole and stay as they are.", "", root.view.kept);
+                    return qsTr("They follow each other from the first box, with no free place between them.");
+                }
             }
         }
     }

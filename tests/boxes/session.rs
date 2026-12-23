@@ -1201,6 +1201,8 @@ fn sorting_loses_nobody() -> Result {
     ] {
         assert!(session.arrange(&boxes, &order).is_err());
     }
+    let twice = [BoxPlace::Game(0, 0), BoxPlace::Game(0, 0)];
+    assert!(session.arrange(&twice, &[game(0, 1), game(0, 0)]).is_err());
     let both = [BoxPlace::Game(0, 0), BoxPlace::Home(0)];
     assert!(session.arrange(&both, &[game(0, 1), game(0, 0)]).is_err());
     assert_eq!(session.changes(), 0);

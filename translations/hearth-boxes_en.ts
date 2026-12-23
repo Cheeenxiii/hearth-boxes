@@ -56,6 +56,13 @@
             <numerusform>%n Pokémon change places</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n box(es) can&apos;t be read whole and stay as they are.</source>
+        <translation>
+            <numerusform>%n box can&apos;t be read whole and stays as it is.</numerusform>
+            <numerusform>%n boxes can&apos;t be read whole and stay as they are.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>Strip</name>

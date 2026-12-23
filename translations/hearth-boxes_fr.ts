@@ -1254,11 +1254,6 @@
         <source>Once sorted</source>
         <translation>Après</translation>
     </message>
-    <message>
-        <source>The first %1 boxes of %2</source>
-        <extracomment>%1 is how many boxes are shown, %2 how many there are.</extracomment>
-        <translation>Les %1 premières boîtes sur %2</translation>
-    </message>
     <message numerus="yes">
         <source>%n Pokémon</source>
         <translation>
@@ -1292,6 +1287,18 @@
     <message>
         <source>None of them leaves the box.</source>
         <translation>Aucun ne quitte la boîte.</translation>
+    </message>
+    <message>
+        <source>Boxes %1 to %2 of %3</source>
+        <extracomment>%1 and %2 are the numbers of the first and the last box that are shown, %3 how many there are.</extracomment>
+        <translation>Boîtes %1 à %2 sur %3</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n box(es) can&apos;t be read whole and stay as they are.</source>
+        <translation>
+            <numerusform>%n boîte a une place illisible et reste telle quelle.</numerusform>
+            <numerusform>%n boîtes ont une place illisible et restent telles quelles.</numerusform>
+        </translation>
     </message>
 </context>
 <context>

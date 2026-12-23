@@ -8,6 +8,9 @@ use crate::session::{BoxPlace, Place};
 use crate::shown::{Shown, ShownBox};
 use crate::sorting::{By, Sorting};
 
+/// How many boxes the page shows at once.
+pub const SHOWN: usize = 9;
+
 /// What has the focus on the page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SortLine {
@@ -33,6 +36,8 @@ pub struct Sorter {
     pub line: usize,
     /// The page shows what is there now, instead of what the sorting gives.
     pub shows_now: bool,
+    /// The first box that the page shows, when they are all sorted.
+    pub first: usize,
     /// The boxes that are sorted.
     pub boxes: Vec<BoxPlace>,
     /// Where the creatures are now, in the order in which they fill those boxes.
@@ -50,10 +55,11 @@ impl Sorter {
     pub(super) fn of(within: BoxPlace, sorting: Sorting, shown: &Shown) -> Self {
         let mut sorter = Self {
             within,
-            all: false,
+            all: !shown.box_at(within).is_some_and(is_sortable),
             sorting,
             line: 0,
             shows_now: false,
+            first: within.index() / SHOWN * SHOWN,
             boxes: Vec::new(),
             order: Vec::new(),
             moving: 0,
@@ -62,9 +68,8 @@ impl Sorter {
         sorter
     }
 
-    fn sort(&mut self, shown: &Shown) {
+    pub(super) fn sort(&mut self, shown: &Shown) {
         let all = (0..shown.siblings(self.within).len()).map(|index| self.within.sibling(index));
-        // Nothing can move in a box that holds something unreadable.
         self.boxes = all
             .filter(|one| self.all || *one == self.within)
             .filter(|one| shown.box_at(*one).is_some_and(|it| !it.has_unreadable()))
@@ -95,7 +100,10 @@ impl Sorter {
             }
             Button::Left | Button::Right => {
                 match line {
-                    SortLine::What => self.all ^= true,
+                    SortLine::What => {
+                        let is_alone = shown.box_at(self.within).is_some_and(is_sortable);
+                        self.all = !self.all || !is_alone;
+                    }
                     SortLine::By => {
                         let by = beside(&By::ALL, self.sorting.by, button == Button::Right);
                         self.sorting = Sorting::of(by);
@@ -105,6 +113,11 @@ impl Sorter {
                 }
                 self.sort(shown);
             }
+            Button::Previous | Button::Next if self.all => {
+                let pages = shown.siblings(self.within).len().div_ceil(SHOWN);
+                let page = step(self.first / SHOWN, pages, button == Button::Next);
+                self.first = page * SHOWN;
+            }
             Button::Action => self.shows_now ^= true,
             Button::Back => return Some(Wish::Leave),
             Button::Confirm if line == SortLine::Go && self.moving > 0 => return Some(Wish::Sort),
@@ -112,6 +125,11 @@ impl Sorter {
         }
         None
     }
+}
+
+/// Whether sorting a box makes sense, and nothing in it is unreadable: such a box stays as it is.
+pub(super) fn is_sortable(one: &ShownBox) -> bool {
+    one.count() > 0 && !one.has_unreadable()
 }
 
 fn slots(boxes: &[BoxPlace], shown: &Shown) -> impl Iterator<Item = Place> {

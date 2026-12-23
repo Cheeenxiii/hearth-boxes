@@ -18,7 +18,7 @@ pub use review::Review;
 use search::Candidate;
 pub use search::{COLUMNS as SEARCH_COLUMNS, Row, Search};
 pub use sheet::Sheet;
-pub use sort::{SortLine, Sorter};
+pub use sort::{SHOWN as SORTED_BOXES, SortLine, Sorter};
 
 use crate::family::{Description, Evolution};
 use crate::keeper::{Answer, Failure, Found, Order, Question, Report, Settle};
@@ -169,7 +169,7 @@ pub struct Desk {
     told: usize,
     /// The last one, which its pages still show as they go.
     editor: Option<Editor>,
-    /// The same.
+    /// The last one, whose order is the first that the next one offers.
     sorter: Option<Sorter>,
     kept: Kept,
     /// An order whose report will change what is shown: the buttons wait for it.
@@ -818,19 +818,15 @@ impl Desk {
         let Some(sorter) = &mut self.sorter else {
             return;
         };
-        let wish = sorter.press(button, &self.shown);
-        let (boxes, order) = (&sorter.boxes, &sorter.order);
-        match wish {
+        match sorter.press(button, &self.shown) {
             None => {}
             Some(sort::Wish::Leave) => self.page = Page::Boxes,
             Some(sort::Wish::Sort) => {
-                self.orders.push(Order::Arrange {
-                    boxes: boxes.clone(),
-                    order: order.clone(),
-                });
-                self.waiting = Some(Waiting::Changing);
-                self.boxes.tell_sorted();
-                self.page = Page::Boxes;
+                let order = Order::Arrange {
+                    boxes: sorter.boxes.clone(),
+                    order: sorter.order.clone(),
+                };
+                self.give(order, Waiting::Changing);
             }
         }
     }
@@ -982,6 +978,17 @@ impl Desk {
                     let count = lines(&creature.description, creature.is_edited).len();
                     editor.row = editor.row.min(count - 1);
                 }
+            }
+            Report::Sorted(shown) => {
+                self.shown = shown;
+                self.boxes.settle(&[], &self.shown);
+                self.boxes.tell_sorted();
+                if let Some(sorter) = &mut self.sorter {
+                    // The page still shows it as it goes.
+                    sorter.sort(&self.shown);
+                }
+                self.page = Page::Boxes;
+                self.try_passages();
             }
             Report::Moves(moves) => {
                 if let Some(editor) = &mut self.editor {

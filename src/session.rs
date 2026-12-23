@@ -498,7 +498,9 @@ impl<F: Family> Session<F> {
             .filter(|place| self.content(**place).is_some())
             .collect();
         // Each one is there once: none is lost, and none becomes two.
-        if !boxes.windows(2).all(is_one_side)
+        if boxes.is_empty()
+            || boxes.iter().collect::<BTreeSet<_>>().len() != boxes.len()
+            || !boxes.windows(2).all(is_one_side)
             || order.len() != held.len()
             || order.iter().collect::<BTreeSet<_>>() != held
         {

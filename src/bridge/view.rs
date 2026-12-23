@@ -8,8 +8,8 @@ use cxx_qt_lib::QUrl;
 
 use crate::bridge::described::Described;
 use crate::desk::{
-    Act, AllFocus, Cell, Choice, Desk, Hand, Line, Note, Over, Row, SEARCH_COLUMNS, Side, SortLine,
-    Sorter, lines,
+    Act, AllFocus, Cell, Choice, Desk, Hand, Line, Note, Over, Row, SEARCH_COLUMNS, SORTED_BOXES,
+    Side, SortLine, Sorter, lines,
 };
 use crate::family::{Description, Point, Refusal};
 use crate::gallery::Gallery;
@@ -22,9 +22,6 @@ use crate::sorting::{By, Sorting};
 /// How many creatures are described on each side of the one that has the focus, among those that
 /// are found: more than the page can show, and there can be hundreds. The same for the moves.
 const AROUND: usize = 64;
-
-/// How many boxes the page that sorts shows.
-const SORTED_BOXES: usize = 9;
 
 /// How many of the places that know a creature its sheet has room for.
 const VISITS: usize = 3;
@@ -464,8 +461,8 @@ impl View<'_> {
     /// The `rows` of what can be chosen, with a `name` and a `value`, and the `line` that has the
     /// focus, after them for the button; how many creatures there are, `count`, and how many are
     /// `moving`; whether the page shows what is there `now`; and what it shows: the box `within`
-    /// with its `slots`, or the first `boxes`, with how many creatures each has, the `first` ones and
-    /// whether it stays as it is, `kept`, among the `total`.
+    /// with its `slots`, or some `boxes` among the `total`, with how many creatures each has, the
+    /// `first` ones and whether it stays as it is, `kept`; and how many of all are `kept`.
     pub fn sorter(&self) -> Described {
         let Some(sorter) = self.desk.sorter() else {
             return ["rows", "slots", "boxes"]
@@ -492,10 +489,11 @@ impl View<'_> {
             .object("within", self.named(sorter.within));
         let total = self.desk.shown().siblings(sorter.within).len();
         if sorter.all {
-            let boxes = (0..total).take(SORTED_BOXES);
+            let boxes = (sorter.first..total).take(SORTED_BOXES);
             let boxes = boxes.map(|index| self.sorted_box(sorter, sorter.within.sibling(index)));
             described
                 .number("total", total)
+                .number("kept", total - sorter.boxes.len())
                 .list("slots", [])
                 .list("boxes", boxes)
         } else {
