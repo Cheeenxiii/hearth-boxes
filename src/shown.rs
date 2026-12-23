@@ -189,7 +189,11 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
                 replaced,
             } => {
                 let (game, replaced) = (*game, *replaced);
-                arrivals.push((*entry, Destination::Settled { game, replaced }, None));
+                // Back in the game that it left, it did not leave it.
+                let is_back = replaced && session.is_in(*entry, game);
+                if !is_back {
+                    arrivals.push((*entry, Destination::Settled { game, replaced }, None));
+                }
             }
         }
     }

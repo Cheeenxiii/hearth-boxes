@@ -916,3 +916,25 @@ fn one_that_stays_in_a_list_is_told_where_it_ends() -> Result {
     assert_eq!(held_in(&session, 0, 0), "BOB:1");
     Ok(())
 }
+
+#[test]
+fn one_that_did_not_change_is_known_before_one_that_was_recognised() -> Result {
+    let table = Table::new()?;
+    let fourth = lend(&table)?;
+    // The first one is the one that was lent. The second one is new, and is lent as it is.
+    table.put("fourth", 4, &[["ana:9", "ana:9", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    session.reconnect(game(0, 0))?;
+    session.tell_apart(game(0, 1))?;
+    session.exchange(game(0, 1), home(0, 0))?;
+    session.exchange(home(0, 0), game(0, 1))?;
+    session.save()?;
+    drop(session);
+
+    table.put("fourth", 4, &[["ana:9", "ana:5", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    assert!(session.missing(0).is_empty());
+    Ok(())
+}

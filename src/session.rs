@@ -676,6 +676,11 @@ impl<F: Family> Session<F> {
         arrivals
     }
 
+    /// Whether a game has the copy of a creature of the player.
+    pub fn is_in(&self, id: EntryId, game: usize) -> bool {
+        residents(&self.games[game].boxes).any(|(_, resident)| resident.entry == Some(id))
+    }
+
     /// Where the creature is that one of a game looks to be.
     pub fn twin_at(&self, id: EntryId, game: usize) -> TwinAt {
         let loan = self
@@ -1201,9 +1206,15 @@ fn recognise(collection: &Collection, playthrough: &str, boxes: &mut [GameBox]) 
         .collect();
     // Which one it is does not matter when they are the same in everything.
     for resident in unknown(boxes) {
-        let same = lent.iter().position(|(_, loan)| {
-            loan.copy == resident.creature || loan.recognised.as_ref() == Some(&resident.creature)
-        });
+        let same = lent
+            .iter()
+            .position(|(_, loan)| loan.copy == resident.creature);
+        resident.entry = same.map(|index| lent.swap_remove(index).0);
+    }
+    for resident in unknown(boxes) {
+        let same = lent
+            .iter()
+            .position(|(_, loan)| loan.recognised.as_ref() == Some(&resident.creature));
         resident.entry = same.map(|index| lent.swap_remove(index).0);
     }
     // One that changed is known by its identity if no other creature is known to have it. Otherwise it

@@ -366,6 +366,25 @@ fn the_review_tells_what_each_answer_does() -> Result {
 }
 
 #[test]
+fn one_that_goes_back_to_its_game_did_not_leave_it() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Confirm, Left, Confirm, Action, Confirm, Confirm, Back]);
+    table.put("third", 3, &[["ana:9", "", "", ""]])?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Confirm, Down, Confirm]);
+    assert_eq!(player.desk.shown().trips.len(), 1);
+    player.press(&[Left, Confirm, Right, Confirm]);
+    assert_eq!(player.level(Side::Game, 0), Some(9));
+    assert_eq!(player.desk.shown().trips, []);
+    Ok(())
+}
+
+#[test]
 fn the_review_tells_what_a_creature_loses() -> Result {
     let table = Table::new()?;
     table.put("third", 3, &[["nick:1", "item:1", "learner:1", ""]])?;
