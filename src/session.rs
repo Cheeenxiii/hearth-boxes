@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 
 use thiserror::Error;
 
-use crate::collection::{self, Apart, Collection, Entry, EntryId, HomeBox, LeftItem, Loan, Visit};
+use crate::collection::{
+    self, Apart, Collection, Entry, EntryId, FormerIdentity, HomeBox, LeftItem, Loan, Visit,
+};
 use crate::family::{
     self, Answer, Book, BookSlot, BoxContent, Bytes, Creature, Departure, Description, Family,
     Move, Refusal, Request, Stay, Trait,
@@ -597,7 +599,8 @@ impl<F: Family> Session<F> {
             creature: resident.creature.clone(),
         });
         let step = self.begin(Plan::of(id, entry));
-        let twin = twin_of(&self.collection, &playthrough, &resident);
+        let present = present(&self.games[game].boxes);
+        let twin = twin_of(&self.collection, &playthrough, &present, &resident);
         self.replace(step, place, Resident { twin, ..resident });
         Ok(())
     }
@@ -733,14 +736,19 @@ impl<F: Family> Session<F> {
             }
             (Edit::Restore, None) => return Ok(()),
         };
-        let Some(edited) = answer.edited.filter(|edited| edited != creature) else {
+        let Some(edited) = answer.edited else {
             return Ok(());
         };
+        if edited == *creature && edit != Edit::Restore {
+            return Ok(());
+        }
         let former = mem::replace(&mut entry.original, edited);
         entry.unedited = match edit {
             Edit::Restore => None,
             Edit::Change { .. } | Edit::Teach { .. } => entry.unedited.or(Some(former)),
-        };
+        }
+        // The player can also undo by hand what they did.
+        .filter(|unedited| *unedited != entry.original);
         let mut step = self.begin(Plan::of(id, entry));
         step.journeys.push(Journey::Edited(id));
         step.goes_on = goes_on;
@@ -773,6 +781,7 @@ impl<F: Family> Session<F> {
             loan: None,
             left_items: Vec::new(),
             apart: former.apart.clone(),
+            former_identities: Vec::new(),
             unedited: former.unedited.clone(),
         };
         let twin = self.collection.new_id();
@@ -1151,7 +1160,7 @@ impl<F: Family> Session<F> {
                         game: loan.game.clone(),
                         original: loan.original.clone(),
                         copy: loan.copy.clone(),
-                        identity,
+                        identity: loan.identity.clone(),
                         item_stays: loan.item_stays,
                     };
                     plan.journeys.push(Journey::CameBack {
@@ -1179,7 +1188,8 @@ impl<F: Family> Session<F> {
                         expect(self.family.ask(&request)?.back, "return")
                     };
                     let back = carry(&former.original)?;
-                    if back.earlier && resident.if_earlier == IfEarlier::Ask {
+                    let is_unedited = identity != loan.identity;
+                    if (back.earlier || is_unedited) && resident.if_earlier == IfEarlier::Ask {
                         return Err(Error::Blocked(Blocked::Earlier(id)));
                     }
                     // The game has not seen what the creature lived elsewhere since the copy was made.
@@ -1220,6 +1230,7 @@ impl<F: Family> Session<F> {
                     loan: None,
                     left_items: Vec::new(),
                     apart: Vec::new(),
+                    former_identities: Vec::new(),
                     unedited: None,
                 };
                 let visit = Visit {
@@ -1282,6 +1293,17 @@ impl<F: Family> Session<F> {
             playthrough: book.playthrough.clone(),
             creature: other.creature.clone(),
         }));
+        if let Some(visit) = entry.visits.get(&book.playthrough)
+            && visit.identity != description.identity
+            && !entry.former_identities.iter().any(|former| {
+                former.playthrough == book.playthrough && former.identity == visit.identity
+            })
+        {
+            entry.former_identities.push(FormerIdentity {
+                playthrough: book.playthrough.clone(),
+                identity: visit.identity.clone(),
+            });
+        }
         entry.loan = Some(Loan {
             original: entry.original.clone(),
             playthrough: book.playthrough.clone(),
@@ -1565,20 +1587,42 @@ fn recognise(collection: &Collection, playthrough: &str, boxes: &mut [GameBox]) 
             resident.entry = alone(identity);
         }
     }
+    let present = present(boxes);
     for resident in unknown(boxes) {
-        resident.twin = twin_of(collection, playthrough, resident);
+        resident.twin = twin_of(collection, playthrough, &present, resident);
     }
 }
 
-/// The creature of the player that an unknown one of a game looks to be. The closest comes first.
-fn twin_of(collection: &Collection, playthrough: &str, resident: &Resident) -> Option<EntryId> {
-    let twins = collection.entries.iter().filter_map(|(id, entry)| {
-        let (state, identity) = entry.known_as(playthrough)?;
-        (identity == resident.description.identity
-            && !entry.is_apart(playthrough, &resident.creature))
-        .then_some((*state != resident.creature, *id))
+/// The creatures of the player that a game has a copy of.
+fn present(boxes: &[GameBox]) -> BTreeSet<EntryId> {
+    residents(boxes)
+        .filter_map(|(_, resident)| resident.entry)
+        .collect()
+}
+
+/// The creature of the player that an unknown one of a game looks to be. One that this game was lent
+/// and does not have comes first, then the closest.
+fn twin_of(
+    collection: &Collection,
+    playthrough: &str,
+    present: &BTreeSet<EntryId>,
+    resident: &Resident,
+) -> Option<EntryId> {
+    let twins = collection.entries.iter().filter(|(_, entry)| {
+        entry.was_known_as(playthrough, &resident.description.identity)
+            && !entry.is_apart(playthrough, &resident.creature)
     });
-    twins.min().map(|(_, id)| id)
+    let closest = twins.min_by_key(|(id, entry)| {
+        let is_missing = entry
+            .loan
+            .as_ref()
+            .is_some_and(|loan| loan.playthrough == playthrough && !present.contains(id));
+        let is_as_known = entry
+            .known_as(playthrough)
+            .is_some_and(|(state, _)| *state == resident.creature);
+        (!is_missing, !is_as_known, **id)
+    });
+    closest.map(|(id, _)| *id)
 }
 
 fn describe(

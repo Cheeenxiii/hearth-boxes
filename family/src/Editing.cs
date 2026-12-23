@@ -59,23 +59,27 @@ internal static class Editing
     {
         var restored = creature.Clone();
         Write(restored, Traits.Of(former), former.PID);
+        var boosts = former.Moves.Select((move, slot) =>
+        {
+            var place = Array.IndexOf(creature.Moves, move);
+            return Math.Max(Travel.Boosts(former)[slot], place >= 0 ? Travel.Boosts(creature)[place] : 0);
+        }).ToArray();
         restored.SetMoves(former.Moves);
+        Travel.SetBoosts(restored, boosts);
         restored.HealPP();
         restored.RefreshChecksum();
         return restored;
     }
 
+    /// <summary>Puts a move in a slot. If the creature knows it already, the two slots change places.</summary>
     public static PKM Teach(PKM creature, int slot, ushort move)
     {
         var taught = creature.Clone();
-        taught.SetMove(slot, move);
-        switch (slot)
-        {
-            case 0: taught.Move1_PPUps = 0; break;
-            case 1: taught.Move2_PPUps = 0; break;
-            case 2: taught.Move3_PPUps = 0; break;
-            default: taught.Move4_PPUps = 0; break;
-        }
+        var former = move == 0 ? -1 : Array.IndexOf(creature.Moves, move);
+        var boosts = Travel.Boosts(creature);
+        if (former >= 0)
+            Put(taught, former, creature.GetMove(slot), boosts[slot]);
+        Put(taught, slot, move, former >= 0 ? boosts[former] : 0);
         taught.FixMoves();
         taught.HealPP();
         taught.RefreshChecksum();
@@ -105,6 +109,42 @@ internal static class Editing
         // A number of the same generation shows the same creature already.
         if ((onto.Format == after.Format ? number : NumberFor(onto, traits, number)) is { } fitting)
             Write(onto, traits, fitting);
+    }
+
+    /// <summary>
+    /// Changes on the last copy of a creature the moves that the player changed on the creature. Those that the copy
+    /// learned stay as long as there is a place.
+    /// </summary>
+    public static void CarryMoves(PKM before, PKM after, PKM onto)
+    {
+        var (then, now, boosts) = (before.Moves, after.Moves, Travel.Boosts(after));
+        var forgotten = then.Where(move => move != 0 && !now.Contains(move)).ToArray();
+        for (var slot = 0; slot < now.Length; slot++)
+        {
+            var move = now[slot];
+            if (move == 0 || move > onto.MaxMoveID || then.Contains(move) || onto.Moves.Contains(move))
+                continue;
+            var place = Array.FindIndex(onto.Moves, forgotten.Contains);
+            if (place < 0)
+                place = Array.IndexOf(onto.Moves, (ushort)0);
+            if (place < 0)
+                place = Array.FindIndex(onto.Moves, learned => !now.Contains(learned));
+            Put(onto, place, move, boosts[slot]);
+        }
+        for (var slot = 0; slot < now.Length; slot++)
+        {
+            if (forgotten.Contains(onto.GetMove(slot)))
+                Put(onto, slot, 0, 0);
+        }
+        onto.FixMoves();
+    }
+
+    private static void Put(PKM creature, int slot, ushort move, int boost)
+    {
+        var boosts = Travel.Boosts(creature);
+        boosts[slot] = boost;
+        creature.SetMove(slot, move);
+        Travel.SetBoosts(creature, boosts);
     }
 
     /// <summary>What a creature was born with, but for what the number decides alone.</summary>
@@ -171,11 +211,11 @@ internal static class Editing
             creature.Format == 5 ? null : traits.Nature,
             info.IsDualGender ? creature.Gender : null,
             Travel.EvolvedGenderOf(creature),
-            Travel.HasTwoAbilities(info) && traits.AbilitySlot != HiddenSlot ? traits.AbilitySlot == 1 : null,
+            creature.Version != GameVersion.CXD && Travel.HasTwoAbilities(info) && traits.AbilitySlot != HiddenSlot ? traits.AbilitySlot == 1 : null,
             creature is PK3 { Species: (int)Species.Unown } ? creature.Form : null,
             (ushort)(creature.TID16 ^ creature.SID16),
             traits.Shiny,
-            AbilityBit: creature.Format == 5 ? 16 : 0);
+            AbilityBit: creature.Gen5 ? 16 : 0);
     }
 
     /// <summary>The next place among the abilities of a species that are not the same.</summary>

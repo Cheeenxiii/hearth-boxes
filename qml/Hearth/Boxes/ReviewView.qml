@@ -205,9 +205,9 @@ Screen {
                         if (root.one?.former)
                             return qsTr("It keeps its level, its moves and its trainer.");
                         if (root.one?.change === "edited")
-                            return qsTr("You changed its traits. Your games find it like this the next time it goes there.");
+                            return qsTr("You changed it. Your games find it like this the next time it goes there.");
                         if (root.one?.change === "restored")
-                            return qsTr("It is as it was before you changed its traits.");
+                            return qsTr("It is as it was before you changed it.");
                         if (root.one?.replaced)
                             //: %1 is a game.
                             return qsTr("The one of %1 takes the place of the one of your boxes.").arg(Words.game(root.one.left));

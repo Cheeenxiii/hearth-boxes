@@ -61,6 +61,13 @@ Screen {
         }
     ]
 
+    Shoulders {
+        desk: root.desk
+        metrics: root.metrics
+        visible: root.line?.name === "gene"
+        text: qsTr("Lowest, highest")
+    }
+
     Rectangle {
         x: root.metrics.marginX
         y: root.metrics.contentTop

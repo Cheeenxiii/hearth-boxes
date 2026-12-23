@@ -23,6 +23,13 @@ Screen {
         }
     ]
 
+    Shoulders {
+        desk: root.desk
+        metrics: root.metrics
+        visible: root.view.choosing ?? false
+        text: qsTr("By letter")
+    }
+
     // A move and its type.
     component Line: RowFrame {
         id: line

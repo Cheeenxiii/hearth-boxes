@@ -29,35 +29,12 @@ Screen {
         }
     ]
 
-    Row {
-        anchors.right: parent.right
-        anchors.rightMargin: root.metrics.marginX
-        y: root.metrics.marginTop + (root.metrics.titleLine - height) / 2
+    Shoulders {
+        desk: root.desk
+        metrics: root.metrics
         visible: root.one.total > 1
-        spacing: root.metrics.space3
-
-        ControllerGlyph {
-            place: Controller.L1Button
-            buttonLabels: root.desk.buttonLabels
-            size: root.metrics.glyphSize
-            color: Tokens.textPrimary
-        }
-
-        UiText {
-            anchors.verticalCenter: parent.verticalCenter
-            metrics: root.metrics
-            textStyle: UiText.Label
-            color: Tokens.textSecondary
-            //: %1 is the place of a creature among those that are shown, %2 how many there are.
-            text: qsTr("%1 of %2").arg((root.one.index ?? 0) + 1).arg(root.one.total ?? 0)
-        }
-
-        ControllerGlyph {
-            place: Controller.R1Button
-            buttonLabels: root.desk.buttonLabels
-            size: root.metrics.glyphSize
-            color: Tokens.textPrimary
-        }
+        //: %1 is the place of a creature among those that are shown, %2 how many there are.
+        text: qsTr("%1 of %2").arg((root.one.index ?? 0) + 1).arg(root.one.total ?? 0)
     }
 
     component Heading: UiText {

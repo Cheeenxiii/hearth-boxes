@@ -34,10 +34,10 @@ An answer has a single field, named after what it holds. When the request fails 
 - **`description.moveTypes`** has the type of each of `moves`, in the same order.
 - **`description.evolution`** is what a trade would make of the creature: its `species`, `number` and `form`, and the `item` that this uses, if any. It is absent when a trade would not start an evolution.
 - **`description.maxGene`** is the highest that one of `genes` can be.
-- **`edit`** changes a `trait` of a creature by `by` steps: `Shiny`, `Nature`, `Ability`, or `Gene`, with its place in `description.genes` as `stat`. A gene stops at its ends, and the others come round. What the player reads on the creature otherwise stays the same. An egg can't be changed.
-- **`teach`** puts a move in a slot, from 0 to 3. The move 0 empties it, and those after move up.
+- **`edit`** changes a `trait` of a creature by `by` steps: `Shiny`, `Nature`, `Ability`, or `Gene`, with its place in `description.genes` as `stat`. A gene stops at its ends, and the others come round. What the player reads on the creature otherwise stays the same from generation 3 on; before, the genes also decide the colour, the sex and the letter of an Unown. An egg can't be changed.
+- **`teach`** puts a move in a slot, from 0 to 3. The move 0 empties it, and those after move up. If the creature knows the move already, the two slots change places.
 - **`restore`** gives the creature back what `former` was born with, and its moves. It keeps what it lived since.
-- **`depart`** and **`carry`** take an edited `original` as any other: the copy that a game finds next has what was edited.
+- **`depart`** takes an edited `original` as any other. The copy has what was edited since `last`, moves included, if its generation has them.
 - **`description.checkup`** tells whether a real game could have made the creature. Its `verdict` is `Possible`, `Impossible` or `Unsure`, and `wrong` lists the points that fail.
 - **`boxes`** are given whole: `{"box": 0, "slots": [creature or null, …]}`. Generations 1 and 2 keep a box without holes, so its creatures move up. The program reads the new save again and fails if a creature would not come out as it went in.
 - **`pictures`** takes the path of a game of the player, of generation 3 or 4, and writes two PNG for each creature that it shows, `number-form.png` and `number-form-shiny.png`, without the margin around the creature and four times as large, so that a screen can scale it and keep it sharp. No picture comes with the program. The creatures of generation 4 that have several forms are only read from Platinum.

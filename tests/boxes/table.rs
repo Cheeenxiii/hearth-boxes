@@ -18,7 +18,7 @@ use tempfile::TempDir;
 /// nothing tells for those that start with `gift`. A trade makes of `larva` a `moth`, and uses what
 /// it holds. The only move of a creature is itself.
 /// It goes on with `:gene`, from 0 to 9, which the player can change, unlike its colour. A move that
-/// it is taught becomes its gene, by its number.
+/// it is taught becomes its gene, by its number. The gene is a part of what tells it from the others.
 pub fn creature(generation: u8, text: &str) -> Creature {
     Creature {
         generation,
@@ -234,7 +234,11 @@ fn description(creature: &Creature) -> Description {
         part.filter(|part| !part.is_empty()).map(str::to_owned)
     };
     Description {
-        identity: name(creature).replace("moth", "larva"),
+        identity: format!(
+            "{}{}",
+            name(creature).replace("moth", "larva"),
+            gene(creature)
+        ),
         number: 0,
         form: 0,
         species: name(creature),

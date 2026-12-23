@@ -492,6 +492,10 @@
         <source>Nothing here can tell whether a real game gave it.</source>
         <translation>Rien ici ne permet de savoir si un vrai jeu l’a donné.</translation>
     </message>
+    <message>
+        <source>Lowest, highest</source>
+        <translation>Minimum, maximum</translation>
+    </message>
 </context>
 <context>
     <name>EvolvingDialog</name>
@@ -760,6 +764,10 @@
         <source>No move</source>
         <translation>Aucune capacité</translation>
     </message>
+    <message>
+        <source>By letter</source>
+        <translation>Par lettre</translation>
+    </message>
 </context>
 <context>
     <name>OptionsPanel</name>
@@ -962,12 +970,12 @@
         <translation>Redevient comme avant</translation>
     </message>
     <message>
-        <source>You changed its traits. Your games find it like this the next time it goes there.</source>
-        <translation>Tu as changé ses traits. Tes jeux le trouveront comme ça la prochaine fois qu’il ira chez eux.</translation>
+        <source>You changed it. Your games find it like this the next time it goes there.</source>
+        <translation>Tu l’as modifié. Tes jeux le trouveront comme ça la prochaine fois qu’il ira chez eux.</translation>
     </message>
     <message>
-        <source>It is as it was before you changed its traits.</source>
-        <translation>Il est comme avant que tu changes ses traits.</translation>
+        <source>It is as it was before you changed it.</source>
+        <translation>Il est comme avant que tu le modifies.</translation>
     </message>
 </context>
 <context>

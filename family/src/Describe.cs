@@ -52,7 +52,8 @@ internal static class Describe
         var names = GameInfo.GetStrings(Languages.Contains(language) ? language : "en");
         return
         [
-            .. Enumerable.Range(1, creature.MaxMoveID).Select(move =>
+            // Struggle is what a creature does when it has no move left.
+            .. Enumerable.Range(1, creature.MaxMoveID).Where(move => move != (int)Move.Struggle).Select(move =>
                 new MoveEntry(move, Name(names.Move, move), TypeNames[MoveInfo.GetType((ushort)move, creature.Context)])),
         ];
     }

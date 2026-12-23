@@ -128,7 +128,8 @@ public class EditingTests
         Assert.Equal((0, 15), (taught.Move1_PPUps, taught.Move1_PP));
         // One that is forgotten leaves no hole.
         Assert.Equal([second, 0, 0, 0], Editing.Teach(taught, 0, 0).Moves);
-        Assert.Equal((int)Move.PsychoBoost, Describe.MovesFor(creature, "en").Length);
+        // All those of its generation but Struggle.
+        Assert.Equal((int)Move.PsychoBoost - 1, Describe.MovesFor(creature, "en").Length);
     }
 
     private static void AssertSame(Description before, Description after)
@@ -139,4 +140,79 @@ public class EditingTests
         static Description Rest(Description description) =>
             description with { Identity = "", Stats = [], Checkup = new Checkup(Verdict.Possible, []) };
     }
+
+    [Fact]
+    public void AGameFindsTheMovesThatWereChanged()
+    {
+        var game = Game.Of("emerald");
+        var original = Knowing(Move.Tackle, Move.Surf, Move.Cut, Move.Growl);
+        original.Move2_PPUps = 2;
+        original.HealPP();
+        original.RefreshChecksum();
+        var last = original.Clone();
+        last.SetMove(0, (ushort)Move.Thunder);
+
+        // One that the copy still knows, and one that it forgot meanwhile.
+        var taught = Editing.Teach(Editing.Teach(original, 1, (ushort)Move.Strength), 0, (ushort)Move.Fly);
+        var copy = Travel.Depart(taught, game, new Stay(original, last, ItemStays: false)).Copy;
+        Assert.Equal(Numbers(Move.Fly, Move.Strength, Move.Cut, Move.Growl), copy.Moves.Order());
+
+        var restored = Editing.Restore(taught, original);
+        Assert.Equal(original.Data.ToArray(), restored.Data.ToArray());
+        var again = Travel.Depart(restored, game, new Stay(taught, copy, ItemStays: false)).Copy;
+        Assert.Equal(original.Moves.Order(), again.Moves.Order());
+        Assert.Equal(2, Travel.Boosts(again)[Array.IndexOf(again.Moves, (ushort)Move.Surf)]);
+    }
+
+    [Fact]
+    public void ForgottenMovesComeBackWithWhatWasDoneForThem()
+    {
+        var creature = Knowing(Move.Tackle, Move.Surf);
+        (creature.Move1_PPUps, creature.Move2_PPUps) = (3, 1);
+        creature.HealPP();
+        creature.RefreshChecksum();
+        foreach (var move in Numbers(Move.None, Move.Cut))
+            Assert.Equal(creature.Data.ToArray(), Editing.Restore(Editing.Teach(creature, 0, move), creature).Data.ToArray());
+    }
+
+    [Fact]
+    public void AMoveThatIsKnownChangesPlaces()
+    {
+        var creature = Knowing(Move.Tackle, Move.Surf);
+        creature.Move2_PPUps = 1;
+        var taught = Editing.Teach(creature, 0, (ushort)Move.Surf);
+        Assert.Equal([(ushort)Move.Surf, (ushort)Move.Tackle, 0, 0], taught.Moves);
+        Assert.Equal([1, 0, 0, 0], Travel.Boosts(taught));
+    }
+
+    /// <summary>Generation 5 reads the ability of one that came from before in another place of its number.</summary>
+    [Fact]
+    public void TheAbilityOfOneThatCameUpGoesWithItsNumber()
+    {
+        for (var seed = 0; seed < 20; seed++)
+        {
+            var original = Specimen.Of(Game.Of("platinum"), (ushort)Species.Machoke, seed: seed);
+            original.RefreshAbility((int)(original.PID & 1));
+            var copy = Travel.Depart(original, Game.Of("black-white")).Copy;
+            var edited = Editing.Change(copy, Trait.Ability, 0, 1)!;
+            if (!((PK5)edited).HiddenAbility)
+                Assert.Equal(edited.PersonalInfo.GetIndexOfAbility(edited.Ability), edited.AbilityNumber >> 1);
+            edited = Editing.Change(copy, Trait.Nature, 0, 1)!;
+            Assert.Equal((copy.Ability, copy.AbilityNumber), (edited.Ability, edited.AbilityNumber));
+            var ofGame = Editing.Change(original, Trait.Nature, 0, 1)!;
+            var again = Travel.Depart(ofGame, Game.Of("black-white"), new Stay(original, copy, ItemStays: false)).Copy;
+            Assert.Equal((copy.Ability, copy.AbilityNumber), (again.Ability, again.AbilityNumber));
+        }
+    }
+
+    private static PKM Knowing(params Move[] moves)
+    {
+        var creature = Specimen.Of(Game.Of("emerald"), (ushort)Species.Machop);
+        creature.SetMoves([.. moves.Select(move => (ushort)move), .. new ushort[4 - moves.Length]]);
+        creature.HealPP();
+        creature.RefreshChecksum();
+        return creature;
+    }
+
+    private static ushort[] Numbers(params Move[] moves) => [.. moves.Select(move => (ushort)move).Order()];
 }

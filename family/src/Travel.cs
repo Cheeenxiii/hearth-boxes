@@ -91,6 +91,8 @@ internal static class Travel
     {
         var updated = last is null ? null : Carry(last.Original, original, last.Copy, last.ItemStays);
         var copy = updated?.Creature ?? Convert(original, game.Generation);
+        if (last is not null)
+            Editing.CarryMoves(last.Original, original, copy);
         if (copy.Format != game.Generation)
             throw new RequestException("the last copy is not of this game");
         SetForm(copy, FormIn(copy, game));
@@ -398,10 +400,10 @@ internal static class Travel
         SetBoosts(onto, boosts);
     }
 
-    private static int[] Boosts(PKM creature) =>
+    public static int[] Boosts(PKM creature) =>
         [creature.Move1_PPUps, creature.Move2_PPUps, creature.Move3_PPUps, creature.Move4_PPUps];
 
-    private static void SetBoosts(PKM creature, int[] boosts) =>
+    public static void SetBoosts(PKM creature, int[] boosts) =>
         (creature.Move1_PPUps, creature.Move2_PPUps, creature.Move3_PPUps, creature.Move4_PPUps) =
             (boosts[0], boosts[1], boosts[2], boosts[3]);
 

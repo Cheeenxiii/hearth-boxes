@@ -38,6 +38,9 @@ pub struct Entry {
     /// The creatures of games that look to be this one and are not: the player said so, or they were
     /// there when it arrived.
     pub apart: Vec<Apart>,
+    /// What told its copies from the other creatures before the player edited it: a former save still
+    /// has them.
+    pub former_identities: Vec<FormerIdentity>,
     /// How it was before the player changed what no game lets them change.
     pub unedited: Option<Creature>,
 }
@@ -48,7 +51,23 @@ pub struct Apart {
     pub creature: Creature,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FormerIdentity {
+    pub playthrough: String,
+    pub identity: String,
+}
+
 impl Entry {
+    /// Whether a playthrough had the creature with this identity.
+    pub fn was_known_as(&self, playthrough: &str, identity: &str) -> bool {
+        self.known_as(playthrough)
+            .is_some_and(|(_, known)| known == identity)
+            || self
+                .former_identities
+                .iter()
+                .any(|former| former.playthrough == playthrough && former.identity == identity)
+    }
+
     /// Whether this creature of a game is known to be another one.
     pub fn is_apart(&self, playthrough: &str, creature: &Creature) -> bool {
         self.apart
