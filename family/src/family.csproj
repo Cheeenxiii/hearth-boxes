@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>hearth-boxes-family</AssemblyName>
+    <RootNamespace>Hearth.Boxes.Family</RootNamespace>
+    <RuntimeIdentifiers>linux-x64;linux-arm64</RuntimeIdentifiers>
+    <PublishAot>true</PublishAot>
+    <!-- PKHeX.Core brings a few methods that only its debugging uses and that a native program cannot have. -->
+    <WarningsNotAsErrors>IL2104</WarningsNotAsErrors>
+    <StripSymbols>true</StripSymbols>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="PKHeX.Core" Version="26.12.2" />
+    <InternalsVisibleTo Include="hearth-boxes-family-tests" />
+  </ItemGroup>
+</Project>

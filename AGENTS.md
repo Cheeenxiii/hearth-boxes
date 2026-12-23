@@ -1,0 +1,20 @@
+# AGENTS.md
+
+Working rules for agents and humans. Those of [Hearth](https://github.com/Cheeenxiii/hearth/blob/main/AGENTS.md) apply; these are specific to this repository.
+
+- A creature is never lost and never changed by surprise. What a game gets is a copy, a save is read again before it is handed over, and a save that is not intact is not written.
+- Everything that is particular to a family of games stays in its program, `family/`, behind [the protocol](docs/protocol.md) ([ADR 0001](docs/adr/0001-a-program-for-each-family-of-games.md)).
+- No file of a game enters the repository: no save, no ROM, no picture, no name read from one. The tests make their own saves and creatures.
+- The name of the application and its interface do not name a brand.
+
+## Verification
+
+```sh
+reuse lint
+dotnet format family/src --verify-no-changes
+dotnet format family/tests --verify-no-changes
+dotnet test family/tests
+dotnet publish family/src -r linux-x64 -o out
+```
+
+The tests use saves without a game's data in them: that the games themselves accept a save written here is only shown by playing.

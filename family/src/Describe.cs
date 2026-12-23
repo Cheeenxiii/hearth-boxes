@@ -1,0 +1,74 @@
+using PKHeX.Core;
+
+namespace Hearth.Boxes.Family;
+
+internal static class Describe
+{
+    private static readonly string[] Languages = ["en", "fr", "de", "es", "it", "ja", "ko"];
+
+    // The order in which the games show them, and that in which PKHeX.Core counts them: speed comes fourth.
+    private static readonly int[] StatOrder = [0, 1, 2, 4, 5, 3];
+    private static readonly string[] TypeNames =
+    [
+        "normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel",
+        "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark",
+    ];
+
+    public static Description Of(PKM creature, string language)
+    {
+        var names = GameInfo.GetStrings(Languages.Contains(language) ? language : "en");
+        var (first, second) = Types(creature);
+        return new Description(
+            Identity(creature),
+            creature.Species,
+            creature.Form,
+            names.Species[creature.Species],
+            creature is { IsNicknamed: true, IsEgg: false } ? creature.Nickname : null,
+            creature.CurrentLevel,
+            first == second ? [TypeNames[first]] : [TypeNames[first], TypeNames[second]],
+            creature.Format == 1 ? null : creature.Gender switch { 0 => "male", 1 => "female", _ => null },
+            creature.Format <= 2 ? null : Name(names.Natures, (int)creature.Nature),
+            creature.Format <= 2 ? null : Name(names.Ability, creature.Ability),
+            creature.HeldItem == 0 ? null : Name(names.GetItemStrings(creature.Context), creature.HeldItem),
+            creature.IsShiny,
+            creature.IsEgg,
+            creature.OriginalTrainerName,
+            [.. creature.Moves.Where(move => move != 0).Select(move => Name(names.Move, move))],
+            Stats(creature),
+            [.. StatOrder.Select(creature.GetIV)],
+            [.. StatOrder.Select(creature.GetEV)]);
+    }
+
+    /// <summary>Glitches and cheating devices leave numbers that name nothing.</summary>
+    private static string Name(IReadOnlyList<string> names, int number) => number < names.Count ? names[number] : "???";
+
+    /// <summary>
+    /// What no game ever changes on a creature, so that it is known when it comes back. Two creatures of generations 1
+    /// and 2 can share it, since these games give no number to each, and so do two that a glitch made from one.
+    /// </summary>
+    private static string Identity(PKM creature)
+    {
+        var genes = string.Join('.', StatOrder.Select(creature.GetIV));
+        return creature.Format <= 2
+            ? $"{creature.TID16}-{creature.OriginalTrainerName}-{genes}"
+            // A Shedinja is what is left of the creature that became a Ninjask, down to its number.
+            : $"{creature.PID:x8}-{creature.ID32:x8}-{genes}{(creature.Species == (int)Species.Shedinja ? "-shedinja" : "")}";
+    }
+
+    private static int[] Stats(PKM creature)
+    {
+        Span<ushort> stats = stackalloc ushort[6];
+        creature.LoadStats(creature.PersonalInfo, stats);
+        var all = stats.ToArray();
+        return [.. StatOrder.Select(stat => (int)all[stat])];
+    }
+
+    private static (int First, int Second) Types(PKM creature)
+    {
+        var info = creature.PersonalInfo;
+        return creature.Format <= 2 ? (Modern(info.Type1), Modern(info.Type2)) : (info.Type1, info.Type2);
+    }
+
+    /// <summary>The first two generations number the types otherwise.</summary>
+    private static int Modern(byte type) => (int)((MoveType)type).GetMoveTypeGeneration(2);
+}
