@@ -239,7 +239,7 @@ impl Boxes {
                 .is_some_and(|one| one.count() > 0)
     }
 
-    /// Whether what has the focus can become something else where it is.
+    /// Whether what has the focus can become something else, or leave for good.
     pub(super) fn can_change(&self, shown: &Shown) -> bool {
         self.is_free()
             && !self.is_closed(shown)

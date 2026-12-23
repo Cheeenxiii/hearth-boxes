@@ -227,12 +227,14 @@ impl View<'_> {
             Destination::Evolved => Some("evolved"),
             Destination::Edited => Some("edited"),
             Destination::Restored => Some("restored"),
+            Destination::Released => Some("released"),
             Destination::Home | Destination::Game(_) | Destination::Settled { .. } => None,
         };
         let (game, left, replaced) = match trip.to {
             Destination::Evolved
             | Destination::Edited
             | Destination::Restored
+            | Destination::Released
             | Destination::Home => (None, None, false),
             Destination::Game(game) => (name(game), None, false),
             Destination::Settled { game, replaced } => (None, name(game), replaced),
@@ -458,6 +460,18 @@ impl View<'_> {
             .text_if("item", evolution.item.as_deref())
     }
 
+    /// The creature that has the focus, with the `item` that it holds, whether it is the `copy` of one
+    /// of the player, and its `waitingItem` there.
+    pub fn leaver(&self) -> Described {
+        let Some(one) = self.desk.changeable() else {
+            return Described::default();
+        };
+        self.creature(&one.description)
+            .text_if("item", one.description.item.as_deref())
+            .with("copy", &one.original.is_some())
+            .text_if("waitingItem", one.waiting_item.as_deref())
+    }
+
     /// The `rows` of what can be chosen, with a `name` and a `value`, and the `line` that has the
     /// focus, after them for the button; how many creatures there are, `count`, and how many are
     /// `moving`; whether the page shows what is there `now`; and what it shows: the box `within`
@@ -613,6 +627,7 @@ impl View<'_> {
                 Choice::Evolve => "evolve",
                 Choice::Edit => "edit",
                 Choice::Duplicate => "duplicate",
+                Choice::Release => "release",
                 Choice::Undo => "undo",
                 Choice::Find => "find",
                 Choice::ChangeFolder => "folder",
@@ -735,7 +750,7 @@ pub fn failure(over: Option<Over>) -> &'static str {
         Some(Over::Failed(failure)) => failure,
         Some(Over::GivenUp) => return "changed",
         Some(Over::Unfinished) => return "unfinished",
-        Some(Over::Options { .. } | Over::Leaving { .. } | Over::Evolving { .. }) | None => {
+        Some(Over::Options { .. } | Over::Leaving { .. } | Over::Confirming { .. }) | None => {
             return "";
         }
     };

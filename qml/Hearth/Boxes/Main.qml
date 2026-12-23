@@ -226,6 +226,11 @@ Item {
         metrics: root.metrics
     }
 
+    ReleasingDialog {
+        desk: root.desk
+        metrics: root.metrics
+    }
+
     LeavingDialog {
         desk: root.desk
         metrics: root.metrics

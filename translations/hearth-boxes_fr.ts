@@ -827,6 +827,52 @@
         <source>Sort</source>
         <translation>Ranger</translation>
     </message>
+    <message>
+        <source>Release</source>
+        <translation>Relâcher</translation>
+    </message>
+</context>
+<context>
+    <name>ReleasingDialog</name>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Release %1?</source>
+        <extracomment>%1 is a creature.</extracomment>
+        <translation>Relâcher %1 ?</translation>
+    </message>
+    <message>
+        <source>It leaves for good.</source>
+        <translation>Il part pour toujours.</translation>
+    </message>
+    <message>
+        <source>Its item goes with it: %1.</source>
+        <extracomment>%1 is an object that a creature holds.</extracomment>
+        <translation>Son objet part avec lui : %1.</translation>
+    </message>
+    <message>
+        <source>What waits for it in your boxes goes too.</source>
+        <translation>Ce qui l’attend dans tes boîtes part aussi.</translation>
+    </message>
+    <message>
+        <source>Once the changes are saved, this can&apos;t be undone.</source>
+        <translation>Une fois les changements enregistrés, ça ne s’annule plus.</translation>
+    </message>
+    <message>
+        <source>Release</source>
+        <translation>Relâcher</translation>
+    </message>
+    <message>
+        <source>What waits for it in your boxes goes too, with its item: %1.</source>
+        <extracomment>%1 is an object that a creature had to leave.</extracomment>
+        <translation>Ce qui l’attend dans tes boîtes part aussi, avec son objet : %1.</translation>
+    </message>
 </context>
 <context>
     <name>ReviewView</name>
@@ -980,6 +1026,14 @@
     <message>
         <source>It is as it was before you changed it.</source>
         <translation>Il est comme avant que tu le modifies.</translation>
+    </message>
+    <message>
+        <source>Is released</source>
+        <translation>Est relâché</translation>
+    </message>
+    <message>
+        <source>It leaves for good.</source>
+        <translation>Il part pour toujours.</translation>
     </message>
 </context>
 <context>

@@ -4,7 +4,7 @@ use std::error::Error as StdError;
 use std::fs;
 use std::path::PathBuf;
 
-use hearth_boxes::desk::{Act, Choice, Desk, Hand, Kept, Note, Over, Page, Side, Waiting};
+use hearth_boxes::desk::{Act, Choice, Desk, Hand, Kept, Lasting, Note, Over, Page, Side, Waiting};
 use hearth_boxes::family::Refusal;
 use hearth_boxes::keeper::{Answer, Failure, Keeper, Order, Question, Report};
 use hearth_boxes::session::{Blocked, BoxPlace, Elsewhere, Place, TwinAt};
@@ -156,7 +156,12 @@ fn a_group_is_framed_and_keeps_its_shape() -> Result {
     player.press(&TO_THE_GAME);
     assert_eq!(
         player.desk.choices(),
-        [Choice::Sheet, Choice::TakeSeveral, Choice::Sort]
+        [
+            Choice::Sheet,
+            Choice::TakeSeveral,
+            Choice::Release,
+            Choice::Sort
+        ]
     );
     player.choose(Choice::TakeSeveral);
     player.press(&[Right, Right, Confirm]);
@@ -1142,7 +1147,7 @@ fn no_creature_is_lost_whatever_the_buttons() -> Result {
         Menu, Next, Action,
     ];
     const SEEDS: u64 = 4;
-    let (mut saved, mut most_open, mut evolved, mut sorted) = (0, 0, 0, 0);
+    let (mut saved, mut most_open, mut evolved, mut sorted, mut released) = (0, 0, 0, 0, 0);
     for seed in 0..SEEDS {
         let table = Table::new()?;
         table.put("third", 3, &[["ana:1", "larva:1", "", "cat:1"], [""; 4]])?;
@@ -1174,6 +1179,29 @@ fn no_creature_is_lost_whatever_the_buttons() -> Result {
                 player.press(&[Down, Down, Right, Down, Confirm]);
                 sorted += usize::from(player.desk.shown().changes > changes);
             }
+            if press % 100 == 50
+                && player.desk.over().is_none()
+                && player.desk.choices().contains(&Choice::Release)
+            {
+                player.choose(Choice::Release);
+            }
+            // One that is let go comes back when that is undone.
+            if let Some(Over::Confirming {
+                change: Lasting::Release,
+                focus,
+            }) = player.desk.over()
+            {
+                let shown = player.desk.shown().clone();
+                player.press(if focus == 0 {
+                    &[Right, Confirm]
+                } else {
+                    &[Confirm]
+                });
+                assert_eq!(player.desk.shown().changes, shown.changes + 1);
+                player.choose(Choice::Undo);
+                assert_eq!(player.desk.shown().trips, shown.trips);
+                released += 1;
+            }
             most_open = most_open.max(player.desk.shown().games.len());
             if player.desk.has_left() || player.desk.page() == Page::Folders {
                 drop(player);
@@ -1195,6 +1223,7 @@ fn no_creature_is_lost_whatever_the_buttons() -> Result {
     assert!(most_open > 1, "{most_open} games open");
     assert!(evolved > 1, "{evolved} evolved");
     assert!(sorted > 20, "{sorted} times sorted");
+    assert!(released > 20, "{released} released");
     Ok(())
 }
 
@@ -1216,7 +1245,13 @@ fn a_creature_evolves_as_in_a_trade() -> Result {
     player.press(&TO_THE_GAME);
     // Nothing happens unless the player says so.
     player.choose(Choice::Evolve);
-    assert_eq!(player.desk.over(), Some(Over::Evolving { focus: 0 }));
+    assert_eq!(
+        player.desk.over(),
+        Some(Over::Confirming {
+            change: Lasting::Evolve,
+            focus: 0
+        })
+    );
     player.press(&[Confirm]);
     assert_eq!(player.desk.shown().changes, 0);
     player.choose(Choice::Evolve);
@@ -1262,6 +1297,35 @@ fn nothing_evolves_in_a_box_that_cannot_be_written() -> Result {
     player.press(&[Confirm]);
     player.press(&TO_THE_GAME);
     assert!(!player.desk.choices().contains(&Choice::Evolve));
+    Ok(())
+}
+
+#[test]
+fn a_creature_leaves_for_good_once_the_player_confirmed_it() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "bob:1", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.choose(Choice::Release);
+    let asked = Over::Confirming {
+        change: Lasting::Release,
+        focus: 0,
+    };
+    assert_eq!(player.desk.over(), Some(asked));
+    player.press(&[Confirm]);
+    assert_eq!(player.desk.shown().changes, 0);
+
+    player.choose(Choice::Release);
+    player.press(&[Right, Confirm]);
+    assert_eq!(player.names(Side::Game, 0..2), ["", "bob"]);
+    let told: Vec<_> = player.desk.shown().trips.iter().map(|one| one.to).collect();
+    assert_eq!(told, [Destination::Released]);
+    assert!(!player.desk.choices().contains(&Choice::Release));
+    assert_eq!(table.held("third")?, [["ana:1", "bob:1", "", ""]]);
+    player.press(&[Action, Down, Confirm]);
+    assert_eq!(player.desk.page(), Page::Done);
+    assert_eq!(table.held("third")?, [["", "bob:1", "", ""]]);
     Ok(())
 }
 

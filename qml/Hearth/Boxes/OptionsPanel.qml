@@ -28,6 +28,8 @@ Item {
             return ["pencil-simple", qsTr("Change its traits")];
         case "duplicate":
             return ["copy", qsTr("Make a second one")];
+        case "release":
+            return ["trash", qsTr("Release")];
         case "settings":
             return ["gear-six", qsTr("Settings")];
         case "undo":

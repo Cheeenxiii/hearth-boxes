@@ -20,6 +20,8 @@ Screen {
             return qsTr("Evolves");
         case "edited":
             return qsTr("Is changed");
+        case "released":
+            return qsTr("Is released");
         default:
             return qsTr("Is as it was again");
         }
@@ -206,6 +208,8 @@ Screen {
                             return qsTr("It keeps its level, its moves and its trainer.");
                         if (root.one?.change === "edited")
                             return qsTr("You changed it. Your games find it like this the next time it goes there.");
+                        if (root.one?.change === "released")
+                            return qsTr("It leaves for good.");
                         if (root.one?.change === "restored")
                             return qsTr("It is as it was before you changed it.");
                         if (root.one?.replaced)

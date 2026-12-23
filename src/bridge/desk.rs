@@ -12,7 +12,7 @@ use hearth_design::bridge::ffi::ButtonLabels;
 use tracing::error;
 
 use crate::bridge::view::{self, View};
-use crate::desk::{Over, Page, Side, Waiting};
+use crate::desk::{Lasting, Over, Page, Side, Waiting};
 use crate::keeper::Failure;
 use crate::shelf;
 use crate::table::{News, Table, Tell};
@@ -78,6 +78,7 @@ pub mod ffi {
         Options,
         Leaving,
         Evolving,
+        Releasing,
         Failed,
     }
 
@@ -144,6 +145,8 @@ pub mod ffi {
         #[qproperty(bool, cheating, READ = cheating, NOTIFY = changed)]
         /// What the creature that has the focus would become.
         #[qproperty(QMap_QString_QVariant, evolution, READ = evolution, NOTIFY = changed)]
+        /// The creature that has the focus, before the player lets it go.
+        #[qproperty(QMap_QString_QVariant, leaver, READ = leaver, NOTIFY = changed)]
         /// The names of the saves that a former change did not reach.
         #[qproperty(QStringList, given_up, cxx_name = "givenUp", READ = given_up, NOTIFY = changed)]
         /// A button that is held repeats: the view calls `tick()` at each
@@ -179,6 +182,7 @@ pub mod ffi {
         fn moves(self: &Desk) -> QMap_QString_QVariant;
         fn cheating(self: &Desk) -> bool;
         fn evolution(self: &Desk) -> QMap_QString_QVariant;
+        fn leaver(self: &Desk) -> QMap_QString_QVariant;
         #[cxx_name = "givenUp"]
         fn given_up(self: &Desk) -> QStringList;
         fn ticking(self: &Desk) -> bool;
@@ -271,7 +275,10 @@ impl Desk {
             None => ffi::Over::NothingOver,
             Some(Over::Options { .. }) => ffi::Over::Options,
             Some(Over::Leaving { .. }) => ffi::Over::Leaving,
-            Some(Over::Evolving { .. }) => ffi::Over::Evolving,
+            Some(Over::Confirming { change, .. }) => match change {
+                Lasting::Evolve => ffi::Over::Evolving,
+                Lasting::Release => ffi::Over::Releasing,
+            },
             Some(Over::GivenUp | Over::Unfinished | Over::Failed(_)) => ffi::Over::Failed,
         }
     }
@@ -288,9 +295,9 @@ impl Desk {
 
     pub fn over_focus(&self) -> i32 {
         match self.table.desk.over() {
-            Some(Over::Options { focus } | Over::Leaving { focus } | Over::Evolving { focus }) => {
-                i32::try_from(focus).unwrap_or_default()
-            }
+            Some(
+                Over::Options { focus } | Over::Leaving { focus } | Over::Confirming { focus, .. },
+            ) => i32::try_from(focus).unwrap_or_default(),
             Some(Over::GivenUp | Over::Unfinished | Over::Failed(_)) | None => 0,
         }
     }
@@ -373,6 +380,10 @@ impl Desk {
 
     pub fn evolution(&self) -> Object {
         self.view().evolution().0
+    }
+
+    pub fn leaver(&self) -> Object {
+        self.view().leaver().0
     }
 
     pub fn given_up(&self) -> QStringList {
