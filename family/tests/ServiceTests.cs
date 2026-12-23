@@ -42,6 +42,17 @@ public class ServiceTests
         Assert.False((bool)home["itemStays"]!);
     }
 
+    [Theory]
+    [InlineData("crystal", null, null)]
+    [InlineData("firered-leafgreen", null, "firered-leafgreen")]
+    [InlineData("emerald", GameVersion.CXD, "colosseum-xd")]
+    public void ACreatureTellsWhereItComesFrom(string game, GameVersion? version, string? origin)
+    {
+        var creature = Specimen.Of(Game.Of(game), (ushort)Species.Pikachu);
+        creature.Version = version ?? creature.Version;
+        Assert.Equal(origin, Describe.Of(creature, "en").Origin);
+    }
+
     [Fact]
     public void AGameFindsTheCreatureAsItLeftIt()
     {

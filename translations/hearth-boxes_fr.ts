@@ -730,10 +730,6 @@
         <translation>Couleur rare</translation>
     </message>
     <message>
-        <source>Any game</source>
-        <translation>Tous les jeux</translation>
-    </message>
-    <message>
         <source>Any</source>
         <translation>Peu importe</translation>
     </message>

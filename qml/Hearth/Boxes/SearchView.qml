@@ -33,11 +33,10 @@ Screen {
         case "by":
             return Words.sorting(value);
         case "order":
-            return Words.order(view.rows[0].value, value === "down");
+            return Words.order(value);
         case "passage":
-            return value ? Words.game(value) : qsTr("Any game");
         case "origin":
-            return value ? Words.game(value) : qsTr("Any game");
+            return value ? Words.game(value) : qsTr("Any");
         case "type":
             return value ? Words.type(value) : qsTr("Any");
         default:
@@ -79,6 +78,7 @@ Screen {
             height: 72 * root.unit
             verticalAlignment: Text.AlignVCenter
             metrics: root.metrics
+            visible: !root.view.trying
             color: root.sorting ? Tokens.textSecondary : Tokens.textPrimary
             //: %1 is how many are found, %2 how many there are.
             text: qsTr("%1 of %2 Pokémon").arg(root.view.count).arg(root.view.total)
@@ -97,7 +97,7 @@ Screen {
 
             x: 24 * root.unit
             y: 72 * root.unit
-            width: 8 * cellWidth
+            width: root.view.columns * cellWidth
             height: 5 * cellHeight
             clip: true
             interactive: false
@@ -126,8 +126,8 @@ Screen {
 
         // Over the others, and not cut at the edge.
         Item {
-            x: cells.x + root.view.focus % 8 * cells.cellWidth
-            y: cells.y + Math.floor(root.view.focus / 8) * cells.cellHeight - cells.contentY
+            x: cells.x + root.view.focus % root.view.columns * cells.cellWidth
+            y: cells.y + Math.floor(root.view.focus / root.view.columns) * cells.cellHeight - cells.contentY
             width: 132 * root.unit
             height: 114 * root.unit
             visible: !root.sorting && root.view.count > 0
@@ -159,8 +159,6 @@ Screen {
 
                 required property int index
                 readonly property var row: root.view.rows[index]
-                // The first row of each part.
-                readonly property string part: index === 0 ? qsTr("Sort") : index === 2 ? qsTr("Filter") : ""
 
                 width: parent.width
 
@@ -168,11 +166,11 @@ Screen {
                     x: root.metrics.rowPadding
                     height: root.metrics.labelLine + (line.index === 0 ? 0 : root.metrics.space4) + root.metrics.space1
                     verticalAlignment: Text.AlignBottom
-                    visible: line.part !== ""
+                    visible: line.row.part !== undefined
                     metrics: root.metrics
                     textStyle: UiText.Label
                     color: Tokens.textSecondary
-                    text: line.part
+                    text: line.row.part === "sort" ? qsTr("Sort") : qsTr("Filter")
                 }
 
                 RowFrame {
@@ -212,7 +210,7 @@ Screen {
                             width: Math.min(implicitWidth, frame.width - label.width - 2 * frame.contentX - 3 * root.metrics.space2 - 2 * root.metrics.chevronSize)
                             elide: Text.ElideRight
                             metrics: root.metrics
-                            color: line.index < 2 || line.row.value ? Tokens.textPrimary : Tokens.textSecondary
+                            color: line.row.value ? Tokens.textPrimary : Tokens.textSecondary
                             text: root.value(line.row.name, line.row.value)
                         }
 

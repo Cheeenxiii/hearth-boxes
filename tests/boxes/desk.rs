@@ -4,7 +4,7 @@ use std::error::Error as StdError;
 use std::fs;
 use std::path::PathBuf;
 
-use hearth_boxes::desk::{Act, AllFocus, Choice, Desk, Hand, Note, Over, Page, Side, Waiting};
+use hearth_boxes::desk::{Act, Choice, Desk, Hand, Note, Over, Page, Side, Waiting};
 use hearth_boxes::family::Refusal;
 use hearth_boxes::keeper::{Answer, Failure, Keeper, Question, Report};
 use hearth_boxes::session::{Blocked, BoxPlace, Place, TwinAt};
@@ -777,10 +777,14 @@ fn a_box_is_chosen_among_all() -> Result {
     // What is carried goes along.
     player.press(&[Confirm, Up, Confirm]);
     assert_eq!(player.desk.page(), Page::All);
-    assert_eq!(player.desk.all(), AllFocus::Box(0));
+    assert_eq!(player.desk.all().index, 0);
     // The last row is short.
     player.press(&[Right, Right, Right, Down, Right, Right]);
-    assert_eq!(player.desk.all(), AllFocus::Box(4));
+    assert_eq!(player.desk.all().index, 4);
+    player.press(&[Up, Up]);
+    assert!(player.desk.all().at_search);
+    player.press(&[Down]);
+    assert_eq!(player.desk.all().index, 1);
     player.press(&[Back]);
     assert_eq!(player.desk.boxes().within(Side::Game), BoxPlace::Game(0, 0));
     player.press(&[Confirm, Down, Right, Confirm]);
@@ -824,7 +828,7 @@ fn creatures_are_looked_for_in_every_box() -> Result {
     player.press(&[Menu, Confirm, Right, Confirm, Left, Confirm]);
     player.press(&[Back, Right, Confirm]);
     player.press(&[Up, Confirm, Up]);
-    assert_eq!(player.desk.all(), AllFocus::Search);
+    assert!(player.desk.all().at_search);
     player.press(&[Confirm]);
     assert_eq!(player.desk.page(), Page::Search);
     assert_eq!(player.desk.search().total, 5);
@@ -858,6 +862,32 @@ fn creatures_are_looked_for_in_every_box() -> Result {
         slot: 0,
     };
     assert_eq!(player.desk.boxes().place(), place);
+    Ok(())
+}
+
+#[test]
+fn what_is_found_late_leaves_the_focus_where_it_is() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "bob:1", "cat:1", "dan:1"]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Menu, Confirm, Right, Right, Right, Confirm, Left, Confirm]);
+    // Those that the cursor was on are known, and the others are not yet.
+    player.press(&[Right, Up, Confirm, Up, Confirm, Action, Right, Down, Down]);
+    player.desk.press(Right);
+    player.desk.press(Back);
+    assert!(player.desk.is_trying());
+    assert_eq!(player.found(), ["ana", "bob"]);
+    player.desk.press(Right);
+    player.settle();
+    assert_eq!(player.found(), ["ana", "bob", "cat", "dan"]);
+    assert_eq!(player.desk.search().focus, 1);
+
+    // The filters stay from one time to the next, as long as they mean something.
+    player.press(&[Back, Confirm]);
+    assert!(player.desk.search().can_go);
+    assert_eq!(player.desk.search().focus, 0);
     Ok(())
 }
 

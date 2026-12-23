@@ -10,7 +10,7 @@ use crate::sorting::{By, Sorting, TYPES};
 /// How many creatures the page has side by side.
 pub const COLUMNS: usize = 8;
 
-/// Where the creatures can come from, in the order in which the games came out. Those of the first
+/// Where the creatures can come from, one generation after the other. Those of the first
 /// two generations do not tell.
 const ORIGINS: [&str; 9] = [
     "ruby-sapphire",
@@ -105,6 +105,14 @@ impl Search {
         self.found = found.into_iter().map(|one| one.place).collect();
         self.total = all.len();
         self.focus = 0;
+    }
+
+    /// Takes in what became known, and keeps the focus on the same creature.
+    pub(super) fn refresh(&mut self, all: &[Candidate<'_>]) {
+        let focused = self.found.get(self.focus).copied();
+        self.look(all);
+        let same = focused.and_then(|place| self.found.iter().position(|one| *one == place));
+        self.focus = same.unwrap_or_default();
     }
 
     fn keeps(&self, one: &Candidate<'_>) -> bool {

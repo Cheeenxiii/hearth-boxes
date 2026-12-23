@@ -108,15 +108,22 @@ QtObject {
         }
     }
 
-    function order(by: string, descending: bool): string {
-        switch (by) {
-        case "name":
-            return descending ? qsTr("Z to A") : qsTr("A to Z");
-        case "type":
+    function order(order: string): string {
+        switch (order) {
+        case "lowest":
+            return qsTr("Lowest first");
+        case "highest":
+            return qsTr("Highest first");
+        case "a":
+            return qsTr("A to Z");
+        case "z":
+            return qsTr("Z to A");
+        case "first-type":
             //: %1 is the type that comes first.
-            return qsTr("%1 first").arg(type(descending ? "dark" : "normal"));
+            return qsTr("%1 first").arg(type("normal"));
         default:
-            return descending ? qsTr("Highest first") : qsTr("Lowest first");
+            //: %1 is the type that comes first.
+            return qsTr("%1 first").arg(type("dark"));
         }
     }
 

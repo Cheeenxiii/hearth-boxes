@@ -6,14 +6,14 @@ use std::time::UNIX_EPOCH;
 use cxx_qt_lib::QUrl;
 
 use crate::bridge::described::Described;
-use crate::desk::{Act, AllFocus, Cell, Choice, Desk, Hand, Note, Over, Row, Side};
+use crate::desk::{Act, AllFocus, Cell, Choice, Desk, Hand, Note, Over, Row, SEARCH_COLUMNS, Side};
 use crate::family::{Description, Refusal};
 use crate::gallery::Gallery;
 use crate::keeper::{Answer, Failure, Found, Question};
 use crate::session::{Blocked, BoxPlace, Place, TwinAt};
 use crate::shelf;
 use crate::shown::{Destination, Passage, ShownBox, ShownGame, ShownSlot, Trip};
-use crate::sorting::By;
+use crate::sorting::{By, Sorting};
 
 /// How many creatures are described on each side of the one that has the focus, among those that
 /// are found: more than the page can show, and there can be hundreds.
@@ -254,15 +254,12 @@ impl View<'_> {
             .number("focus", asking.focus)
     }
 
-    /// Every box of a side, as `boxes`, whether the way to the search has the focus, `searching`,
-    /// or which box, `focus`, and the `slots` of that one.
+    /// Every box of a side, as `boxes`, the `focus`, whether the way to the search has it instead,
+    /// `searching`, and the `slots` of that one.
     pub fn all(&self) -> Described {
-        let (searching, focus) = match self.desk.all() {
-            AllFocus::Search => (true, 0),
-            AllFocus::Box(index) => (false, index),
-        };
+        let AllFocus { index, at_search } = self.desk.all();
         let boxes = self.desk.boxes();
-        let within = boxes.within(boxes.side()).sibling(focus);
+        let within = boxes.within(boxes.side()).sibling(index);
         let count = self.desk.shown().siblings(within).len();
         let slots = self.desk.shown().box_at(within);
         let slots = slots.map_or(0, |one| one.slots.len());
@@ -271,18 +268,18 @@ impl View<'_> {
                 "boxes",
                 (0..count).map(|index| self.named(within.sibling(index))),
             )
-            .with("searching", &searching)
-            .number("focus", focus)
+            .with("searching", &at_search)
+            .number("focus", index)
             .list(
                 "slots",
                 (0..slots).map(|slot| self.slot(Place { within, slot })),
             )
     }
 
-    /// How many creatures are found, `count`, among the `total`, and the `focus`; those `around` it,
+    /// How many creatures are found, `count`, among the `total`, in how many `columns`, and the `focus`; those `around` it,
     /// from the one of number `first`, as [`Self::slot`] does; what is told `about` the one with the
     /// focus, and the box where it is, `within`. The `rows` are what can be changed, with a `name`
-    /// and a `value`, empty when it keeps everything; the one of number `row` has the focus instead
+    /// and a `value`, empty when it keeps everything, and the `part` that it starts, if any; the one of number `row` has the focus instead
     /// if it is not -1. While what can go to the `game` is looked for, it is `trying`.
     pub fn search(&self) -> Described {
         let (search, shown) = (self.desk.search(), self.desk.shown());
@@ -295,18 +292,24 @@ impl View<'_> {
         let rows = Row::ALL.map(|row| {
             let (name, value) = match row {
                 Row::By => ("by", by(search.sorting.by)),
-                Row::Order if search.sorting.descending => ("order", "down"),
-                Row::Order => ("order", "up"),
+                Row::Order => ("order", order(search.sorting)),
                 Row::Passage => ("passage", if search.can_go { game } else { "" }),
                 Row::Origin => ("origin", search.origin.unwrap_or_default()),
                 Row::Type => ("type", search.kind.unwrap_or_default()),
                 Row::Shiny => ("shiny", if search.shiny { "only" } else { "" }),
             };
-            Described::default().text("name", name).text("value", value)
+            let part = match row {
+                Row::By => Some("sort"),
+                Row::Passage => Some("filter"),
+                _ => None,
+            };
+            let row = Described::default().text("name", name);
+            row.text("value", value).text_if("part", part)
         });
         let described = Described::default()
             .number("count", search.found.len())
             .number("total", search.total)
+            .number("columns", SEARCH_COLUMNS)
             .number("focus", search.focus)
             .number("first", first)
             .list("around", around.map(|place| self.slot(*place)))
@@ -402,6 +405,17 @@ fn by(by: By) -> &'static str {
         By::Name => "name",
         By::Level => "level",
         By::Type => "type",
+    }
+}
+
+fn order(sorting: Sorting) -> &'static str {
+    match (sorting.by, sorting.descending) {
+        (By::Number | By::Level, false) => "lowest",
+        (By::Number | By::Level, true) => "highest",
+        (By::Name, false) => "a",
+        (By::Name, true) => "z",
+        (By::Type, false) => "first-type",
+        (By::Type, true) => "last-type",
     }
 }
 

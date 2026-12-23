@@ -12,7 +12,7 @@ use hearth_controller::buttons::Button;
 pub use boxes::{Act, Boxes, COLUMNS, Cell, Hand, Note, Side};
 pub use review::Review;
 use search::Candidate;
-pub use search::{Row, Search};
+pub use search::{COLUMNS as SEARCH_COLUMNS, Row, Search};
 
 use crate::family::Description;
 use crate::keeper::{Answer, Failure, Found, Order, Question, Report, Settle};
@@ -132,11 +132,11 @@ pub struct Desk {
 }
 
 /// What has the focus on [`Page::All`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AllFocus {
-    /// The way to [`Page::Search`], above the boxes.
-    Search,
-    Box(usize),
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AllFocus {
+    pub index: usize,
+    /// The way to [`Page::Search`], above the boxes, has it instead.
+    pub at_search: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -161,7 +161,7 @@ impl Desk {
             done: Done::default(),
             asking: None,
             absent: 0,
-            all: AllFocus::Box(0),
+            all: AllFocus::default(),
             search: Search::default(),
             trying: 0,
             told: 0,
@@ -512,7 +512,10 @@ impl Desk {
             Some(boxes::Wish::Move(moves)) => self.give(Order::Move(moves), Waiting::Changing),
             Some(boxes::Wish::Ask(place)) => self.ask_about(place),
             Some(boxes::Wish::ShowAll) => {
-                self.all = AllFocus::Box(self.boxes.within(self.boxes.side()).index());
+                self.all = AllFocus {
+                    index: self.boxes.within(self.boxes.side()).index(),
+                    at_search: false,
+                };
                 self.page = Page::All;
             }
         }
@@ -586,21 +589,22 @@ impl Desk {
     }
 
     fn press_all(&mut self, button: Button) {
-        match (button, self.all) {
-            (Button::Back, _) => self.page = Page::Boxes,
-            (Button::Down, AllFocus::Search) => self.all = AllFocus::Box(0),
-            (Button::Confirm, AllFocus::Search) => {
+        let AllFocus { index, at_search } = self.all;
+        match button {
+            Button::Back => self.page = Page::Boxes,
+            Button::Down if at_search => self.all.at_search = false,
+            Button::Up if index < TILES => self.all.at_search = true,
+            Button::Up | Button::Down | Button::Left | Button::Right if !at_search => {
+                let within = self.boxes.within(self.boxes.side());
+                let count = self.shown.siblings(within).len();
+                self.all.index = tile(index, count, TILES, button);
+            }
+            Button::Confirm if at_search => {
                 self.page = Page::Search;
                 self.search.open(&candidates(&self.boxes, &self.shown));
                 self.try_passages();
             }
-            (Button::Up, AllFocus::Box(index)) if index < TILES => self.all = AllFocus::Search,
-            (Button::Up | Button::Down | Button::Left | Button::Right, AllFocus::Box(index)) => {
-                let within = self.boxes.within(self.boxes.side());
-                let count = self.shown.siblings(within).len();
-                self.all = AllFocus::Box(tile(index, count, TILES, button));
-            }
-            (Button::Confirm, AllFocus::Box(index)) => {
+            Button::Confirm => {
                 self.boxes.show(index, &self.shown);
                 self.page = Page::Boxes;
                 self.try_passages();
@@ -718,7 +722,7 @@ impl Desk {
                 self.trying = self.trying.saturating_sub(1);
                 self.boxes.learn(game, passages);
                 if self.page == Page::Search && self.search.can_go {
-                    self.search.look(&candidates(&self.boxes, &self.shown));
+                    self.search.refresh(&candidates(&self.boxes, &self.shown));
                 }
             }
             Report::Saved {
