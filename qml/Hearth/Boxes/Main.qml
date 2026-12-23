@@ -152,6 +152,15 @@ Item {
         }
     }
 
+    Page {
+        page: Boxes.Search
+        sourceComponent: SearchView {
+            desk: root.desk
+            metrics: root.metrics
+            covered: root.covered
+        }
+    }
+
     OptionsPanel {
         anchors.fill: parent
         desk: root.desk

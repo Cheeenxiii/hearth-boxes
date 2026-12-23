@@ -125,8 +125,6 @@ Rectangle {
 
         readonly property real stepX: 140 * root.unit
         readonly property real stepY: 120 * root.unit
-        readonly property real cellWidth: 132 * root.unit
-        readonly property real cellHeight: 114 * root.unit
 
         x: 24 * root.unit
         y: 72 * root.unit
@@ -134,54 +132,16 @@ Rectangle {
         Repeater {
             model: root.slots.length
 
-            delegate: Rectangle {
-                id: cell
-
+            delegate: SlotCell {
                 required property int index
-                readonly property var slot: root.slots[index] ?? {}
-                readonly property bool focused: index === root.focusedSlot
 
                 x: index % 6 * grid.stepX
                 y: Math.floor(index / 6) * grid.stepY
-                width: grid.cellWidth
-                height: grid.cellHeight
-                radius: root.metrics.radiusMedium
-                color: {
-                    if (focused)
-                        return Greys.focused;
-                    if (slot.held)
-                        return root.active ? Greys.cell : Greys.restingCell;
-                    return root.active ? Greys.empty : Greys.restingEmpty;
-                }
-
-                Picture {
-                    anchors.centerIn: parent
-                    width: 104 * root.unit
-                    height: width
-                    visible: cell.slot.held ?? false
-                    opacity: {
-                        if (cell.slot.away || root.under.includes(cell.index))
-                            return Greys.takenPicture;
-                        return root.active ? 1 : Greys.restingPicture;
-                    }
-                    metrics: root.metrics
-                    creature: cell.slot.held ? cell.slot : null
-                }
-
-                BoxIcon {
-                    anchors.centerIn: parent
-                    visible: cell.slot.unreadable ?? false
-                    name: "prohibit"
-                    size: root.metrics.iconSize
-                    color: Tokens.textTertiary
-                }
-
-                // The player has something to decide about it.
-                Mark {
-                    visible: cell.slot.twin ?? false
-                    metrics: root.metrics
-                    name: "warning"
-                }
+                metrics: root.metrics
+                slot: root.slots[index] ?? {}
+                focused: index === root.focusedSlot
+                active: root.active
+                leaving: slot.away || root.under.includes(index)
             }
         }
 
@@ -203,8 +163,8 @@ Rectangle {
 
                     x: (creature?.at.column ?? 0) * grid.stepX
                     y: (creature?.at.row ?? 0) * grid.stepY
-                    width: grid.cellWidth
-                    height: grid.cellHeight
+                    width: 132 * root.unit
+                    height: 114 * root.unit
 
                     Picture {
                         anchors.centerIn: parent

@@ -12,7 +12,8 @@ use hearth_boxes::vault::Vault;
 use serde::{Deserialize, Serialize};
 use tempfile::TempDir;
 
-/// A creature is `name:experience`. The names in capitals only exist from generation 4 on.
+/// A creature is `name:experience`, and can go on with `:type:origin`. The names in capitals only
+/// exist from generation 4 on, and those that start with `star` are shiny.
 pub fn creature(generation: u8, text: &str) -> Creature {
     Creature {
         generation,
@@ -170,6 +171,11 @@ impl Family for TestFamily {
 }
 
 fn description(creature: &Creature) -> Description {
+    let text = text(creature);
+    let more = |place| {
+        let part = text.split(':').nth(place);
+        part.filter(|part| !part.is_empty()).map(str::to_owned)
+    };
     Description {
         identity: name(creature),
         number: 0,
@@ -177,13 +183,14 @@ fn description(creature: &Creature) -> Description {
         species: name(creature),
         nickname: None,
         level: experience(creature),
-        types: Vec::new(),
+        types: more(2).into_iter().collect(),
         gender: None,
         nature: None,
         ability: None,
         item: None,
-        shiny: false,
+        shiny: name(creature).starts_with("star"),
         egg: name(creature).starts_with("egg"),
+        origin: more(3),
         trainer: String::new(),
         moves: Vec::new(),
         stats: Vec::new(),

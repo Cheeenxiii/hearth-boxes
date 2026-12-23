@@ -6,13 +6,18 @@ use std::time::UNIX_EPOCH;
 use cxx_qt_lib::QUrl;
 
 use crate::bridge::described::Described;
-use crate::desk::{Act, Cell, Choice, Desk, Hand, Note, Over, Side};
+use crate::desk::{Act, AllFocus, Cell, Choice, Desk, Hand, Note, Over, Row, SEARCH_COLUMNS, Side};
 use crate::family::{Description, Refusal};
 use crate::gallery::Gallery;
 use crate::keeper::{Answer, Failure, Found, Question};
 use crate::session::{Blocked, BoxPlace, Place, TwinAt};
 use crate::shelf;
 use crate::shown::{Destination, Passage, ShownBox, ShownGame, ShownSlot, Trip};
+use crate::sorting::{By, Sorting};
+
+/// How many creatures are described on each side of the one that has the focus, among those that
+/// are found: more than the page can show, and there can be hundreds.
+const AROUND: usize = 64;
 
 pub struct View<'a> {
     pub desk: &'a Desk,
@@ -249,9 +254,12 @@ impl View<'_> {
             .number("focus", asking.focus)
     }
 
-    /// Every box of a side, as `boxes`, the `focus`, and the `slots` of the one that has it.
+    /// Every box of a side, as `boxes`, the `focus`, whether the way to the search has it instead,
+    /// `searching`, and the `slots` of that one.
     pub fn all(&self) -> Described {
-        let within = self.desk.all();
+        let AllFocus { index, at_search } = self.desk.all();
+        let boxes = self.desk.boxes();
+        let within = boxes.within(boxes.side()).sibling(index);
         let count = self.desk.shown().siblings(within).len();
         let slots = self.desk.shown().box_at(within);
         let slots = slots.map_or(0, |one| one.slots.len());
@@ -260,11 +268,63 @@ impl View<'_> {
                 "boxes",
                 (0..count).map(|index| self.named(within.sibling(index))),
             )
-            .number("focus", within.index())
+            .with("searching", &at_search)
+            .number("focus", index)
             .list(
                 "slots",
                 (0..slots).map(|slot| self.slot(Place { within, slot })),
             )
+    }
+
+    /// How many creatures are found, `count`, among the `total`, in how many `columns`, and the `focus`; those `around` it,
+    /// from the one of number `first`, as [`Self::slot`] does; what is told `about` the one with the
+    /// focus, and the box where it is, `within`. The `rows` are what can be changed, with a `name`
+    /// and a `value`, empty when it keeps everything, and the `part` that it starts, if any; the one of number `row` has the focus instead
+    /// if it is not -1. While what can go to the `game` is looked for, it is `trying`.
+    pub fn search(&self) -> Described {
+        let (search, shown) = (self.desk.search(), self.desk.shown());
+        let boxes = self.desk.boxes();
+        let first = search.focus.saturating_sub(AROUND);
+        let around = search.found.iter().skip(first).take(2 * AROUND);
+        let row = search.row.and_then(|row| i32::try_from(row).ok());
+        let game = boxes.game().and_then(|game| shown.games.get(game));
+        let game = game.map_or("", |game| &game.game);
+        let rows = Row::ALL.map(|row| {
+            let (name, value) = match row {
+                Row::By => ("by", by(search.sorting.by)),
+                Row::Order => ("order", order(search.sorting)),
+                Row::Passage => ("passage", if search.can_go { game } else { "" }),
+                Row::Origin => ("origin", search.origin.unwrap_or_default()),
+                Row::Type => ("type", search.kind.unwrap_or_default()),
+                Row::Shiny => ("shiny", if search.shiny { "only" } else { "" }),
+            };
+            let part = match row {
+                Row::By => Some("sort"),
+                Row::Passage => Some("filter"),
+                _ => None,
+            };
+            let row = Described::default().text("name", name);
+            row.text("value", value).text_if("part", part)
+        });
+        let described = Described::default()
+            .number("count", search.found.len())
+            .number("total", search.total)
+            .number("columns", SEARCH_COLUMNS)
+            .number("focus", search.focus)
+            .number("first", first)
+            .list("around", around.map(|place| self.slot(*place)))
+            .list("rows", rows)
+            .with("row", &row.unwrap_or(-1))
+            .with("trying", &self.desk.is_trying());
+        let Some(place) = search.found.get(search.focus) else {
+            return described;
+        };
+        match shown.held(*place) {
+            Some(creature) => described
+                .object("about", self.about(&creature.description))
+                .object("within", self.named(place.within)),
+            None => described,
+        }
     }
 
     /// The `creatures` that the `game` was lent and that are not in its boxes, the `focus`, and whether
@@ -336,6 +396,26 @@ fn tell(passage: &Passage) -> Described {
             .number("moves", cost.moves)
             .with("item", &cost.item_stays),
         Err(blocked) => Described::default().text("refusal", reason(*blocked)),
+    }
+}
+
+fn by(by: By) -> &'static str {
+    match by {
+        By::Number => "number",
+        By::Name => "name",
+        By::Level => "level",
+        By::Type => "type",
+    }
+}
+
+fn order(sorting: Sorting) -> &'static str {
+    match (sorting.by, sorting.descending) {
+        (By::Number | By::Level, false) => "lowest",
+        (By::Number | By::Level, true) => "highest",
+        (By::Name, false) => "a",
+        (By::Name, true) => "z",
+        (By::Type, false) => "first-type",
+        (By::Type, true) => "last-type",
     }
 }
 

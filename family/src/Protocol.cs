@@ -119,6 +119,7 @@ internal sealed record Description(
     string? Item,
     bool Shiny,
     bool Egg,
+    string? Origin,
     string Trainer,
     string[] Moves,
     int[] Stats,

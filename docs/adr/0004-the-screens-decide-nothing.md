@@ -18,4 +18,4 @@ A move reads and converts files, which can take longer than a frame, and one wro
 
 ## Consequences
 - The tests play whole sessions with buttons, from the folder to the files.
-- The whole description of a page is made again after each button, for at most sixty creatures.
+- The whole description of a page is made again after each button, for about a hundred creatures at most: a longer list only describes those around the focus.

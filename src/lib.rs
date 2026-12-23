@@ -11,5 +11,6 @@ pub mod keeper;
 pub mod session;
 pub mod shelf;
 pub mod shown;
+pub mod sorting;
 pub mod table;
 pub mod vault;

@@ -26,6 +26,7 @@ public class ServiceTests
         var slot = book["boxes"]![0]!["slots"]![0]!;
         Assert.Equal("Pikachu", (string)slot["description"]!["species"]!);
         Assert.Equal("electric", (string)slot["description"]!["types"]![0]!);
+        Assert.Equal("platinum", (string)slot["description"]!["origin"]!);
         var original = slot["creature"]!;
 
         var departure = Ask(new { @do = "depart", original, game = "emerald", alphabet = "Western" })["departure"]!;
@@ -39,6 +40,17 @@ public class ServiceTests
         var home = Ask(new { @do = "carry", original, left, back = found, itemStayed = departure["itemStays"] })["return"]!;
         Assert.True(JsonNode.DeepEquals(original, home["creature"]));
         Assert.False((bool)home["itemStays"]!);
+    }
+
+    [Theory]
+    [InlineData("crystal", null, null)]
+    [InlineData("firered-leafgreen", null, "firered-leafgreen")]
+    [InlineData("emerald", GameVersion.CXD, "colosseum-xd")]
+    public void ACreatureTellsWhereItComesFrom(string game, GameVersion? version, string? origin)
+    {
+        var creature = Specimen.Of(Game.Of(game), (ushort)Species.Pikachu);
+        creature.Version = version ?? creature.Version;
+        Assert.Equal(origin, Describe.Of(creature, "en").Origin);
     }
 
     [Fact]

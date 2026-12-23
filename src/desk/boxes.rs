@@ -348,6 +348,7 @@ impl Boxes {
         };
         let rows = slots.div_ceil(COLUMNS);
         self.cursor.row = self.cursor.row.min(rows.saturating_sub(size.rows));
+        self.cursor.column = self.cursor.column.min(COLUMNS - size.columns);
         if size == ONE {
             self.cursor = Cell::of(self.cursor.slot().min(slots.saturating_sub(1)));
         }
@@ -356,19 +357,11 @@ impl Boxes {
     /// Puts back what is carried, where the player sees it.
     fn go_back(&mut self, shown: &Shown) {
         if let Hand::Carrying(carried) = std::mem::take(&mut self.hand) {
-            match carried.from {
-                BoxPlace::Home(index) => {
-                    self.side = Side::Home;
-                    self.home_box = index;
-                }
-                BoxPlace::Game(_, index) => {
-                    self.side = Side::Game;
-                    self.game_box = index;
-                }
-            }
-            self.banner = false;
-            self.cursor = carried.corner;
-            self.fit(shown);
+            let place = Place {
+                within: carried.from,
+                slot: carried.corner.slot(),
+            };
+            self.look_at(place, shown);
         }
     }
 
@@ -500,17 +493,20 @@ impl Boxes {
     }
 
     /// The places of the creatures that the player looks at.
-    fn looked_at(&self) -> Vec<Place> {
+    pub(super) fn looked_at(&self) -> Vec<Place> {
         match &self.hand {
             Hand::Carrying(carried) => carried.places().collect(),
             Hand::Empty | Hand::Framing(_) => vec![self.place()],
         }
     }
 
-    /// What the keeper has to tell about the creatures that the player looks at.
-    pub(super) fn unknown_passages(&mut self, shown: &Shown) -> Option<Order> {
+    /// What the keeper has to tell about these creatures.
+    pub(super) fn unknown_passages(
+        &mut self,
+        mut from: Vec<Place>,
+        shown: &Shown,
+    ) -> Option<Order> {
         let game = self.game?;
-        let mut from = self.looked_at();
         from.retain(|place| {
             matches!(place.within, BoxPlace::Home(_))
                 && shown.held(*place).is_some()
@@ -535,15 +531,21 @@ impl Boxes {
         }
     }
 
-    /// Puts the cursor on a slot of the player.
-    pub(super) fn go_to(&mut self, place: Place, shown: &Shown) {
-        if let BoxPlace::Home(index) = place.within {
-            self.home_box = index;
-            self.side = Side::Home;
-            self.banner = false;
-            self.cursor = Cell::of(place.slot);
+    /// Puts the cursor on a slot of the player, or of the game.
+    pub(super) fn look_at(&mut self, place: Place, shown: &Shown) {
+        match place.within {
+            BoxPlace::Home(index) => {
+                self.side = Side::Home;
+                self.home_box = index;
+            }
+            BoxPlace::Game(_, index) => {
+                self.side = Side::Game;
+                self.game_box = index;
+            }
         }
-        self.settle(&[], shown);
+        self.banner = false;
+        self.cursor = Cell::of(place.slot);
+        self.fit(shown);
     }
 
     /// Takes in a change. Returns the creature that the player has to say something about first.

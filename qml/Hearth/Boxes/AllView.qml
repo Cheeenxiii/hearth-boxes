@@ -26,9 +26,35 @@ Screen {
         },
         {
             button: HintBar.Accept,
-            label: qsTr("Open")
+            label: view.searching ? qsTr("Search") : qsTr("Open")
         }
     ]
+
+    RowFrame {
+        id: search
+
+        x: root.metrics.marginX - root.metrics.rowPadding
+        y: root.metrics.contentTop
+        width: 3 * tiles.cellWidth - tiles.gap + 2 * root.metrics.rowPadding
+        metrics: root.metrics
+        leadingWidth: metrics.iconRow
+        focused: root.view.searching
+
+        BoxIcon {
+            x: root.metrics.rowPadding
+            anchors.verticalCenter: parent.verticalCenter
+            name: "magnifying-glass"
+            size: root.metrics.iconRow
+            color: Tokens.textPrimary
+        }
+
+        UiText {
+            x: search.contentX
+            anchors.verticalCenter: parent.verticalCenter
+            metrics: root.metrics
+            text: qsTr("Search all the boxes")
+        }
+    }
 
     // Room for the ring of the first row.
     GridView {
@@ -38,9 +64,9 @@ Screen {
         readonly property real reach: 12 * root.unit
 
         x: root.metrics.marginX - reach
-        y: root.metrics.contentTop - reach
+        y: search.y + search.height + root.metrics.space3 - reach
         width: 3 * cellWidth + reach
-        height: 860 * root.unit
+        height: root.metrics.contentTop + 860 * root.unit - y
         topMargin: reach
         leftMargin: reach
         clip: true
@@ -56,7 +82,7 @@ Screen {
 
             required property int index
             readonly property var box: root.boxes[index] ?? null
-            readonly property bool focused: index === root.view.focus
+            readonly property bool focused: !root.view.searching && index === root.view.focus
 
             width: tiles.cellWidth
             height: tiles.cellHeight
