@@ -32,6 +32,8 @@ pub enum Order {
     Settle(Settle),
     /// Takes a creature back, as it left, from a game that does not have it any more.
     Recall(EntryId),
+    /// Makes a creature evolve as a trade would.
+    Evolve(Place),
     Undo,
     Save,
 }
@@ -165,6 +167,10 @@ impl<F: Family> Keeper<F> {
             Order::Tell(place) => return self.tell(place),
             Order::Settle(settle) => self.settle(settle),
             Order::Recall(id) => self.recall(id),
+            Order::Evolve(place) => self
+                .session
+                .evolve(place)
+                .and_then(|()| self.changed(Vec::new())),
             Order::Undo => {
                 self.session.undo();
                 self.changed(Vec::new())

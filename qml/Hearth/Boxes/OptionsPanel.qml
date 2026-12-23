@@ -20,6 +20,8 @@ Item {
             return ["eye", qsTr("See all about it")];
         case "several":
             return ["selection-plus", qsTr("Take several")];
+        case "evolve":
+            return ["arrow-clockwise", qsTr("Make it evolve"), qsTr("by trade")];
         case "undo":
             return ["arrow-counter-clockwise", qsTr("Undo the last change")];
         case "find":
@@ -111,10 +113,22 @@ Item {
                     UiText {
                         x: row.contentX
                         anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - x - root.metrics.rowPadding
+                        width: note.x - x - root.metrics.space3
                         elide: Text.ElideRight
                         metrics: root.metrics
                         text: root.choice(row.modelData)[1]
+                    }
+
+                    UiText {
+                        id: note
+
+                        anchors.right: parent.right
+                        anchors.rightMargin: root.metrics.rowPadding
+                        anchors.verticalCenter: parent.verticalCenter
+                        metrics: root.metrics
+                        textStyle: UiText.Label
+                        color: Tokens.textSecondary
+                        text: root.choice(row.modelData)[2] ?? ""
                     }
                 }
             }

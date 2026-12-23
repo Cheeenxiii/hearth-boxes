@@ -152,6 +152,11 @@ pub enum Journey {
         game: usize,
         replaced: bool,
     },
+    /// It evolved where it is, as if it had been traded.
+    Evolved {
+        former: Box<Description>,
+        now: Box<Description>,
+    },
 }
 
 /// A creature that could not leave its slot.
@@ -498,7 +503,10 @@ impl<F: Family> Session<F> {
         self.bring(&mut plan, content, to)?;
         Ok(plan.journeys.into_iter().find_map(|journey| match journey {
             Journey::Left { departure, .. } => Some(departure),
-            Journey::CameBack { .. } | Journey::Recalled { .. } | Journey::Settled { .. } => None,
+            Journey::CameBack { .. }
+            | Journey::Recalled { .. }
+            | Journey::Settled { .. }
+            | Journey::Evolved { .. } => None,
         }))
     }
 
@@ -619,6 +627,49 @@ impl<F: Family> Session<F> {
             }
             _ => Err(Error::Blocked(Blocked::Nowhere)),
         }
+    }
+
+    /// Makes a creature evolve where it is, as a trade would.
+    pub fn evolve(&mut self, place: Place) -> Result<(), Error> {
+        self.check(place)?;
+        let nowhere = Error::Blocked(Blocked::Nowhere);
+        let content = self.content(place).ok_or(nowhere)?;
+        let (creature, former) = match &content {
+            Content::Home(id) => {
+                let former = self.describe(*id)?.clone();
+                (self.collection.entries[id].original.clone(), former)
+            }
+            Content::Game(_, resident) => (resident.creature.clone(), resident.description.clone()),
+        };
+        let request = Request::Evolve {
+            creature: &creature,
+        };
+        let evolved = expect(self.family.ask(&request)?.evolved, "evolution")?;
+        let now = describe(&mut self.family, &self.language, &evolved)?;
+        let journey = Journey::Evolved {
+            former: Box::new(former),
+            now: Box::new(now.clone()),
+        };
+        match content {
+            Content::Home(id) => {
+                let mut entry = self.collection.entries[&id].clone();
+                entry.original = evolved;
+                let mut step = self.begin(Plan::of(id, entry));
+                step.journeys.push(journey);
+                self.steps.push(step);
+            }
+            Content::Game(_, resident) => {
+                let mut step = self.new_step();
+                step.journeys.push(journey);
+                let resident = Resident {
+                    creature: evolved,
+                    description: now,
+                    ..*resident
+                };
+                self.replace(step, place, resident);
+            }
+        }
+        Ok(())
     }
 
     /// The first free slot of the boxes of the player.

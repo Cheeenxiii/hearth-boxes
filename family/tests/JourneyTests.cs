@@ -349,7 +349,7 @@ public class JourneyTests
     {
         var creature = (GBPKM)Specimen.Of(Game.Of(game), (ushort)species);
         creature.SetNotNicknamed((int)language);
-        Assert.Equal(name, TradeEvolution.Of(creature, Game.Of(game))!.Apply(creature).Nickname);
+        Assert.Equal(name, TradeEvolution.Of(creature)!.Apply(creature).Nickname);
     }
 
     [Theory]

@@ -97,6 +97,10 @@ pub enum Request<'a> {
         back: &'a Creature,
         item_stayed: bool,
     },
+    /// Makes the creature evolve as a trade would.
+    Evolve {
+        creature: &'a Creature,
+    },
     Write {
         save: &'a Bytes,
         boxes: Vec<BoxContent>,
@@ -173,6 +177,17 @@ pub struct Description {
     pub genes: Vec<u32>,
     pub training: Vec<u32>,
     pub checkup: Checkup,
+    pub evolution: Option<Evolution>,
+}
+
+/// What a creature would become in a trade.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Evolution {
+    pub species: String,
+    pub number: u32,
+    pub form: u32,
+    /// The object that it holds and that this uses.
+    pub item: Option<String>,
 }
 
 /// Where a creature was found or hatched, and at which level.
@@ -262,6 +277,7 @@ pub struct Answer {
     pub refusal: Option<Refusal>,
     #[serde(rename = "return")]
     pub back: Option<Return>,
+    pub evolved: Option<Creature>,
     pub save: Option<Bytes>,
 }
 

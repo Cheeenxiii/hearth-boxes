@@ -9,7 +9,7 @@ Screen {
     id: root
 
     readonly property var view: desk.done
-    readonly property var moved: view.trips.filter(trip => !trip.left)
+    readonly property var moved: view.trips.filter(trip => !trip.left && !trip.former)
     // The names of the games, and then none for the boxes of the player.
     readonly property var places: [...new Set(moved.map(trip => trip.game ?? ""))].sort((a, b) => b.localeCompare(a))
 

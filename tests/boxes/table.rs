@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use hearth_boxes::family::{
     Alphabet, Answer, Book, BookBox, BookSlot, Bytes, Checkup, Creature, Departure, Description,
-    Error, Family, Refusal, Request, Return, Verdict,
+    Error, Evolution, Family, Refusal, Request, Return, Verdict,
 };
 use hearth_boxes::session::{self, COLLECTION, Session};
 use hearth_boxes::vault::Vault;
@@ -15,7 +15,8 @@ use tempfile::TempDir;
 /// A creature is `name:experience`, and can go on with `:type:origin`. The names in capitals only
 /// exist from generation 4 on, and those that start with `star` are shiny.
 /// No real game could have made those that start with `odd`, nor a game of generation 4 `cop`, and
-/// nothing tells for those that start with `gift`. The only move of a creature is itself.
+/// nothing tells for those that start with `gift`. A trade makes of `larva` a `moth`, and uses what
+/// it holds. The only move of a creature is itself.
 pub fn creature(generation: u8, text: &str) -> Creature {
     Creature {
         generation,
@@ -166,6 +167,12 @@ impl Family for TestFamily {
                 }
                 answer.save = Some(Bytes(serde_json::to_vec(&save).map_err(unreadable)?));
             }
+            Request::Evolve { creature: one } => {
+                let text = text(one);
+                answer.evolved = text
+                    .starts_with("larva")
+                    .then(|| creature(one.generation, &text.replace("larva", "moth")));
+            }
             Request::Pictures { .. } => return Err(Error::Failed("there is none".to_owned())),
         }
         Ok(answer)
@@ -179,7 +186,7 @@ fn description(creature: &Creature) -> Description {
         part.filter(|part| !part.is_empty()).map(str::to_owned)
     };
     Description {
-        identity: name(creature),
+        identity: name(creature).replace("moth", "larva"),
         number: 0,
         form: 0,
         species: name(creature),
@@ -212,6 +219,12 @@ fn description(creature: &Creature) -> Description {
             },
             wrong: Vec::new(),
         },
+        evolution: text.starts_with("larva").then(|| Evolution {
+            species: text.replace("larva", "moth"),
+            number: 0,
+            form: 0,
+            item: Some("silk".to_owned()),
+        }),
     }
 }
 

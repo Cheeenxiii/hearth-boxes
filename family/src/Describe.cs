@@ -41,8 +41,17 @@ internal static class Describe
             Stats(creature),
             [.. StatOrder.Select(creature.GetIV)],
             [.. StatOrder.Select(creature.GetEV)],
-            Checkup.Of(creature));
+            Checkup.Of(creature),
+            Evolution(creature, names));
     }
+
+    private static Evolution? Evolution(PKM creature, GameStrings names) => TradeEvolution.Of(creature) is { } evolution
+        ? new Evolution(
+            names.Species[evolution.Species],
+            evolution.Species,
+            evolution.Form,
+            evolution.UsedItem == 0 ? null : Name(names.GetItemStrings(creature.Context), evolution.UsedItem))
+        : null;
 
     /// <summary>The game that a creature comes from. The first two generations do not write it.</summary>
     private static string? Origin(PKM creature) => creature.Format <= 2 ? null : creature.Version switch

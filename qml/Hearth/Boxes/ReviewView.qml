@@ -4,8 +4,8 @@ import QtQuick
 import Hearth.Design
 import Hearth.Boxes
 
-// What saving will do: the creatures that change place, and what each one takes
-// along.
+// What saving will do: the creatures that change place or evolve, and what each
+// one takes along.
 Screen {
     id: root
 
@@ -115,6 +115,8 @@ Screen {
                     textStyle: UiText.Label
                     color: Tokens.textSecondary
                     text: {
+                        if (row.trip.former)
+                            return qsTr("Evolves");
                         if (row.trip.left)
                             //: %1 is a game.
                             return qsTr("Leaves %1").arg(Words.game(row.trip.left));
@@ -165,6 +167,9 @@ Screen {
                     metrics: root.metrics
                     textStyle: UiText.Heading
                     text: {
+                        if (root.one?.former)
+                            //: %1 and %2 are species.
+                            return qsTr("%1 becomes %2").arg(root.one.former).arg(root.one.species);
                         if (root.one?.left)
                             //: %1 is a creature.
                             return qsTr("Only one %1").arg(Words.name(root.one));
@@ -184,6 +189,8 @@ Screen {
                     textStyle: UiText.Label
                     color: Tokens.textSecondary
                     text: {
+                        if (root.one?.former)
+                            return qsTr("It keeps its level, its moves and its trainer.");
                         if (root.one?.replaced)
                             //: %1 is a game.
                             return qsTr("The one of %1 takes the place of the one of your boxes.").arg(Words.game(root.one.left));
@@ -202,7 +209,7 @@ Screen {
                 spacing: root.metrics.space6
 
                 Moves {
-                    title: root.one?.left ? qsTr("Its moves") : qsTr("Goes with it")
+                    title: root.one?.left || root.one?.former ? qsTr("Its moves") : qsTr("Goes with it")
                     moves: root.one?.moves ?? []
                 }
 
@@ -218,6 +225,14 @@ Screen {
                 metrics: root.metrics
                 name: qsTr("Its item stays in your boxes")
                 value: root.one?.waitingItem ?? ""
+            }
+
+            Fact {
+                width: parent.width
+                visible: root.one?.usedItem !== undefined
+                metrics: root.metrics
+                name: qsTr("Its item is used")
+                value: root.one?.usedItem ?? ""
             }
 
             Repeater {

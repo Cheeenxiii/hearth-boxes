@@ -18,7 +18,7 @@ public class TradeEvolutionTests
     {
         var creature = Specimen.Of(Game.Of(game), (ushort)species);
         creature.HeldItem = item;
-        var evolved = TradeEvolution.Of(creature, Game.Of(game))!.Apply(creature);
+        var evolved = TradeEvolution.Of(creature)!.Apply(creature);
         Assert.Equal((ushort)evolution, evolved.Species);
         Assert.Equal(0, evolved.HeldItem);
         Assert.False(evolved.IsNicknamed);
@@ -38,7 +38,16 @@ public class TradeEvolutionTests
     {
         var creature = Specimen.Of(Game.Of(game), (ushort)species);
         creature.HeldItem = item;
-        Assert.Null(TradeEvolution.Of(creature, Game.Of(game)));
+        Assert.Null(TradeEvolution.Of(creature));
+    }
+
+    [Fact]
+    public void TheDescriptionTellsWhatItWouldBecomeAndUse()
+    {
+        var creature = Specimen.Of(Game.Of("emerald"), (ushort)Species.Clamperl);
+        Assert.Null(Describe.Of(creature, "en").Evolution);
+        creature.HeldItem = 192;
+        Assert.Equal(new Evolution("Huntail", (int)Species.Huntail, 0, "DeepSeaTooth"), Describe.Of(creature, "en").Evolution);
     }
 
     [Fact]
@@ -48,6 +57,6 @@ public class TradeEvolutionTests
         var creature = Specimen.Of(game, (ushort)Species.Machoke);
         creature.IsNicknamed = true;
         creature.Nickname = "Biscuit";
-        Assert.Equal("Biscuit", TradeEvolution.Of(creature, game)!.Apply(creature).Nickname);
+        Assert.Equal("Biscuit", TradeEvolution.Of(creature)!.Apply(creature).Nickname);
     }
 }
