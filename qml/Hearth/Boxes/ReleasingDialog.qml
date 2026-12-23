@@ -60,7 +60,10 @@ DialogLayer {
             if (root.leaver.item)
                 //: %1 is an object that a creature holds.
                 told.push(qsTr("Its item goes with it: %1.").arg(root.leaver.item));
-            if (root.leaver.copy)
+            if (root.leaver.waitingItem)
+                //: %1 is an object that a creature had to leave.
+                told.push(qsTr("What waits for it in your boxes goes too, with its item: %1.").arg(root.leaver.waitingItem));
+            else if (root.leaver.copy)
                 told.push(qsTr("What waits for it in your boxes goes too."));
             told.push(qsTr("Once the changes are saved, this can't be undone."));
             return told.join(" ");

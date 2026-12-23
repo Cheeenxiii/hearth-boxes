@@ -43,6 +43,8 @@ pub struct ShownCreature {
     pub twin: Option<TwinAt>,
     /// What the check says of the one of the player, for its copy in a game.
     pub original: Option<Verdict>,
+    /// The object that waits for a copy in the boxes of the player.
+    pub waiting_item: Option<String>,
     /// The player changed what no game lets them change.
     pub is_edited: bool,
 }
@@ -164,6 +166,7 @@ impl Shown {
                         description: session.describe(id)?.clone(),
                         twin: None,
                         original: None,
+                        waiting_item: None,
                     })),
                 });
             }
@@ -238,9 +241,13 @@ impl ShownGame {
                 Slot::Empty | Slot::Unreadable => None,
             })
             .collect();
-        let mut verdicts = BTreeMap::new();
+        let mut originals = BTreeMap::new();
         for id in copied {
-            verdicts.insert(id, session.describe(id)?.checkup.verdict);
+            let loan = session.collection().entries[&id].loan.as_ref();
+            let item_stays = loan.is_some_and(|loan| loan.visit.item_stays);
+            let original = session.describe(id)?;
+            let item = original.item.clone().filter(|_| item_stays);
+            originals.insert(id, (original.checkup.verdict, item));
         }
         let game = &session.games()[index];
         let boxes = game.boxes.iter().map(|one| ShownBox {
@@ -251,12 +258,16 @@ impl ShownGame {
                 .map(|slot| match slot {
                     Slot::Empty => ShownSlot::Empty,
                     Slot::Unreadable => ShownSlot::Unreadable,
-                    Slot::Held(resident) => ShownSlot::Held(Box::new(ShownCreature {
-                        is_edited: resident.entry.is_some_and(|id| is_edited(session, id)),
-                        description: resident.description.clone(),
-                        twin: resident.twin.map(|id| session.twin_at(id, index)),
-                        original: resident.entry.and_then(|id| verdicts.get(&id).copied()),
-                    })),
+                    Slot::Held(resident) => {
+                        let original = resident.entry.and_then(|id| originals.get(&id));
+                        ShownSlot::Held(Box::new(ShownCreature {
+                            is_edited: resident.entry.is_some_and(|id| is_edited(session, id)),
+                            description: resident.description.clone(),
+                            twin: resident.twin.map(|id| session.twin_at(id, index)),
+                            original: original.map(|(verdict, _)| *verdict),
+                            waiting_item: original.and_then(|(_, item)| item.clone()),
+                        }))
+                    }
                 })
                 .collect(),
         });
@@ -352,15 +363,31 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
             Journey::Edited(entry) => {
                 edited.insert(*entry);
             }
+            Journey::Joined {
+                entry,
+                game,
+                creature,
+            } => {
+                let same = |one: &&mut (_, _, _, _)| {
+                    (one.0, one.1, one.2) == (&Some(*game), None, creature)
+                };
+                if let Some(one) = evolved.iter_mut().find(same) {
+                    one.1 = Some(*entry);
+                }
+            }
             Journey::Released {
+                unknown_in,
                 creature,
                 description,
             } => {
-                let same = |one: &(_, _, _, _)| one.2 == creature;
-                evolved
-                    .iter()
-                    .position(same)
-                    .map(|index| evolved.remove(index));
+                let same =
+                    |one: &(_, _, _, _)| (one.0, one.1, one.2) == (unknown_in, None, creature);
+                if unknown_in.is_some() {
+                    evolved
+                        .iter()
+                        .position(same)
+                        .map(|index| evolved.remove(index));
+                }
                 released.push(Trip::on_the_spot(Destination::Released, description));
             }
             Journey::Evolved {

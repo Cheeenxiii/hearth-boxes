@@ -160,6 +160,12 @@ pub enum Journey {
         /// The game and what it had, when the creature of the player stayed as it was instead.
         given_up: Option<(usize, Creature)>,
     },
+    /// It is in the boxes of the player for the first time.
+    Joined {
+        entry: EntryId,
+        game: usize,
+        creature: Creature,
+    },
     /// Its game does not have it any more: it is again as it was when it left.
     Recalled { entry: EntryId, game: usize },
     /// It was in the boxes of the player and in this game: the one of the game left it, and took the
@@ -173,6 +179,8 @@ pub enum Journey {
     Edited(EntryId),
     /// The player let it go: nothing has it any more.
     Released {
+        /// The game of one that has never been in the boxes of the player.
+        unknown_in: Option<usize>,
         creature: Creature,
         description: Box<Description>,
     },
@@ -605,6 +613,7 @@ impl<F: Family> Session<F> {
         Ok(plan.journeys.into_iter().find_map(|journey| match journey {
             Journey::Left { departure, .. } => Some(departure),
             Journey::CameBack { .. }
+            | Journey::Joined { .. }
             | Journey::Recalled { .. }
             | Journey::Settled { .. }
             | Journey::Edited(_)
@@ -876,16 +885,22 @@ impl<F: Family> Session<F> {
     pub fn release(&mut self, place: Place) -> Result<(), Error> {
         self.check(place)?;
         let nowhere = Error::Blocked(Blocked::Nowhere);
-        let (id, creature, description) = match self.content(place).ok_or(nowhere)? {
+        let (id, game, creature, description) = match self.content(place).ok_or(nowhere)? {
             Content::Home(id) => {
                 let description = self.describe(id)?.clone();
                 let creature = self.collection.entries[&id].original.clone();
-                (Some(id), creature, description)
+                (Some(id), None, creature, description)
             }
-            Content::Game(_, resident) => (resident.entry, resident.creature, resident.description),
+            Content::Game(game, resident) => (
+                resident.entry,
+                Some(game),
+                resident.creature,
+                resident.description,
+            ),
         };
         let mut step = self.new_step();
         step.journeys.push(Journey::Released {
+            unknown_in: game.filter(|_| id.is_none()),
             creature,
             description: Box::new(description),
         });
@@ -1363,7 +1378,13 @@ impl<F: Family> Session<F> {
                     identity,
                     item_stays: false,
                 };
-                (self.collection.new_id(), entry, visit)
+                let id = self.collection.new_id();
+                plan.journeys.push(Journey::Joined {
+                    entry: id,
+                    game,
+                    creature: visit.copy.clone(),
+                });
+                (id, entry, visit)
             }
         };
         entry

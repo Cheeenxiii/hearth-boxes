@@ -868,6 +868,11 @@
         <source>Release</source>
         <translation>Relâcher</translation>
     </message>
+    <message>
+        <source>What waits for it in your boxes goes too, with its item: %1.</source>
+        <extracomment>%1 is an object that a creature had to leave.</extracomment>
+        <translation>Ce qui l’attend dans tes boîtes part aussi, avec son objet : %1.</translation>
+    </message>
 </context>
 <context>
     <name>ReviewView</name>
@@ -1027,8 +1032,8 @@
         <translation>Est relâché</translation>
     </message>
     <message>
-        <source>It leaves for good. Nothing of it is kept.</source>
-        <translation>Il part pour toujours. Rien de lui n’est gardé.</translation>
+        <source>It leaves for good.</source>
+        <translation>Il part pour toujours.</translation>
     </message>
 </context>
 <context>

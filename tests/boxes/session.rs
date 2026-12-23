@@ -64,7 +64,10 @@ fn a_creature_goes_to_another_game_and_comes_back_with_what_it_lived() -> Result
     session.exchange(home(0, 0), game(1, 2))?;
     assert!(matches!(
         session.journeys().collect::<Vec<_>>()[..],
-        [Journey::Left { game: 1, .. }]
+        [
+            Journey::Joined { game: 0, .. },
+            Journey::Left { game: 1, .. }
+        ]
     ));
     session.save()?;
     assert_eq!(table.held("third")?, [["", "", "", ""]]);
@@ -1266,28 +1269,74 @@ fn what_looked_like_a_creature_that_is_gone_is_on_its_own() -> Result {
     Ok(())
 }
 
+fn told(
+    session: &mut Session<TestFamily>,
+) -> std::result::Result<Vec<Destination>, session::Error> {
+    let trips = Shown::of(session)?.trips.into_iter();
+    Ok(trips.map(|trip| trip.to).collect())
+}
+
 #[test]
 fn what_happened_to_a_creature_that_is_gone_is_not_told() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["larva:1", "", "", ""]])?;
+    let fourth = table.put("fourth", 4, &[[""; 4]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.open_game(&fourth)?;
+    session.evolve(game(0, 0))?;
+    session.release(game(0, 0))?;
+    assert_eq!(told(&mut session)?, [Destination::Released]);
+    session.undo();
+
+    session.exchange(game(0, 0), home(0, 0))?;
+    let edit = Edit::Change {
+        changed: Trait::Gene(1),
+        by: 3,
+    };
+    session.edit(home(0, 0), edit, false)?;
+    session.release(home(0, 0))?;
+    assert_eq!(told(&mut session)?, [Destination::Released]);
+    session.undo();
+
+    session.exchange(home(0, 0), game(1, 0))?;
+    session.release(game(1, 0))?;
+    assert_eq!(told(&mut session)?, [Destination::Released]);
+    assert!(session.collection().entries.is_empty());
+    session.save()?;
+    assert_eq!(table.held("third")?, [[""; 4]]);
+    assert_eq!(table.held("fourth")?, [[""; 4]]);
+    Ok(())
+}
+
+#[test]
+fn what_happens_to_one_that_is_the_same_as_a_creature_that_is_gone_is_told() -> Result {
     let table = Table::new()?;
     let third = table.put("third", 3, &[["larva:1", "", "", ""]])?;
     let mut session = table.session()?;
     session.open_game(&third)?;
     session.exchange(game(0, 0), home(0, 0))?;
+    session.save()?;
     session.evolve(home(0, 0))?;
-    let edit = Edit::Change {
-        changed: Trait::Gene(1),
-        by: 3,
-    };
-    for edited in [false, true] {
-        if edited {
-            session.edit(home(0, 0), edit, false)?;
-        }
-        session.release(home(0, 0))?;
-        let trips = Shown::of(&mut session)?.trips;
-        let last = trips.last().map(|trip| trip.to);
-        assert_eq!(last, Some(Destination::Released));
-        assert_eq!(trips.len(), 1);
-        session.undo();
-    }
+    let second = session.duplicate(home(0, 0))?;
+    session.release(second)?;
+    let expected = [Destination::Evolved, Destination::Released];
+    assert_eq!(told(&mut session)?, expected);
+    Ok(())
+}
+
+#[test]
+fn a_creature_stays_if_its_save_was_played_since_it_was_released() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.release(game(0, 0))?;
+    table.put("third", 3, &[["ana:2", "", "", ""]])?;
+    assert!(matches!(
+        session.save(),
+        Err(session::Error::Vault(vault::Error::Changed(_)))
+    ));
+    assert_eq!(table.held("third")?, [["ana:2", "", "", ""]]);
     Ok(())
 }

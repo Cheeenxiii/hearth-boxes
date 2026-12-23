@@ -1015,7 +1015,6 @@ impl Desk {
                     sorter.sort(&self.shown);
                 }
                 self.page = Page::Boxes;
-                self.try_passages();
             }
             Report::Moves(moves) => {
                 if let Some(editor) = &mut self.editor {
