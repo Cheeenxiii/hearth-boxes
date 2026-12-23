@@ -212,10 +212,11 @@ impl View<'_> {
     fn trip(&self, trip: &Trip) -> Described {
         let name = |game: usize| Some(self.desk.shown().games.get(game)?.game.as_str());
         let (game, left, replaced) = match trip.to {
-            Destination::Home => (None, None, false),
+            Destination::Nowhere | Destination::Home => (None, None, false),
             Destination::Game(game) => (name(game), None, false),
             Destination::Settled { game, replaced } => (None, name(game), replaced),
         };
+        let used = trip.former.as_ref().and_then(|it| it.evolution.as_ref());
         self.creature(&trip.description)
             .text_if("game", game)
             .text_if("left", left)
@@ -229,6 +230,9 @@ impl View<'_> {
             .with("putsItemDown", &trip.puts_item_down)
             .number("learnedMoves", trip.learned_moves)
             .with("recalled", &trip.is_recalled)
+            .text("species", &trip.description.species)
+            .text_if("former", trip.former.as_ref().map(|it| it.species.as_str()))
+            .text_if("usedItem", used.and_then(|it| it.item.as_deref()))
     }
 
     /// The creature of the game, the `question` about it, the `answers` and the `focus`.
@@ -411,6 +415,26 @@ impl View<'_> {
             .with("unreadable", &game.is_some_and(ShownGame::has_unreadable))
     }
 
+    /// What a trade would make of the creature that has the focus: what it is `now`, what it would be
+    /// `then`, and the `item` that this uses.
+    pub fn evolution(&self) -> Described {
+        let Some((one, evolution)) = self.desk.evolution() else {
+            return Described::default();
+        };
+        let then = Description {
+            number: evolution.number,
+            form: evolution.form,
+            ..one.clone()
+        };
+        Described::default()
+            .object("now", self.creature(one).text("species", &one.species))
+            .object(
+                "then",
+                self.creature(&then).text("species", &evolution.species),
+            )
+            .text_if("item", evolution.item.as_deref())
+    }
+
     /// The names of the options.
     pub fn choices(&self) -> Vec<&'static str> {
         let choices = self.desk.choices().into_iter();
@@ -418,6 +442,7 @@ impl View<'_> {
             .map(|choice| match choice {
                 Choice::Sheet => "sheet",
                 Choice::TakeSeveral => "several",
+                Choice::Evolve => "evolve",
                 Choice::Undo => "undo",
                 Choice::Find => "find",
                 Choice::ChangeFolder => "folder",
@@ -539,7 +564,9 @@ pub fn failure(over: Option<Over>) -> &'static str {
         Some(Over::Failed(failure)) => failure,
         Some(Over::GivenUp) => return "changed",
         Some(Over::Unfinished) => return "unfinished",
-        Some(Over::Options { .. } | Over::Leaving { .. }) | None => return "",
+        Some(Over::Options { .. } | Over::Leaving { .. } | Over::Evolving { .. }) | None => {
+            return "";
+        }
     };
     match failure {
         Failure::Folder => "folder",

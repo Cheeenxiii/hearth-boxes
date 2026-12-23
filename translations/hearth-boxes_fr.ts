@@ -434,6 +434,39 @@
     </message>
 </context>
 <context>
+    <name>EvolvingDialog</name>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Make %1 evolve?</source>
+        <extracomment>%1 is a creature.</extracomment>
+        <translation>Faire évoluer %1&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Its item is used: %1.</source>
+        <extracomment>%1 is an object that a creature holds.</extracomment>
+        <translation>Son objet est utilisé&#xa0;: %1.</translation>
+    </message>
+    <message>
+        <source>Once the changes are saved, an evolution can&apos;t be undone.</source>
+        <translation>Une fois les changements enregistrés, une évolution ne s’annule pas.</translation>
+    </message>
+    <message>
+        <source>Evolve</source>
+        <translation>Faire évoluer</translation>
+    </message>
+    <message>
+        <source>In the games, this evolution takes a trade. It keeps its level, its moves and its trainer.</source>
+        <translation>Dans les jeux, cette évolution demande un échange. Il garde son niveau, ses capacités et son dresseur.</translation>
+    </message>
+</context>
+<context>
     <name>FailureDialog</name>
     <message>
         <source>This folder can&apos;t be opened</source>
@@ -674,6 +707,14 @@
         <source>See all about it</source>
         <translation>Voir la fiche</translation>
     </message>
+    <message>
+        <source>Make it evolve</source>
+        <translation>Faire évoluer</translation>
+    </message>
+    <message>
+        <source>by trade</source>
+        <translation>par échange</translation>
+    </message>
 </context>
 <context>
     <name>ReviewView</name>
@@ -794,6 +835,23 @@
     <message>
         <source>It is as it was when it left. What it lived since then stays in the game that had it.</source>
         <translation>Il est comme à son départ. Ce qu’il a vécu depuis reste dans le jeu qui l’avait.</translation>
+    </message>
+    <message>
+        <source>Evolves</source>
+        <translation>Évolue</translation>
+    </message>
+    <message>
+        <source>%1 becomes %2</source>
+        <extracomment>%1 and %2 are species.</extracomment>
+        <translation>%1 devient %2</translation>
+    </message>
+    <message>
+        <source>It keeps its level, its moves and its trainer.</source>
+        <translation>Il garde son niveau, ses capacités et son dresseur.</translation>
+    </message>
+    <message>
+        <source>Its item is used</source>
+        <translation>Son objet est utilisé</translation>
     </message>
 </context>
 <context>

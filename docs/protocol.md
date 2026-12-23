@@ -11,7 +11,7 @@ An answer has a single field, named after what it holds. When the request fails 
 | `describe` | `creature`, `language` | `description` |
 | `depart` | `original`, `game`, `alphabet`, `last` | `departure`, or `refusal` |
 | `carry` | `original`, `left`, `back`, `itemStayed` | `return` |
-| `evolve` | `creature`, `game` | `evolved`, or nothing when a trade would not start an evolution |
+| `evolve` | `creature` | `evolved`, or nothing when a trade would not start an evolution |
 | `write` | `save`, `boxes` | `save`: the bytes of the new one |
 | `pictures` | `game`, `folder` | `pictures`: how many were written |
 
@@ -28,6 +28,7 @@ An answer has a single field, named after what it holds. When the request fails 
 - **`itemStays`** goes back with the next request, as `itemStayed` in `carry` and in `last` for `depart`: two objects of the same kind look the same, so only this tells that there are two.
 - **`description.met`** is the `place` where the creature was found or hatched, and its `level` then. It is absent when its game does not write it, and for an egg.
 - **`description.moveTypes`** has the type of each of `moves`, in the same order.
+- **`description.evolution`** is what a trade would make of the creature: its `species`, `number` and `form`, and the `item` that this uses, if any. It is absent when a trade would not start an evolution.
 - **`description.checkup`** tells whether a real game could have made the creature. Its `verdict` is `Possible`, `Impossible` or `Unsure`, and `wrong` lists the points that fail.
 - **`boxes`** are given whole: `{"box": 0, "slots": [creature or null, …]}`. Generations 1 and 2 keep a box without holes, so its creatures move up. The program reads the new save again and fails if a creature would not come out as it went in.
 - **`pictures`** takes the path of a game of the player, of generation 3 or 4, and writes two PNG for each creature that it shows, `number-form.png` and `number-form-shiny.png`, without the margin around the creature and four times as large, so that a screen can scale it and keep it sharp. No picture comes with the program. The creatures of generation 4 that have several forms are only read from Platinum.

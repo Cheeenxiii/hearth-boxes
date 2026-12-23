@@ -16,7 +16,7 @@ pub struct Shown {
     pub count: usize,
     /// How many changes are not saved yet.
     pub changes: usize,
-    /// Those that they take elsewhere.
+    /// Those that they take elsewhere or make evolve.
     pub trips: Vec<Trip>,
     /// The saves that a former change did not reach.
     pub given_up: Vec<PathBuf>,
@@ -85,7 +85,7 @@ pub struct Absent {
     pub description: Description,
 }
 
-/// A creature that the unsaved changes take elsewhere.
+/// A creature that the unsaved changes take elsewhere or make evolve.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Trip {
     pub description: Description,
@@ -106,10 +106,14 @@ pub struct Trip {
     pub learned_moves: usize,
     /// It is again as it was when it left.
     pub is_recalled: bool,
+    /// What it was before it evolved.
+    pub former: Option<Description>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Destination {
+    /// It evolves where it is.
+    Nowhere,
     Home,
     Game(usize),
     /// The one of this game leaves it, and took the place of the one at home, or not.
@@ -117,6 +121,25 @@ pub enum Destination {
         game: usize,
         replaced: bool,
     },
+}
+
+impl Trip {
+    fn evolution(former: &Description, now: &Description) -> Self {
+        Self {
+            description: now.clone(),
+            to: Destination::Nowhere,
+            moves: now.moves.clone(),
+            waiting_moves: Vec::new(),
+            waiting_item: None,
+            ability_changes: false,
+            name_stays: false,
+            trainer_changes: false,
+            puts_item_down: false,
+            learned_moves: 0,
+            is_recalled: false,
+            former: Some(former.clone()),
+        }
+    }
 }
 
 impl Shown {
@@ -238,12 +261,16 @@ impl ShownGame {
 impl ShownGame {
     /// Whether some of what it holds is not known.
     pub fn has_unreadable(&self) -> bool {
-        let mut slots = self.boxes.iter().flat_map(|one| &one.slots);
-        slots.any(|slot| matches!(slot, ShownSlot::Unreadable))
+        self.boxes.iter().any(ShownBox::has_unreadable)
     }
 }
 
 impl ShownBox {
+    pub fn has_unreadable(&self) -> bool {
+        let mut slots = self.slots.iter();
+        slots.any(|slot| matches!(slot, ShownSlot::Unreadable))
+    }
+
     pub fn count(&self) -> usize {
         let is_held = |slot: &&ShownSlot| !matches!(slot, ShownSlot::Empty);
         self.slots.iter().filter(is_held).count()
@@ -258,6 +285,7 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
     // Those of a game that took the place of the ones of the player: they are not told twice.
     let mut taken = BTreeSet::new();
     let mut arrivals = Vec::new();
+    let mut evolved = Vec::new();
     for journey in session.journeys() {
         match journey {
             Journey::Left {
@@ -269,7 +297,15 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
                 entry,
                 learned_moves,
                 left_item,
+                given_up,
             } => {
+                if let Some((game, creature)) = given_up {
+                    let same = |one: &(_, _, _)| (one.0, one.1) == (&Some(*game), creature);
+                    evolved
+                        .iter()
+                        .position(same)
+                        .map(|index| evolved.remove(index));
+                }
                 put_down.extend(left_item.map(|_| *entry));
                 learned.entry(*entry).or_default().extend(learned_moves);
             }
@@ -292,8 +328,16 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
                     arrivals.push((*entry, Destination::Settled { game, replaced }, None));
                 }
             }
+            Journey::Evolved {
+                game,
+                to,
+                former,
+                now,
+                ..
+            } => evolved.push((game, to, Trip::evolution(former, now))),
         }
     }
+    let mut trips: Vec<_> = evolved.into_iter().map(|(_, _, trip)| trip).collect();
     arrivals.extend(
         session
             .arrivals()
@@ -309,7 +353,6 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
                 }
             }),
     );
-    let mut trips = Vec::new();
     for (id, to, copied) in arrivals {
         let description = session.describe(id)?.clone();
         let departure = left.get(&id).filter(|_| copied.is_some());
@@ -326,6 +369,7 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
             puts_item_down: put_down.contains(&id),
             learned_moves: learned.get(&id).map_or(0, BTreeSet::len),
             is_recalled: recalled.contains(&id),
+            former: None,
             moves,
             description,
         });

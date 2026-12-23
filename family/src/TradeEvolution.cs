@@ -10,21 +10,20 @@ internal sealed record TradeEvolution(ushort Species, byte Form, int UsedItem)
     private const ushort EverstoneInGeneration3 = 195;
 
     /// <summary>The evolution that a trade would start now.</summary>
-    public static TradeEvolution? Of(PKM creature, Game game)
+    public static TradeEvolution? Of(PKM creature)
     {
         if (creature.IsEgg || HoldsItBack(creature))
             return null;
         foreach (var method in EvolutionTree.GetEvolutionTree(creature.Context).Forward.GetForward(creature.Species, creature.Form).Span)
         {
-            var form = method.GetDestinationForm(creature.Form);
-            if (!game.Knows(method.Species, form))
+            if (method.Species > creature.MaxSpeciesID)
                 continue;
             // Karrablast and Shelmet ask for each other in the trade: the offer stands without the partner.
             if (!method.Method.IsTrade)
                 continue;
             var item = ItemFor(method, creature.Format);
             if (item == 0 || item == creature.HeldItem)
-                return new TradeEvolution(method.Species, form, item);
+                return new TradeEvolution(method.Species, method.GetDestinationForm(creature.Form), item);
         }
         return null;
     }

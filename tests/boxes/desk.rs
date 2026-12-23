@@ -1131,10 +1131,10 @@ fn no_creature_is_lost_whatever_the_buttons() -> Result {
         Menu, Next, Action,
     ];
     const SEEDS: u64 = 4;
-    let (mut saved, mut most_open) = (0, 0);
+    let (mut saved, mut most_open, mut evolved) = (0, 0, 0);
     for seed in 0..SEEDS {
         let table = Table::new()?;
-        table.put("third", 3, &[["ana:1", "bob:1", "", "cat:1"], [""; 4]])?;
+        table.put("third", 3, &[["ana:1", "larva:1", "", "cat:1"], [""; 4]])?;
         table.put("old", 2, &[["dan:1", "eve:1", "", ""]])?;
         table.put("fourth", 4, &[["FAY:1", "", "gil:1", ""]])?;
         let mut player = Player::at(&table)?;
@@ -1145,15 +1145,26 @@ fn no_creature_is_lost_whatever_the_buttons() -> Result {
             player.press(&[button]);
             let is_done = was != Page::Done && player.desk.page() == Page::Done;
             saved += usize::from(is_done);
+            // Chance alone would hardly ever find this option.
+            if press % 2 == 0
+                && player.desk.over().is_none()
+                && player.desk.choices().contains(&Choice::Evolve)
+            {
+                player.choose(Choice::Evolve);
+                player.press(&[Right, Confirm]);
+                evolved += 1;
+            }
             most_open = most_open.max(player.desk.shown().games.len());
             if player.desk.has_left() || player.desk.page() == Page::Folders {
                 drop(player);
                 player = Player::at(&table)?;
             }
             if press % 50 == 0 || is_done {
+                let everyone = player.everyone(&table)?;
+                let everyone = everyone.iter().map(|one| one.replace("moth", "larva"));
                 assert_eq!(
-                    player.everyone(&table)?,
-                    ["FAY", "ana", "bob", "cat", "dan", "eve", "gil"],
+                    everyone.collect::<Vec<_>>(),
+                    ["FAY", "ana", "cat", "dan", "eve", "gil", "larva"],
                     "seed {seed}, press {press}"
                 );
             }
@@ -1162,6 +1173,7 @@ fn no_creature_is_lost_whatever_the_buttons() -> Result {
     // Otherwise it shows nothing.
     assert!(saved > 20, "{saved} times saved");
     assert!(most_open > 1, "{most_open} games open");
+    assert!(evolved > 1, "{evolved} evolved");
     Ok(())
 }
 
@@ -1172,4 +1184,62 @@ fn random(state: &mut u64) -> usize {
     mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     (mixed ^ (mixed >> 31)) as u32 as usize
+}
+
+#[test]
+fn a_creature_evolves_as_in_a_trade() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["larva:1", "ana:1", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    // Nothing happens unless the player says so.
+    player.choose(Choice::Evolve);
+    assert_eq!(player.desk.over(), Some(Over::Evolving { focus: 0 }));
+    player.press(&[Confirm]);
+    assert_eq!(player.desk.shown().changes, 0);
+    player.choose(Choice::Evolve);
+    player.press(&[Right, Confirm]);
+    assert_eq!(player.name(Side::Game, 0), "moth");
+    assert!(!player.desk.choices().contains(&Choice::Evolve));
+    let trips = &player.desk.shown().trips;
+    let told = trips.iter().map(|trip| (trip.to, trip.former.is_some()));
+    assert_eq!(told.collect::<Vec<_>>(), [(Destination::Nowhere, true)]);
+    player.choose(Choice::Undo);
+    assert_eq!(player.name(Side::Game, 0), "larva");
+
+    // The one of the player does too, and its game gets it as it became.
+    player.press(&[Confirm, Left, Confirm]);
+    player.choose(Choice::Evolve);
+    player.press(&[Right, Confirm, Confirm, Right, Confirm]);
+    assert_eq!(player.name(Side::Game, 0), "moth");
+    player.press(&[Action, Down, Down, Down, Confirm]);
+    assert_eq!(player.desk.page(), Page::Done);
+    drop(player);
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    assert_eq!(player.name(Side::Game, 0), "moth");
+    assert_eq!(
+        player
+            .desk
+            .shown()
+            .held(Place {
+                within: BoxPlace::Game(0, 0),
+                slot: 0
+            })
+            .and_then(|held| held.twin),
+        None
+    );
+    Ok(())
+}
+
+#[test]
+fn nothing_evolves_in_a_box_that_cannot_be_written() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["larva:1", "?", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    assert!(!player.desk.choices().contains(&Choice::Evolve));
+    Ok(())
 }

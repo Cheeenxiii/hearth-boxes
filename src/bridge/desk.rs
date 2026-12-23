@@ -73,6 +73,7 @@ pub mod ffi {
         NothingOver,
         Options,
         Leaving,
+        Evolving,
         Failed,
     }
 
@@ -132,6 +133,8 @@ pub mod ffi {
         #[qproperty(QMap_QString_QVariant, all, READ = all, NOTIFY = changed)]
         #[qproperty(QMap_QString_QVariant, search, READ = search, NOTIFY = changed)]
         #[qproperty(QMap_QString_QVariant, sheet, READ = sheet, NOTIFY = changed)]
+        /// What the creature that has the focus would become.
+        #[qproperty(QMap_QString_QVariant, evolution, READ = evolution, NOTIFY = changed)]
         /// The names of the saves that a former change did not reach.
         #[qproperty(QStringList, given_up, cxx_name = "givenUp", READ = given_up, NOTIFY = changed)]
         /// A button that is held repeats: the view calls `tick()` at each
@@ -162,6 +165,7 @@ pub mod ffi {
         fn all(self: &Desk) -> QMap_QString_QVariant;
         fn search(self: &Desk) -> QMap_QString_QVariant;
         fn sheet(self: &Desk) -> QMap_QString_QVariant;
+        fn evolution(self: &Desk) -> QMap_QString_QVariant;
         #[cxx_name = "givenUp"]
         fn given_up(self: &Desk) -> QStringList;
         fn ticking(self: &Desk) -> bool;
@@ -250,6 +254,7 @@ impl Desk {
             None => ffi::Over::NothingOver,
             Some(Over::Options { .. }) => ffi::Over::Options,
             Some(Over::Leaving { .. }) => ffi::Over::Leaving,
+            Some(Over::Evolving { .. }) => ffi::Over::Evolving,
             Some(Over::GivenUp | Over::Unfinished | Over::Failed(_)) => ffi::Over::Failed,
         }
     }
@@ -266,7 +271,7 @@ impl Desk {
 
     pub fn over_focus(&self) -> i32 {
         match self.table.desk.over() {
-            Some(Over::Options { focus } | Over::Leaving { focus }) => {
+            Some(Over::Options { focus } | Over::Leaving { focus } | Over::Evolving { focus }) => {
                 i32::try_from(focus).unwrap_or_default()
             }
             Some(Over::GivenUp | Over::Unfinished | Over::Failed(_)) | None => 0,
@@ -331,6 +336,10 @@ impl Desk {
 
     pub fn sheet(&self) -> Object {
         self.view().sheet().0
+    }
+
+    pub fn evolution(&self) -> Object {
+        self.view().evolution().0
     }
 
     pub fn given_up(&self) -> QStringList {

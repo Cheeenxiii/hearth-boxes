@@ -185,6 +185,11 @@ Item {
         metrics: root.metrics
     }
 
+    EvolvingDialog {
+        desk: root.desk
+        metrics: root.metrics
+    }
+
     LeavingDialog {
         desk: root.desk
         metrics: root.metrics

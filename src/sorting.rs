@@ -157,6 +157,7 @@ mod tests {
                 verdict: Verdict::Possible,
                 wrong: Vec::new(),
             },
+            evolution: None,
         }
     }
 

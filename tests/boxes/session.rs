@@ -9,6 +9,7 @@ use hearth_boxes::family::Refusal;
 use hearth_boxes::session::{
     self, ArrivedAt, Blocked, BoxPlace, IfEarlier, Journey, Place, Session, Slot, Stayed,
 };
+use hearth_boxes::shown::{Destination, Shown};
 use hearth_boxes::vault;
 
 use crate::table::{Save, Table, TestFamily, text};
@@ -936,5 +937,112 @@ fn one_that_did_not_change_is_known_before_one_that_was_recognised() -> Result {
     let mut session = table.session()?;
     session.open_game(&fourth)?;
     assert!(session.missing(0).is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_copy_that_evolved_here_is_known_among_those_that_look_like_it() -> Result {
+    // A creature that is the same in everything, and one that lived something else.
+    for other in ["larva:1", "larva:7"] {
+        let table = Table::new()?;
+        let third = table.put("third", 3, &[["larva:1", other, "", ""]])?;
+        let mut session = table.session()?;
+        session.open_game(&third)?;
+        session.exchange(game(0, 0), home(0, 0))?;
+        session.exchange(home(0, 0), game(0, 0))?;
+        session.evolve(game(0, 0))?;
+        session.save()?;
+        drop(session);
+
+        let mut session = table.session()?;
+        session.open_game(&third)?;
+        session.exchange(game(0, 0), home(0, 0))?;
+        let id = at_home(&session, 0).ok_or("it did not come home")?;
+        assert_eq!(original(&session, id), "moth:1");
+        assert_eq!(session.collection().entries.len(), 1);
+        assert_eq!(held_in(&session, 0, 1), other);
+    }
+    Ok(())
+}
+
+#[test]
+fn an_evolution_is_told_if_the_creature_that_evolved_stays() -> Result {
+    let told = |session: &mut Session<TestFamily>| -> std::result::Result<Vec<_>, session::Error> {
+        let trips = Shown::of(session)?.trips.into_iter();
+        Ok(trips.map(|trip| (trip.to, trip.former.is_some())).collect())
+    };
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["larva:1", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    // It went home and back, which takes it nowhere.
+    session.evolve(game(0, 0))?;
+    session.exchange(game(0, 0), home(0, 4))?;
+    session.exchange(home(0, 4), game(0, 0))?;
+    assert_eq!(told(&mut session)?, [(Destination::Nowhere, true)]);
+    while session.undo() {}
+
+    // A former save comes back, and the player keeps the one at home.
+    session.exchange(game(0, 0), home(0, 4))?;
+    session.save()?;
+    drop(session);
+    table.put("third", 3, &[["larva:1", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.evolve(game(0, 0))?;
+    session.settle_twin(game(0, 0), IfEarlier::KeepOriginal)?;
+    let settled = Destination::Settled {
+        game: 0,
+        replaced: false,
+    };
+    assert_eq!(told(&mut session)?, [(settled, false)]);
+    while session.undo() {}
+
+    // The one at home evolved too, and that stays.
+    session.evolve(home(0, 4))?;
+    session.evolve(game(0, 0))?;
+    session.settle_twin(game(0, 0), IfEarlier::KeepOriginal)?;
+    assert_eq!(
+        told(&mut session)?,
+        [(Destination::Nowhere, true), (settled, false)]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_copy_that_became_what_another_one_was_is_not_taken_for_it() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["larva:1", "moth:1", "larva:1", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    for slot in 0..2 {
+        session.exchange(game(0, slot), home(0, slot))?;
+        session.exchange(home(0, slot), game(0, slot))?;
+    }
+    session.save()?;
+    drop(session);
+
+    // The second one lived something in the game, and the first one evolves here.
+    table.put("third", 3, &[["larva:1", "moth:5", "larva:1", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.tell_apart(game(0, 1))?;
+    session.reconnect(game(0, 1))?;
+    session.evolve(game(0, 0))?;
+    let entries = |session: &Session<TestFamily>| {
+        let slots = session.games()[0].boxes[0].slots.iter();
+        let entries = slots.map(|slot| match slot {
+            Slot::Held(resident) => resident.entry,
+            Slot::Empty | Slot::Unreadable => None,
+        });
+        entries.collect::<Vec<_>>()
+    };
+    let before = entries(&session);
+    assert_eq!(before.iter().flatten().count(), 2);
+    session.save()?;
+    drop(session);
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    assert_eq!(entries(&session), before);
     Ok(())
 }

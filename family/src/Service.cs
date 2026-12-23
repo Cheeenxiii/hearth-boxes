@@ -79,7 +79,7 @@ internal static class Service
         var creature = Read(request.Creature);
         return new Answer
         {
-            Evolved = TradeEvolution.Of(creature, Game.Of(request.Game)) is { } evolution ? Write(evolution.Apply(creature)) : null,
+            Evolved = TradeEvolution.Of(creature) is { } evolution ? Write(evolution.Apply(creature)) : null,
         };
     }
 

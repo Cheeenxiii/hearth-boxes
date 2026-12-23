@@ -16,7 +16,7 @@ use search::Candidate;
 pub use search::{COLUMNS as SEARCH_COLUMNS, Row, Search};
 pub use sheet::Sheet;
 
-use crate::family::Description;
+use crate::family::{Description, Evolution};
 use crate::keeper::{Answer, Failure, Found, Order, Question, Report, Settle};
 use crate::session::{BoxPlace, Place, TwinAt};
 use crate::shelf;
@@ -84,6 +84,8 @@ pub enum Choice {
     /// Shows [`Page::Sheet`].
     Sheet,
     TakeSeveral,
+    /// Makes it evolve as a trade would, once [`Over::Evolving`] is answered.
+    Evolve,
     Undo,
     /// Shows [`Page::Absent`].
     Find,
@@ -98,6 +100,10 @@ pub enum Over {
     },
     /// The player leaves with changes that are not saved: stay, leave, or see them.
     Leaving {
+        focus: usize,
+    },
+    /// The creature that has the focus would evolve: leave it, or go on.
+    Evolving {
         focus: usize,
     },
     /// What was changed is given up: a game was played in the meantime.
@@ -298,6 +304,9 @@ impl Desk {
                 if self.boxes.can_take_several(&self.shown) {
                     choices.push(Choice::TakeSeveral);
                 }
+                if self.evolution().is_some() {
+                    choices.push(Choice::Evolve);
+                }
                 if self.shown.changes > 0 {
                     choices.push(Choice::Undo);
                 }
@@ -321,6 +330,15 @@ impl Desk {
             _ => return None,
         };
         self.shown.held(place).map(|_| place)
+    }
+
+    /// The creature that has the focus in the boxes, and what a trade would make of it.
+    pub fn evolution(&self) -> Option<(&Description, &Evolution)> {
+        if self.page != Page::Boxes || !self.boxes.can_change(&self.shown) {
+            return None;
+        }
+        let one = &self.shown.held(self.boxes.place())?.description;
+        Some((one, one.evolution.as_ref()?))
     }
 
     fn give(&mut self, order: Order, waiting: Waiting) {
@@ -431,6 +449,9 @@ impl Desk {
                         match choices.get(focus) {
                             Some(Choice::Sheet) => self.open_sheet(),
                             Some(Choice::TakeSeveral) => self.boxes.start_frame(),
+                            Some(Choice::Evolve) => {
+                                self.over = Some(Over::Evolving { focus: 0 });
+                            }
                             Some(Choice::Undo) => self.give(Order::Undo, Waiting::Changing),
                             Some(Choice::Find) => {
                                 self.absent = 0;
@@ -444,6 +465,20 @@ impl Desk {
                     _ => {}
                 }
             }
+            Over::Evolving { focus } => match button {
+                Button::Left | Button::Right => {
+                    let focus = step(focus, 2, button == Button::Right);
+                    self.over = Some(Over::Evolving { focus });
+                }
+                Button::Back => self.over = None,
+                Button::Confirm => {
+                    self.over = None;
+                    if focus == 1 {
+                        self.give(Order::Evolve(self.boxes.place()), Waiting::Changing);
+                    }
+                }
+                _ => {}
+            },
             Over::Leaving { focus } => match button {
                 Button::Left | Button::Right => {
                     let focus = step(focus, 3, button == Button::Right);

@@ -36,7 +36,7 @@ internal sealed record Visit(Creature Original, Creature Copy, bool ItemStays);
 /// <summary>Carries what changed between the copy that left and the one that comes back onto the original.</summary>
 internal sealed record CarryRequest(Creature Original, Creature Left, Creature Back, bool ItemStayed) : Request;
 
-internal sealed record EvolveRequest(Creature Creature, string Game) : Request;
+internal sealed record EvolveRequest(Creature Creature) : Request;
 
 internal sealed record WriteRequest(byte[] Save, BoxContent[] Boxes) : Request;
 
@@ -122,7 +122,11 @@ internal sealed record Description(
     int[] Stats,
     int[] Genes,
     int[] Training,
-    Checkup Checkup);
+    Checkup Checkup,
+    Evolution? Evolution);
+
+/// <summary>What a creature would become in a trade, and the object that this uses.</summary>
+internal sealed record Evolution(string Species, int Number, int Form, string? Item);
 
 /// <summary>Where a creature was found or hatched, and at which level.</summary>
 internal sealed record Meeting(string Place, int Level);
