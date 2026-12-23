@@ -482,9 +482,9 @@ fn leaving_a_folder_that_is_gone_goes_to_the_nearest_one() -> Result {
 }
 
 #[test]
-fn a_creature_is_judged_by_where_it_comes_from() -> Result {
+fn a_copy_is_judged_with_the_one_it_was_made_from() -> Result {
     let table = Table::new()?;
-    let creatures = ["cop:1:fire:third", "cop:2:fire:zoo", "gift:1", "egg:1"];
+    let creatures = ["cop:1", "odd:1", "gift:1", "egg:1"];
     table.put("third", 3, &[creatures])?;
     table.put("zoo", 4, &[["", "", "", ""]])?;
     let mut player = Player::at(&table)?;
@@ -502,7 +502,6 @@ fn a_creature_is_judged_by_where_it_comes_from() -> Result {
             held.map(ShownCreature::truth)
         })
         .collect();
-    // The second one says that this very game made it.
     let expected = [
         Truth::Copy,
         Truth::Impossible,
@@ -536,7 +535,9 @@ fn what_is_told_late_is_about_the_right_creature() -> Result {
     player.press(&TO_THE_GAME);
     player.choose(Choice::TakeSeveral);
     player.press(&[Right, Right, Confirm, Left, Confirm]);
-    player.press(&[Up, Confirm, Up, Confirm, Action, Down, Down]);
+    // By name, from the last to the first.
+    player.press(&[Up, Confirm, Up, Confirm, Action]);
+    player.press(&[Right, Down, Right, Down]);
     // The sheet is opened before all is found.
     for button in [Right, Back, Menu, Confirm, Next, Previous] {
         player.desk.press(button);
@@ -559,7 +560,8 @@ fn what_is_told_late_is_about_the_right_creature() -> Result {
     assert!(sheet.elsewhere.is_empty());
     player.settle();
     player.press(&[Back]);
-    assert_eq!(player.found(), ["ana", "bob", "cat"]);
+    assert_eq!(player.found(), ["cat", "bob", "ana"]);
+    assert_eq!(player.desk.search().focus, 2);
     Ok(())
 }
 

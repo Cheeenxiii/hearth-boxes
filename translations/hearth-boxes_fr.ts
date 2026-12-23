@@ -354,10 +354,6 @@
         <translation>Il dit avoir été donné lors d’un évènement, et rien ici ne permet de le vérifier. Tu peux le garder comme ça.</translation>
     </message>
     <message>
-        <source>It was not born in this game, so the game would not have given it like this. The one of your boxes is what counts: it comes back there with what it lived.</source>
-        <translation>Il n’est pas né dans ce jeu, qui ne l’aurait donc pas donné comme ça. C’est celui de tes boîtes qui compte&#xa0;: il y reviendra avec ce qu’il a vécu.</translation>
-    </message>
-    <message>
         <source>You can keep it as it is. It may be refused in an online trade or in a tournament.</source>
         <translation>Tu peux le garder comme ça. Il peut être refusé dans un échange en ligne ou un tournoi.</translation>
     </message>
@@ -379,14 +375,6 @@
         <translation>Entraînement</translation>
     </message>
     <message>
-        <source>It got more than a game allows</source>
-        <translation>Il en a reçu plus qu’un jeu ne le permet</translation>
-    </message>
-    <message>
-        <source>It got no more than a game allows</source>
-        <translation>Il n’en a pas reçu plus qu’un jeu ne le permet</translation>
-    </message>
-    <message>
         <source>Item, ball, ribbons and form</source>
         <translation>Objet, Ball, rubans et forme</translation>
     </message>
@@ -397,6 +385,18 @@
     <message>
         <source>It can have them</source>
         <translation>Il peut les avoir</translation>
+    </message>
+    <message>
+        <source>Battles don&apos;t give it like this</source>
+        <translation>Les combats ne le donnent pas comme ça</translation>
+    </message>
+    <message>
+        <source>Battles can give it like this</source>
+        <translation>Les combats peuvent le donner comme ça</translation>
+    </message>
+    <message>
+        <source>This game would not give it just as it is, which is common for a copy. The one of your boxes could exist in a real game, and that one counts.</source>
+        <translation>Ce jeu ne le donnerait pas tel quel, ce qui est courant pour une copie. Celui de tes boîtes est possible dans un vrai jeu, et c’est lui qui compte.</translation>
     </message>
 </context>
 <context>

@@ -23,7 +23,7 @@ Screen {
         case "genes":
             return [qsTr("Values at birth"), wrong ? qsTr("A game doesn't draw them together") : qsTr("A game can draw them together")];
         case "training":
-            return [qsTr("Training"), wrong ? qsTr("It got more than a game allows") : qsTr("It got no more than a game allows")];
+            return [qsTr("Training"), wrong ? qsTr("Battles don't give it like this") : qsTr("Battles can give it like this")];
         case "belongings":
             return [qsTr("Item, ball, ribbons and form"), wrong ? qsTr("It can't have one of them") : qsTr("It can have them")];
         default:
@@ -38,7 +38,7 @@ Screen {
         case "unsure":
             return qsTr("It says that it was given at an event, and nothing here can tell whether it was. You can keep it as it is.");
         case "copy":
-            return qsTr("It was not born in this game, so the game would not have given it like this. The one of your boxes is what counts: it comes back there with what it lived.");
+            return qsTr("This game would not give it just as it is, which is common for a copy. The one of your boxes could exist in a real game, and that one counts.");
         default:
             return qsTr("You can keep it as it is. It may be refused in an online trade or in a tournament.");
         }

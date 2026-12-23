@@ -351,23 +351,22 @@ impl View<'_> {
                 .list("elsewhere", []);
         };
         let one = &creature.description;
-        // Not in the first two generations.
-        let has_ability = one.ability.is_some();
+        // The first two generations have neither abilities nor most of the belongings.
+        let has_all = one.ability.is_some();
         let points = [
-            Some((Point::Encounter, "encounter")),
-            Some((Point::Level, "level")),
-            Some((Point::Moves, "moves")),
-            has_ability.then_some((Point::Ability, "ability")),
-            Some((Point::Genes, "genes")),
-            Some((Point::Training, "training")),
-            Some((Point::Trainer, "trainer")),
-            Some((Point::Belongings, "belongings")),
+            (Point::Encounter, "encounter", true),
+            (Point::Level, "level", true),
+            (Point::Moves, "moves", true),
+            (Point::Ability, "ability", has_all),
+            (Point::Genes, "genes", true),
+            (Point::Training, "training", true),
+            (Point::Trainer, "trainer", true),
+            (Point::Belongings, "belongings", has_all),
         ];
-        let points = points.into_iter().flatten().map(|(point, name)| {
+        let points = points.into_iter().filter_map(|(point, name, is_there)| {
             let is_wrong = one.checkup.wrong.contains(&point);
-            Described::default()
-                .text("name", name)
-                .with("wrong", &is_wrong)
+            let line = Described::default().text("name", name);
+            (is_there || is_wrong).then(|| line.with("wrong", &is_wrong))
         });
         let elsewhere = sheet.elsewhere.iter().take(VISITS).map(|one| {
             Described::default()
