@@ -121,6 +121,12 @@ public class ServiceTests
         ahead.RefreshChecksum();
         Assert.True(IsEarlier(original, trained, ahead));
 
+        var egg = original.Clone();
+        egg.IsEgg = true;
+        egg.RefreshChecksum();
+        Assert.False(IsEarlier(egg, original));
+        Assert.True(IsEarlier(egg, original, ahead));
+
         static bool IsEarlier(PKM left, PKM back, PKM? home = null) =>
             (bool)Ask(new { @do = "carry", original = Entry(home ?? left), left = Entry(left), back = Entry(back), itemStayed = false })
                 ["return"]!["earlier"]!;

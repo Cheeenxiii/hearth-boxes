@@ -12,7 +12,7 @@ A move touches up to three files: the boxes of the player and the saves of two g
 - **A save is only replaced if it is the one that was read.** If the game wrote it meanwhile, nothing is written, and an interrupted change leaves it alone.
 - **The replaced files are kept**, for the last 30 changes.
 - **A playthrough is known by what is written in it**, not by its file, which can move.
-- **A creature is known by its identity when it comes back.** The boxes remember every playthrough that had it. If one shows a creature that is not supposed to be there, it does not move until the player says whether it is the same. If one no longer has a creature that it should have, the player can take it back as it left.
+- **A creature is known by its identity when it comes back.** The boxes remember every playthrough that had it. When several creatures could be the one that returns, the player says which one it is. If one shows a creature that is not supposed to be there, it does not move until the player says whether it is the same. If one no longer has a creature that it should have, the player can take it back as it left.
 - **A creature never goes back in time by surprise.** If its copy has less experience than it had, or was not evolved yet, a former save was put back, and the player chooses between the two.
 
 ## Alternatives rejected
@@ -21,7 +21,7 @@ A move touches up to three files: the boxes of the player and the saves of two g
 - **Taking back everything after a crash**: a game may have written its save since, and what it wrote would be lost.
 
 ## Consequences
-- Two creatures of generations 1 and 2 can share an identity, so the question can be asked about two that are different. The answer holds until that creature changes.
+- Two creatures of generations 1 and 2 can share an identity, so the question can be asked about two that are different. The answer holds until one of them changes.
 - An egg of generation 2 takes the trainer who hatches it, so it only goes back to the playthrough that it comes from.
 - A former save that only differs by the training values is not seen as one.
 - A save on a card that is away is finished when it is opened again.

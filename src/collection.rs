@@ -67,6 +67,7 @@ impl Entry {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Visit {
+    /// The creature of the player with nothing more than what the game knows of.
     pub original: Creature,
     pub copy: Creature,
     /// What tells the copy from the other creatures of the game.
@@ -78,11 +79,11 @@ pub struct Visit {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Loan {
     pub playthrough: String,
+    /// The creature of the player when the copy was made.
+    pub original: Creature,
     pub copy: Creature,
     pub identity: String,
     pub item_stays: bool,
-    /// The box and the slot where it was put.
-    pub place: (usize, usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

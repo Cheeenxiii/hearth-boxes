@@ -157,7 +157,9 @@ impl Vault {
         let Some((index, moved)) = found else {
             return Ok(content);
         };
-        moved.finish().map_err(at(path))?;
+        if let Progress::GivenUp = moved.finish().map_err(at(path))? {
+            self.given_up.push(path.to_owned());
+        }
         kept.pending.remove(index);
         self.rewrite();
         fs::read(path).map_err(at(path))

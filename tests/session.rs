@@ -714,28 +714,149 @@ fn the_player_says_which_of_two_was_lent() -> Result {
 }
 
 #[test]
-fn creatures_that_both_changed_are_told_by_their_places() -> Result {
+fn a_game_gets_what_a_kept_creature_lived_elsewhere() -> Result {
     let table = Table::new()?;
-    let third = table.put("third", 3, &[["ana:1", "ana:2", "", ""]])?;
+    let third = table.put("third", 3, &[["ana:5", "", "", ""]])?;
     let fourth = table.put("fourth", 4, &[["", "", "", ""]])?;
     let mut session = table.session()?;
     session.open_game(&third)?;
     session.open_game(&fourth)?;
-    session.exchange(game(0, 0), game(1, 3))?;
+    session.exchange(game(0, 0), game(1, 0))?;
+    session.save()?;
+    drop(session);
+    table.put("fourth", 4, &[["ana:90", "", "", ""]])?;
+    table.put("third", 3, &[["ana:7", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.open_game(&fourth)?;
+    session.exchange(game(1, 0), home(0, 0))?;
+    session.reconnect(game(0, 0))?;
+    session.settle_earlier(game(0, 0), IfEarlier::KeepOriginal)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    let id = at_home(&session, 0).ok_or("the slot is empty")?;
+    assert_eq!(original(&session, id), "ana:90");
+    session.exchange(home(0, 0), game(0, 0))?;
+    assert_eq!(held_in(&session, 0, 0), "ana:90");
+    Ok(())
+}
+
+#[test]
+fn a_game_gets_what_a_reconnected_creature_lived_elsewhere() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:5", "", "", ""]])?;
+    let fourth = table.put("fourth", 4, &[["", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.open_game(&fourth)?;
+    session.exchange(game(0, 0), game(1, 0))?;
+    session.save()?;
+    drop(session);
+    table.put("fourth", 4, &[["ana:90", "", "", ""]])?;
+    table.put("third", 3, &[["ana:5", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.open_game(&fourth)?;
+    session.exchange(game(1, 0), home(0, 0))?;
+    session.reconnect(game(0, 0))?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    let id = at_home(&session, 0).ok_or("the slot is empty")?;
+    assert_eq!(original(&session, id), "ana:90");
+    session.exchange(home(0, 0), game(0, 0))?;
+    assert_eq!(held_in(&session, 0, 0), "ana:90");
+    Ok(())
+}
+
+#[test]
+fn two_creatures_that_are_the_same_stay_two() -> Result {
+    let table = Table::new()?;
+    let fourth = lend(&table)?;
+    table.put("fourth", 4, &[["ana:5", "ana:5", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    let id = match &session.games()[0].boxes[0].slots[0] {
+        Slot::Held(r) => r.entry.ok_or("it is not known")?,
+        _ => return Err("the slot is empty".into()),
+    };
+    session.tell_apart(game(0, 1))?;
+    session.save()?;
+    drop(session);
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    assert!(session.recall(id, home(0, 1)).is_err());
+    session.save()?;
+    let homes = session.collection().boxes[0].slots.iter().flatten().count();
+    let left = table.held("fourth")?[0]
+        .iter()
+        .filter(|x| !x.is_empty())
+        .count();
+    assert_eq!(homes + left, 2, "two creatures became three");
+    Ok(())
+}
+
+#[test]
+fn a_creature_is_known_next_to_the_one_it_was_told_from() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    session.save()?;
+    drop(session);
+    table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.tell_apart(game(0, 0))?;
+    session.exchange(home(0, 0), game(0, 1))?;
+    session.save()?;
+    drop(session);
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    assert!(
+        session.missing(0).is_empty(),
+        "the lent one is no longer recognised"
+    );
+    Ok(())
+}
+
+#[test]
+fn one_that_was_told_apart_and_changed_is_asked_about_again() -> Result {
+    let table = Table::new()?;
+    let fourth = lend(&table)?;
+    table.put("fourth", 4, &[["ana:5", "ana:8", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    session.tell_apart(game(0, 1))?;
+    session.save()?;
+    drop(session);
+    table.put("fourth", 4, &[["", "ana:9", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    assert_eq!(
+        session.missing(0).len(),
+        1,
+        "the other one is taken for the lent one"
+    );
+    Ok(())
+}
+
+#[test]
+fn one_of_two_that_were_lent_is_not_guessed() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:1", "ana:50", "", ""]])?;
+    let fourth = table.put("fourth", 4, &[["", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.open_game(&fourth)?;
+    session.exchange(game(0, 0), game(1, 0))?;
     session.exchange(game(0, 1), game(1, 1))?;
     session.save()?;
     drop(session);
-
-    table.put("fourth", 4, &[["", "ana:12", "", "ana:11"]])?;
+    // The second was trained and put back first; the other is along.
+    table.put("fourth", 4, &[["ana:60", "", "", ""]])?;
     let mut session = table.session()?;
     session.open_game(&fourth)?;
-    session.exchange(game(0, 3), home(0, 0))?;
-    let id = at_home(&session, 0).ok_or("the slot is empty")?;
-    assert_eq!(
-        text(&session.collection().entries[&id].visits["third"].copy),
-        "ana:1"
-    );
-    assert_eq!(original(&session, id), "ana:11");
+    assert_eq!(session.missing(0).len(), 2, "guessed between two lent");
     Ok(())
 }
 

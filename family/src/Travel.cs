@@ -125,9 +125,10 @@ internal static class Travel
             before = Raise(before, after.Format).Creature;
         if (before.Format != after.Format)
             throw new RequestException("the second state of the creature is of an older generation");
-        // Nothing is known of what is in an egg. Once hatched, it is the creature that the game made of it.
+        // Nothing is known of what is in an egg. Once hatched, it is the creature that the game made of it, unless it
+        // already hatched elsewhere.
         if (before.IsEgg && !after.IsEgg)
-            return new Return(after.Clone(), [], false, 0, false);
+            return new Return(after.Clone(), [], false, 0, Earlier: !onto.IsEgg);
         var (result, leftItem) = (onto.Clone(), 0);
         if (after.Species != before.Species)
         {
