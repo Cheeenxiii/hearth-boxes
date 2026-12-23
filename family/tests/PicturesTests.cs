@@ -35,9 +35,48 @@ public sealed class PicturesTests : IDisposable
         Extract(MadeUpGame.DualScreen(code, archive, isBackwards, [Red, White], [White, Red]));
 
         AssertDrawn("25-0.png", [0, 0, 0, 0, 0, 1], [2, 0, 0, 0, 0, 0]);
-        Assert.Equal([0xFF, 0, 0, 0xFF, 0xFF, 0xFF], Colours("493-0.png")[3..9]);
-        Assert.Equal([0xFF, 0xFF, 0xFF, 0xFF, 0, 0], Colours("493-0-shiny.png")[3..9]);
-        Assert.Equal(code == "CPU", File.Exists(Path.Combine(folder, "479-5.png")));
+        Assert.Equal([0xFF, 0, 0, 0xFF, 0xFF, 0xFF], Colours("491-0.png")[3..9]);
+        Assert.Equal([0xFF, 0xFF, 0xFF, 0xFF, 0, 0], Colours("491-0-shiny.png")[3..9]);
+    }
+
+    [Theory]
+    [InlineData("201-27", 63, 156, 157)]
+    [InlineData("351-3", 71, 161, 165)]
+    [InlineData("386-0", 1, 154, 155)]
+    [InlineData("413-2", 83, 176, 177)]
+    [InlineData("421-0", 94, 186, 188)]
+    [InlineData("421-1", 95, 187, 189)]
+    [InlineData("479-5", 149, 242, 243)]
+    [InlineData("493-17", 131, 224, 225)]
+    public void PlatinumKeepsTheFormsApart(string name, int sheet, int colours, int shiny)
+    {
+        Extract(MadeUpGame.DualScreen("CPU", "poketool/pokegra/pl_pokegra.narc", isBackwards: false, [Red], [White]));
+
+        var (width, pixels) = Read($"{name}.png");
+        Assert.Equal(sheet, pixels[2 * 4 * width] | (pixels[(2 * 4 * width) + 4] << 4));
+        Assert.Equal(Levels(colours), Colours($"{name}.png")[3..6]);
+        Assert.Equal(Levels(shiny), Colours($"{name}-shiny.png")[3..6]);
+    }
+
+    [Fact]
+    public void AFormThatIsNotKnownHasNoPicture()
+    {
+        Extract(MadeUpGame.DualScreen("ADA", "poketool/pokegra/pokegra.narc", isBackwards: true, [Red], [White]));
+
+        Assert.True(File.Exists(Path.Combine(folder, "420-0.png")));
+        Assert.False(File.Exists(Path.Combine(folder, "421-0.png")));
+    }
+
+    [Fact]
+    public void ADamagedGameLeavesNothing()
+    {
+        var game = MadeUpGame.Advance([Red], [White]);
+        // The last creature has nothing that the console can decompress.
+        game.AsSpan(0x1000 + (8 * 439), 4).Clear();
+        game[0x1000 + (8 * 439) + 3] = 0x08;
+
+        Assert.Throws<RequestException>(() => Extract(game));
+        Assert.Empty(Directory.GetFiles(folder, "*.png"));
     }
 
     [Fact]
@@ -71,6 +110,9 @@ public sealed class PicturesTests : IDisposable
         lines.CopyTo(content);
         return (width, [.. content.ToArray().Where((_, at) => at % (width + 1) != 0)]);
     }
+
+    /// <summary>The three bytes of a colour of the console.</summary>
+    private static byte[] Levels(int colour) => [.. new[] { colour, colour >> 5, colour >> 10 }.Select(level => (byte)((level & 31) * 255 / 31))];
 
     private byte[] Colours(string name) => Section(name, "PLTE");
 

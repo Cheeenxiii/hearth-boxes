@@ -50,7 +50,7 @@ internal static class Archive
 {
     private const int HeaderLength = 16;
 
-    public static byte[][] Open(byte[] archive)
+    public static ReadOnlyMemory<byte>[] Open(byte[] archive)
     {
         if (!archive.AsSpan().StartsWith("NARC"u8))
             throw new RequestException("a file of the game is not an archive");
@@ -61,7 +61,7 @@ internal static class Archive
             .. Enumerable.Range(0, Word(archive, HeaderLength + 8)).Select(index =>
             {
                 var place = HeaderLength + 12 + (8 * index);
-                return archive[(contents + Word(archive, place))..(contents + Word(archive, place + 4))];
+                return new ReadOnlyMemory<byte>(archive)[(contents + Word(archive, place))..(contents + Word(archive, place + 4))];
             }),
         ];
     }

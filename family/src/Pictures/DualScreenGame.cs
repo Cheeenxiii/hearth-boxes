@@ -23,19 +23,20 @@ internal static class DualScreenGame
         return Encoding.ASCII.GetString(game, 0x0C, 3) switch
         {
             "ADA" or "APA" => Portraits(game, "poketool/pokegra/pokegra.narc", isBackwards: true),
-            "CPU" => Portraits(game, "poketool/pokegra/pl_pokegra.narc").Concat(PlatinumForms.Read(game)),
+            "CPU" => Portraits(game, "poketool/pokegra/pl_pokegra.narc").Concat(CreaturesWithForms.ReadPlatinum(game)),
             "IPK" or "IPG" => Portraits(game, "a/0/0/4"),
             _ => null,
         };
     }
 
     /// <summary>The picture that a sheet and its colours make.</summary>
-    public static Picture Picture(byte[] sheet, byte[] colours, bool isBackwards = false)
+    public static Picture Picture(ReadOnlyMemory<byte> sheetFile, ReadOnlyMemory<byte> coloursFile, bool isBackwards = false)
     {
+        ReadOnlySpan<byte> sheet = sheetFile.Span, colours = coloursFile.Span;
         var words = new ushort[SheetWords];
         var at = Content(sheet, "RAHC"u8, 20);
         for (var index = 0; index < words.Length; index++)
-            words[index] = BinaryPrimitives.ReadUInt16LittleEndian(sheet.AsSpan(at + (2 * index)));
+            words[index] = BinaryPrimitives.ReadUInt16LittleEndian(sheet[(at + (2 * index))..]);
         Decipher(words, isBackwards);
         var pixels = new byte[Side * Side];
         for (var pixel = 0; pixel < pixels.Length; pixel++)
@@ -44,8 +45,10 @@ internal static class DualScreenGame
             pixels[pixel] = (byte)(words[((y * SheetWidth) + x) / 4] >> (x % 4 * 4) & 15);
         }
         at = Content(colours, "TTLP"u8, 12);
-        return new Picture(Side, Side, pixels,
-            [.. Enumerable.Range(0, 16).Select(index => BinaryPrimitives.ReadUInt16LittleEndian(colours.AsSpan(at + (2 * index))))]);
+        var palette = new ushort[16];
+        for (var index = 0; index < palette.Length; index++)
+            palette[index] = BinaryPrimitives.ReadUInt16LittleEndian(colours[(at + (2 * index))..]);
+        return new Picture(Side, Side, pixels, palette);
     }
 
     private static IEnumerable<Portrait> Portraits(byte[] game, string archive, bool isBackwards = false)
@@ -53,6 +56,8 @@ internal static class DualScreenGame
         var files = Archive.Open(CardFiles.Read(game, archive));
         for (var number = 1; number <= (int)Species.Arceus; number++)
         {
+            if (CreaturesWithForms.Has(number))
+                continue;
             var of = files.AsSpan(number * FilesEach, FilesEach);
             // A creature that is always female only has that one.
             var sheet = of[MaleFront].Length > 0 ? of[MaleFront] : of[FemaleFront];
@@ -81,11 +86,11 @@ internal static class DualScreenGame
     }
 
     /// <summary>Where the content of a section starts. Its header says it, from the end of its name and length.</summary>
-    private static int Content(byte[] file, ReadOnlySpan<byte> section, int offsetAt)
+    private static int Content(ReadOnlySpan<byte> file, ReadOnlySpan<byte> section, int offsetAt)
     {
-        var at = file.AsSpan().IndexOf(section);
+        var at = file.IndexOf(section);
         if (at < 0)
             throw new RequestException("a picture is not laid out as expected");
-        return at + 8 + BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(at + 8 + offsetAt));
+        return at + 8 + BinaryPrimitives.ReadInt32LittleEndian(file[(at + 8 + offsetAt)..]);
     }
 }

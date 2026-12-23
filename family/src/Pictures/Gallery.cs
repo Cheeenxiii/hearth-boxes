@@ -17,13 +17,11 @@ internal static class Gallery
         var bytes = File.ReadAllBytes(game);
         var portraits = AdvanceGame.Read(bytes) ?? DualScreenGame.Read(bytes)
             ?? throw new RequestException("this file is not a game that pictures are read from");
+        // Nothing is written of a game that turns out to be damaged.
+        var files = portraits.Select(portrait => (portrait.FileName, portrait.Picture.Trimmed().Enlarged(Enlargement).ToPng())).ToArray();
         Directory.CreateDirectory(folder);
-        var count = 0;
-        foreach (var portrait in portraits)
-        {
-            File.WriteAllBytes(Path.Combine(folder, portrait.FileName), portrait.Picture.Trimmed().Enlarged(Enlargement).ToPng());
-            count++;
-        }
-        return count;
+        foreach (var (name, png) in files)
+            File.WriteAllBytes(Path.Combine(folder, name), png);
+        return files.Length;
     }
 }

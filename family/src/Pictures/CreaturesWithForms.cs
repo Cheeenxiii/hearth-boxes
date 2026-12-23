@@ -2,8 +2,11 @@ using PKHeX.Core;
 
 namespace Hearth.Boxes.Family.Pictures;
 
-/// <summary>The other looks of the creatures of Platinum that have several, which are in an archive of their own.</summary>
-internal static class PlatinumForms
+/// <summary>
+/// The creatures of generation 4 that have several forms. Their games keep them in an archive of their own, whose layout
+/// is only known for Platinum, and leave outdated pictures of them among the others.
+/// </summary>
+internal static class CreaturesWithForms
 {
     /// <summary>Where the forms of a creature are in the archive: the first one, and from one to the next.</summary>
     private sealed record Series(Species Species, int Forms, int Sheet, int SheetStep, int Colours, int ColoursStep, int Shiny);
@@ -24,12 +27,14 @@ internal static class PlatinumForms
         new(Species.Giratina, 2, 151, 2, 244, 2, 1),
     ];
 
-    public static IEnumerable<Portrait> Read(byte[] game)
+    public static bool Has(int number) => All.Any(series => (int)series.Species == number);
+
+    public static IEnumerable<Portrait> ReadPlatinum(byte[] game)
     {
         var files = Archive.Open(CardFiles.Read(game, "poketool/pokegra/pl_otherpoke.narc"));
         foreach (var series in All)
         {
-            for (var form = 1; form < series.Forms; form++)
+            for (var form = 0; form < series.Forms; form++)
             {
                 var sheet = files[series.Sheet + (form * series.SheetStep)];
                 var colours = series.Colours + (form * series.ColoursStep);

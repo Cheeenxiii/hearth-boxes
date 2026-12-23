@@ -37,7 +37,8 @@ internal static class MadeUpGame
         // Every other creature only has the picture of a female.
         var creatures = Enumerable.Range(0, CreaturesInArchive).SelectMany(number =>
             new[] { [], [], number % 2 == 0 ? sheet : [], number % 2 == 0 ? [] : sheet, plain, shiny });
-        var forms = Enumerable.Range(0, 248).Select(index => index < 154 ? sheet : plain);
+        // Each sheet and each palette holds its place.
+        var forms = Enumerable.Range(0, 248).Select(index => index < 154 ? Sheet(isBackwards: false, mark: index) : Colours([(ushort)index]));
         return Card(code, [(archive, Archive([.. creatures])), ("poketool/pokegra/pl_otherpoke.narc", Archive([.. forms]))]);
     }
 
@@ -56,12 +57,14 @@ internal static class MadeUpGame
         return palette;
     }
 
-    private static byte[] Sheet(bool isBackwards)
+    /// <param name="mark">What the first two pixels of the third line hold.</param>
+    private static byte[] Sheet(bool isBackwards, int mark = 0)
     {
         const int width = 160, words = width * 80 / 4;
         var content = new ushort[words];
         content[1] = 0x0010;
         content[width / 4] = 0x0002;
+        content[2 * width / 4] = (ushort)mark;
         // The first word, or the last one, is empty: once ciphered it is the key.
         uint key = 0x1234;
         var order = Enumerable.Range(0, words);
