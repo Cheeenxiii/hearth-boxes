@@ -1,0 +1,338 @@
+//! What the screens draw, described to QML from the state of the desk.
+
+use std::path::Path;
+use std::time::UNIX_EPOCH;
+
+use cxx_qt_lib::QUrl;
+
+use crate::bridge::described::Described;
+use crate::desk::{Cell, Choice, Desk, Hand, Note, Over, Side};
+use crate::family::{Description, Refusal};
+use crate::gallery::Gallery;
+use crate::keeper::{Answer, Failure, Found, Question};
+use crate::session::{Blocked, BoxPlace, Place};
+use crate::shelf;
+use crate::shown::{Passage, Shown, ShownBox, ShownSlot, Trip};
+
+pub struct View<'a> {
+    pub desk: &'a Desk,
+    pub gallery: &'a Gallery,
+}
+
+impl View<'_> {
+    /// `folder`, the names of those `inside`, and the `focus`, 0 for the folder itself.
+    pub fn folders(&self) -> Described {
+        let folders = self.desk.folders();
+        let names: Vec<_> = folders.inside.iter().map(|it| shelf::name_of(it)).collect();
+        Described::default()
+            .text("folder", &folders.folder.to_string_lossy())
+            .texts("inside", &names)
+            .number("focus", folders.focus)
+    }
+
+    /// The saves as `found`, the `focus`, the `folder` where they are, and how many creatures the
+    /// player has, `count`, and changes that are not saved, `changes`.
+    pub fn games(&self) -> Described {
+        let games = self.desk.games();
+        let shown = self.desk.shown();
+        let folder = self.desk.folder().map(|it| shelf::name_of(it));
+        Described::default()
+            .list("found", games.found.iter().map(found))
+            .number("focus", games.focus)
+            .text("folder", &folder.unwrap_or_default())
+            .number("count", shown.count)
+            .number("changes", shown.changes)
+    }
+
+    /// The box that a side shows: its `name`, `index`, how many `boxes` there are, the `game`, if
+    /// any, and its `slots`.
+    pub fn side(&self, side: Side) -> Described {
+        let (boxes, shown) = (self.desk.boxes(), self.desk.shown());
+        let within = boxes.within(side);
+        let Some(one) = shown.box_at(within) else {
+            return Described::default().list("slots", []).number("boxes", 0);
+        };
+        let places = (0..one.slots.len()).map(|slot| Place { within, slot });
+        self.named(within)
+            .number("boxes", boxes_of(within, shown).len())
+            .number("held", one.count())
+            .list("slots", places.map(|place| self.slot(place)))
+    }
+
+    /// The `name`, the `index` and the `game` of a box.
+    fn named(&self, within: BoxPlace) -> Described {
+        let shown = self.desk.shown();
+        let (index, game) = match within {
+            BoxPlace::Home(index) => (index, None),
+            BoxPlace::Game(game, index) => (index, shown.games.get(game)),
+        };
+        let one = shown.box_at(within);
+        Described::default()
+            .text("name", one.map_or("", |one| &one.name))
+            .number("index", index)
+            .number("held", one.map_or(0, ShownBox::count))
+            .number("size", one.map_or(0, |one| one.slots.len()))
+            .text_if("game", game.map(|game| game.game.as_str()))
+            .with("damaged", &game.is_some_and(|game| game.is_damaged))
+    }
+
+    /// Whether it is `held` or `unreadable`, and what [`Self::creature`] tells. One that is carried
+    /// is `away`.
+    fn slot(&self, place: Place) -> Described {
+        match self.desk.shown().slot(place) {
+            None | Some(ShownSlot::Empty) => Described::default(),
+            Some(ShownSlot::Unreadable) => Described::default().with("unreadable", &true),
+            Some(ShownSlot::Held(creature)) => self
+                .creature(&creature.description)
+                .with("held", &true)
+                .with("twin", &creature.is_twin)
+                .with("away", &self.desk.boxes().carries(place)),
+        }
+    }
+
+    /// The `name`, the `level` and the `picture`, if there is one.
+    fn creature(&self, one: &Description) -> Described {
+        let picture = if one.egg {
+            None
+        } else {
+            self.gallery.picture(one.number, one.form, one.shiny)
+        };
+        Described::default()
+            .text("name", one.name())
+            .with("level", &one.level)
+            .with("egg", &one.egg)
+            .with("shiny", &one.shiny)
+            .text_if("picture", picture.map(|it| address(&it)).as_deref())
+    }
+
+    /// Where the cursor is and what it does: the `side`, whether the `banner` has the focus, the
+    /// `frame`, whether it is `framing`, what is `carried`, and what the strip tells: `about` a
+    /// creature, a `note`, or the boxes `before` and `after`.
+    pub fn boxes(&self) -> Described {
+        let (boxes, shown) = (self.desk.boxes(), self.desk.shown());
+        let (corner, size) = boxes.frame();
+        let frame = cell(corner)
+            .number("rows", size.rows)
+            .number("columns", size.columns);
+        let mut described = Described::default()
+            .with("atGame", &(boxes.side() == Side::Game))
+            .with("banner", &boxes.banner())
+            .with("framing", &matches!(boxes.hand(), Hand::Framing(_)))
+            .object("frame", frame)
+            .number("changes", shown.changes)
+            .number("count", shown.count);
+        if let Hand::Carrying(carried) = boxes.hand() {
+            let creatures = carried.each().filter_map(|(place, at)| {
+                let creature = &shown.held(place)?.description;
+                let refusal = boxes.refusal(place).map(reason);
+                let creature = self.creature(creature).object("at", cell(at));
+                Some(creature.text_if("refusal", refusal))
+            });
+            described = described
+                .list("carried", creatures)
+                .object("from", self.named(carried.from));
+        } else if let Some(creature) = shown.held(boxes.place()) {
+            let about = self
+                .about(&creature.description)
+                .with("twin", &creature.is_twin);
+            described = described.object(
+                "about",
+                match boxes.passage(boxes.place()) {
+                    Some(passage) => about.object("passage", tell(passage)),
+                    None => about,
+                },
+            );
+        } else if matches!(shown.slot(boxes.place()), Some(ShownSlot::Unreadable)) {
+            described = described.with("unreadable", &true);
+        }
+        if let Some(Note::Stayed(names, blocked)) = boxes.note() {
+            let note = Described::default()
+                .texts("names", names)
+                .text("reason", reason(*blocked));
+            described = described.object("note", note);
+        }
+        let within = boxes.within(boxes.side());
+        let count = boxes_of(within, shown).len();
+        if count > 1 {
+            described = described
+                .object("before", self.named(beside(within, count - 1, count)))
+                .object("after", self.named(beside(within, 1, count)));
+        }
+        described
+    }
+
+    /// What [`Self::creature`] tells, and all that the player reads about it.
+    fn about(&self, one: &Description) -> Described {
+        let mut stats = cxx_qt_lib::QList::<i32>::default();
+        for stat in &one.stats {
+            stats.append(i32::try_from(*stat).unwrap_or(i32::MAX));
+        }
+        self.creature(one)
+            .text("species", &one.species)
+            .texts("types", &one.types)
+            .texts("moves", &one.moves)
+            .with("stats", &stats)
+            .text_if("nature", one.nature.as_deref())
+            .text_if("ability", one.ability.as_deref())
+    }
+
+    /// The `trips`, and that and the `button` that have the focus.
+    pub fn review(&self) -> Described {
+        let (review, shown) = (self.desk.review(), self.desk.shown());
+        let button = review.button.and_then(|button| i32::try_from(button).ok());
+        Described::default()
+            .list("trips", shown.trips.iter().map(|trip| self.trip(trip)))
+            .number("trip", review.trip)
+            .with("button", &button.unwrap_or(-1))
+    }
+
+    /// Those that arrived, as `trips`, and the names of the saves that wait to be back, as
+    /// `waiting`.
+    pub fn done(&self) -> Described {
+        let done = self.desk.done();
+        let waiting: Vec<_> = done.waiting.iter().map(|it| shelf::name_of(it)).collect();
+        Described::default()
+            .list("trips", done.trips.iter().map(|trip| self.trip(trip)))
+            .texts("waiting", &waiting)
+    }
+
+    fn trip(&self, trip: &Trip) -> Described {
+        let game = trip.to.and_then(|game| self.desk.shown().games.get(game));
+        self.creature(&trip.description)
+            .text_if("game", game.map(|game| game.game.as_str()))
+            .texts("moves", &trip.moves)
+            .texts("waitingMoves", &trip.waiting_moves)
+            .text_if("waitingItem", trip.waiting_item.as_deref())
+            .with("abilityChanges", &trip.ability_changes)
+    }
+
+    /// The creature of the game, the `question` about it, the `answers` and the `focus`.
+    pub fn asking(&self) -> Described {
+        let Some(asking) = self.desk.asking() else {
+            return Described::default().texts("answers", []);
+        };
+        let answers = self.desk.answers();
+        let answers: Vec<_> = answers
+            .iter()
+            .map(|answer| {
+                let name = match answer {
+                    Some(Answer::KeepMine) => "mine",
+                    Some(Answer::KeepTheirs) => "theirs",
+                    Some(Answer::Another) => "another",
+                    None => "later",
+                };
+                name.to_owned()
+            })
+            .collect();
+        self.about(&asking.creature)
+            .text("game", &asking.game)
+            .with("isTwin", &(asking.question == Question::Twin))
+            .texts("answers", &answers)
+            .number("focus", asking.focus)
+    }
+
+    /// The names of the options.
+    pub fn choices(&self) -> Vec<&'static str> {
+        let choices = self.desk.choices().into_iter();
+        choices
+            .map(|choice| match choice {
+                Choice::TakeSeveral => "several",
+                Choice::Undo => "undo",
+                Choice::ChangeFolder => "folder",
+            })
+            .collect()
+    }
+}
+
+fn boxes_of(within: BoxPlace, shown: &Shown) -> &[ShownBox] {
+    match within {
+        BoxPlace::Home(_) => &shown.home,
+        BoxPlace::Game(game, _) => shown.games.get(game).map_or(&[], |game| &game.boxes),
+    }
+}
+
+/// The box that comes some boxes after this one, among `count`.
+fn beside(within: BoxPlace, after: usize, count: usize) -> BoxPlace {
+    match within {
+        BoxPlace::Home(index) => BoxPlace::Home((index + after) % count),
+        BoxPlace::Game(game, index) => BoxPlace::Game(game, (index + after) % count),
+    }
+}
+
+fn cell(cell: Cell) -> Described {
+    Described::default()
+        .number("row", cell.row)
+        .number("column", cell.column)
+}
+
+/// The address of a file, as the view reads it.
+fn address(file: &Path) -> String {
+    let file = file.to_string_lossy();
+    QUrl::from_local_file(&file.as_ref().into()).to_string()
+}
+
+fn found(found: &Found) -> Described {
+    let modified = found
+        .modified
+        .and_then(|it| it.duration_since(UNIX_EPOCH).ok());
+    let described = Described::default()
+        .text("game", &found.game)
+        .text("trainer", &found.trainer)
+        .text("file", &found.file_name())
+        .with("minutes", &found.played_minutes)
+        .with("seen", &found.seen)
+        .number("boxes", found.boxes)
+        .number("creatures", found.creatures)
+        .number("free", found.free)
+        .with("damaged", &found.is_damaged);
+    match modified {
+        // In milliseconds, as a `Date`.
+        Some(time) => described.with("modified", &(time.as_secs_f64() * 1000.0)),
+        None => described,
+    }
+}
+
+/// How many `moves` stay, whether the `item` does, or the `refusal`.
+fn tell(passage: &Passage) -> Described {
+    match passage {
+        Ok(cost) => Described::default()
+            .number("moves", cost.moves)
+            .with("item", &cost.item_stays),
+        Err(blocked) => Described::default().text("refusal", reason(*blocked)),
+    }
+}
+
+/// The names that `Words.qml` puts into words.
+fn reason(blocked: Blocked) -> &'static str {
+    match blocked {
+        Blocked::Nowhere => "nowhere",
+        Blocked::Damaged => "damaged",
+        Blocked::Unreadable => "unreadable",
+        Blocked::Twin(_) => "twin",
+        Blocked::Earlier(_) => "earlier",
+        Blocked::Lent => "lent",
+        Blocked::Refused(refusal) => match refusal {
+            Refusal::Unknown => "unknown",
+            Refusal::Egg => "egg",
+            Refusal::Alphabet => "alphabet",
+            Refusal::Generation => "generation",
+            Refusal::Look => "look",
+        },
+    }
+}
+
+pub fn failure(over: Option<Over>) -> &'static str {
+    let Some(Over::Failed(failure)) = over else {
+        return if over == Some(Over::GivenUp) {
+            "changed"
+        } else {
+            ""
+        };
+    };
+    match failure {
+        Failure::Folder => "folder",
+        Failure::Game => "game",
+        Failure::AlreadyOpen => "open",
+        Failure::Other => "other",
+    }
+}

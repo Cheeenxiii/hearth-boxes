@@ -1,6 +1,15 @@
 //! Keeps the creatures of several games in one place, and takes them from one game to another.
 
+pub mod bridge;
 pub mod collection;
+pub mod desk;
 pub mod family;
+pub mod files;
+pub mod gallery;
+pub mod icons;
+pub mod keeper;
 pub mod session;
+pub mod shelf;
+pub mod shown;
+pub mod table;
 pub mod vault;

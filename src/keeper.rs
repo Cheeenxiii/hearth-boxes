@@ -1,0 +1,312 @@
+//! Does what the screens ask, one order at a time: it has the session, whose files and family of
+//! games can take longer than a frame.
+
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+use std::{fs, io};
+
+use tracing::{error, info, warn};
+
+use crate::family::{Book, Bytes, Family, Request};
+use crate::session::{self, IfEarlier, Place, Session, Stayed};
+use crate::shelf::{self, Shelf};
+use crate::shown::{Cost, Passage, Shown, Trip};
+use crate::vault;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Order {
+    /// Finds the saves of a folder.
+    Look(PathBuf),
+    /// Shows the boxes of a save.
+    Open(PathBuf),
+    /// Exchanges slots two by two, in this order and as one change.
+    Move(Vec<(Place, Place)>),
+    /// Tells whether creatures can go to a game.
+    Try {
+        from: Vec<Place>,
+        game: usize,
+    },
+    Settle(Settle),
+    Undo,
+    Save,
+}
+
+/// What the player says of a creature of a game that they also have, or had later.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Settle {
+    pub place: Place,
+    pub question: Question,
+    pub answer: Answer,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Question {
+    /// It is in the boxes of the player too.
+    Twin,
+    /// It is from before it was seen last, and goes there.
+    Earlier { to: Place },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    KeepMine,
+    KeepTheirs,
+    /// They are two creatures.
+    Another,
+}
+
+#[derive(Debug)]
+pub enum Report {
+    Found {
+        saves: Vec<Found>,
+        /// The games of the folder, for their pictures.
+        games: Vec<PathBuf>,
+        shown: Shown,
+    },
+    Opened {
+        game: usize,
+        shown: Shown,
+    },
+    Changed {
+        shown: Shown,
+        stayed: Vec<Stayed>,
+    },
+    Tried {
+        game: usize,
+        passages: Vec<(Place, Passage)>,
+    },
+    Saved {
+        shown: Shown,
+        trips: Vec<Trip>,
+        /// The saves that are out of reach.
+        waiting: Vec<PathBuf>,
+    },
+    /// A save was written by something else since it was read: nothing is saved, the changes are
+    /// given up and the games closed.
+    GivenUp(Shown),
+    Failed(Failure),
+}
+
+/// What the player can do something about, or not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// The folder cannot be read.
+    Folder,
+    /// The save cannot be read.
+    Game,
+    /// Another copy of this playthrough is open.
+    AlreadyOpen,
+    Other,
+}
+
+/// A save of the folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Found {
+    pub path: PathBuf,
+    pub modified: Option<SystemTime>,
+    pub game: String,
+    pub trainer: String,
+    pub played_minutes: u32,
+    pub seen: u32,
+    pub boxes: usize,
+    pub creatures: usize,
+    pub free: usize,
+    /// It can be shown and not written.
+    pub is_damaged: bool,
+}
+
+pub struct Keeper<F> {
+    session: Session<F>,
+    language: String,
+    /// Reads what the session does not have.
+    family: F,
+}
+
+impl<F: Family> Keeper<F> {
+    /// `family` is another program than that of the session.
+    pub fn new(session: Session<F>, family: F, language: impl Into<String>) -> Self {
+        Self {
+            session,
+            language: language.into(),
+            family,
+        }
+    }
+
+    pub fn obey(&mut self, order: Order) -> Report {
+        let done = match order {
+            Order::Look(folder) => self.look(&folder),
+            Order::Open(path) => return self.open(&path),
+            Order::Try { from, game } => self.try_passages(&from, game),
+            Order::Move(moves) => self
+                .session
+                .exchange_all(&moves)
+                .and_then(|stayed| self.changed(stayed)),
+            Order::Settle(settle) => self.settle(settle),
+            Order::Undo => {
+                self.session.undo();
+                self.changed(Vec::new())
+            }
+            Order::Save => self.save(),
+        };
+        let done = match done {
+            Err(session::Error::Vault(vault::Error::Changed(save))) => {
+                warn!(save = %save.display(), "something else wrote a save");
+                self.session.close_games();
+                Shown::of(&mut self.session).map(Report::GivenUp)
+            }
+            done => done,
+        };
+        done.unwrap_or_else(|error| {
+            error!(%error, "an order failed");
+            Report::Failed(Failure::Other)
+        })
+    }
+
+    fn look(&mut self, folder: &Path) -> Result<Report, session::Error> {
+        let shelf = match Shelf::of(folder) {
+            Ok(shelf) => shelf,
+            Err(error) => {
+                warn!(%error, "the folder cannot be read");
+                return Ok(Report::Failed(Failure::Folder));
+            }
+        };
+        let saves = shelf.saves.into_iter();
+        Ok(Report::Found {
+            saves: saves.filter_map(|path| self.summary(path)).collect(),
+            games: shelf.games,
+            shown: Shown::of(&mut self.session)?,
+        })
+    }
+
+    fn summary(&mut self, path: PathBuf) -> Option<Found> {
+        let read = || -> io::Result<_> {
+            let modified = fs::metadata(&path)?.modified().ok();
+            Ok((Bytes(fs::read(&path)?), modified))
+        };
+        let (save, modified) = read()
+            .inspect_err(|error| warn!(%error, "a save cannot be read"))
+            .ok()?;
+        let request = Request::Open {
+            save: &save,
+            language: &self.language,
+        };
+        match self.family.ask(&request) {
+            Ok(answer) => Some(Found::of(path, modified, &answer.book?)),
+            Err(error) => {
+                info!(%error, save = %path.display(), "not a save of these games");
+                None
+            }
+        }
+    }
+
+    fn open(&mut self, path: &Path) -> Report {
+        // The save may have been played since it was read.
+        if self.session.changes() == 0 {
+            self.session.close_games();
+        }
+        let known = path.canonicalize().ok().and_then(|path| {
+            let mut games = self.session.games().iter();
+            games.position(|game| game.path == path)
+        });
+        let opened = known.map_or_else(|| self.session.open_game(path), Ok);
+        let shown = opened.and_then(|game| Ok((game, Shown::of(&mut self.session)?)));
+        shown.map_or_else(
+            |error| {
+                warn!(%error, "the save does not open");
+                Report::Failed(match error {
+                    session::Error::AlreadyOpen => Failure::AlreadyOpen,
+                    _ => Failure::Game,
+                })
+            },
+            |(game, shown)| Report::Opened { game, shown },
+        )
+    }
+
+    fn try_passages(&mut self, from: &[Place], game: usize) -> Result<Report, session::Error> {
+        let mut passages = Vec::new();
+        for place in from {
+            let passage = match self.session.try_departure(*place, game) {
+                Ok(departure) => Ok(departure.map_or_else(Cost::default, |departure| Cost {
+                    moves: departure.lost_moves.len(),
+                    item_stays: departure.item_stays,
+                })),
+                Err(session::Error::Blocked(blocked)) => Err(blocked),
+                Err(error) => return Err(error),
+            };
+            passages.push((*place, passage));
+        }
+        Ok(Report::Tried { game, passages })
+    }
+
+    fn settle(&mut self, settle: Settle) -> Result<Report, session::Error> {
+        let Settle {
+            place,
+            question,
+            answer,
+        } = settle;
+        let kept = match answer {
+            Answer::KeepMine => IfEarlier::KeepOriginal,
+            Answer::KeepTheirs | Answer::Another => IfEarlier::TakeEarlier,
+        };
+        let settled = match question {
+            Question::Twin if answer == Answer::Another => self.session.tell_apart(place),
+            Question::Twin => self.session.settle_twin(place, kept),
+            Question::Earlier { to } => self.session.as_one(|session| {
+                session.settle_earlier(place, kept)?;
+                session.exchange(place, to)
+            }),
+        };
+        match settled {
+            Ok(()) => self.changed(Vec::new()),
+            Err(session::Error::Blocked(why)) => {
+                let to = match question {
+                    Question::Twin => place,
+                    Question::Earlier { to } => to,
+                };
+                self.changed(vec![Stayed { at: place, to, why }])
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    fn save(&mut self) -> Result<Report, session::Error> {
+        let trips = Shown::of(&mut self.session)?.trips;
+        let waiting = self.session.save()?;
+        Ok(Report::Saved {
+            shown: Shown::of(&mut self.session)?,
+            trips,
+            waiting,
+        })
+    }
+
+    fn changed(&mut self, stayed: Vec<Stayed>) -> Result<Report, session::Error> {
+        Ok(Report::Changed {
+            shown: Shown::of(&mut self.session)?,
+            stayed,
+        })
+    }
+}
+
+impl Found {
+    fn of(path: PathBuf, modified: Option<SystemTime>, book: &Book) -> Self {
+        let slots = book.boxes.iter().flat_map(|one| &one.slots);
+        let creatures = slots.clone().filter(|slot| slot.is_some()).count();
+        Self {
+            path,
+            modified,
+            game: book.game.clone(),
+            trainer: book.trainer.clone(),
+            played_minutes: book.played_minutes,
+            seen: book.seen,
+            boxes: book.boxes.len(),
+            creatures,
+            free: slots.count() - creatures,
+            is_damaged: !book.intact,
+        }
+    }
+
+    /// What tells it from another playthrough of the same game.
+    pub fn file_name(&self) -> String {
+        shelf::name_of(&self.path)
+    }
+}

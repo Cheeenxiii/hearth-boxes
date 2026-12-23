@@ -1,6 +1,6 @@
 //! The boxes of the player and those of their games side by side, until all is written at once.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 use std::path::{Path, PathBuf};
 
@@ -58,7 +58,7 @@ pub enum BoxPlace {
     Game(usize, usize),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Place {
     pub within: BoxPlace,
     pub slot: usize,
@@ -128,6 +128,30 @@ pub enum Journey {
     },
 }
 
+/// A creature that could not leave its slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stayed {
+    /// Where it is now: a list may have closed up.
+    pub at: Place,
+    pub to: Place,
+    /// The one that would have taken its place can be the reason.
+    pub why: Blocked,
+}
+
+/// A creature that is not where the files have it.
+#[derive(Debug)]
+pub struct Arrival<'a> {
+    pub entry: EntryId,
+    pub at: ArrivedAt<'a>,
+}
+
+#[derive(Debug)]
+pub enum ArrivedAt<'a> {
+    Home,
+    /// The copy, in this game.
+    Game(usize, &'a Resident),
+}
+
 /// What a change replaced.
 struct Step {
     /// It is a part of the same change as the one before.
@@ -176,6 +200,8 @@ pub struct Session<F> {
     collection: Collection,
     games: Vec<Game>,
     descriptions: BTreeMap<EntryId, Description>,
+    /// The creatures that are in the boxes of the player on the disk.
+    written: BTreeSet<EntryId>,
     steps: Vec<Step>,
 }
 
@@ -191,6 +217,7 @@ impl<F: Family> Session<F> {
             family,
             vault,
             language: language.into(),
+            written: collection.at_home().collect(),
             collection,
             games: Vec::new(),
             descriptions: BTreeMap::new(),
@@ -248,6 +275,12 @@ impl<F: Family> Session<F> {
         Ok(self.games.len() - 1)
     }
 
+    /// Gives up what is not saved, and closes the games: their files may be written by others.
+    pub fn close_games(&mut self) {
+        while self.undo() {}
+        self.games.clear();
+    }
+
     /// What the player reads about a creature of theirs.
     pub fn describe(&mut self, id: EntryId) -> Result<&Description, Error> {
         let entry = self
@@ -284,26 +317,29 @@ impl<F: Family> Session<F> {
     /// Exchanges what two slots hold. The second one can be empty.
     pub fn exchange(&mut self, from: Place, to: Place) -> Result<(), Error> {
         match self.exchange_all(&[(from, to)])?.pop() {
-            Some((_, blocked)) => Err(Error::Blocked(blocked)),
+            Some(stayed) => Err(Error::Blocked(stayed.why)),
             None => Ok(()),
         }
     }
 
-    /// Exchanges slots two by two, in this order and as one change. Returns those that nothing could
-    /// leave, and why: the others are exchanged.
-    pub fn exchange_all(
-        &mut self,
-        moves: &[(Place, Place)],
-    ) -> Result<Vec<(Place, Blocked)>, Error> {
+    /// Exchanges slots two by two, in this order and as one change. Returns those that could not be:
+    /// the others are.
+    pub fn exchange_all(&mut self, moves: &[(Place, Place)]) -> Result<Vec<Stayed>, Error> {
         self.as_one(|session| {
-            let mut blocked = Vec::new();
+            let mut stayed = Vec::new();
             for (from, to) in moves {
                 match session.exchange_slots(*from, *to) {
                     Ok(()) => {}
-                    Err(Error::Blocked(why)) => blocked.push((*from, why)),
+                    Err(Error::Blocked(why)) => stayed.push((*from, *to, why)),
                     Err(error) => return Err(error),
                 }
             }
+            let stayed = stayed.into_iter().map(|(from, to, why)| Stayed {
+                at: session.once_settled(from),
+                to,
+                why,
+            });
+            let stayed = stayed.collect();
             // A list is only closed up at the end, or the slots that follow would hold other
             // creatures.
             for place in moves.iter().flat_map(|(from, to)| [from, to]) {
@@ -311,7 +347,7 @@ impl<F: Family> Session<F> {
                     session.settle(place.within);
                 }
             }
-            Ok(blocked)
+            Ok(stayed)
         })
     }
 
@@ -578,6 +614,34 @@ impl<F: Family> Session<F> {
         self.steps.iter().flat_map(|step| &step.journeys)
     }
 
+    /// The creatures that saving takes elsewhere.
+    pub fn arrivals(&self) -> Vec<Arrival<'_>> {
+        let home = self
+            .collection
+            .at_home()
+            .filter(|id| !self.written.contains(id));
+        let mut arrivals: Vec<_> = home
+            .map(|entry| Arrival {
+                entry,
+                at: ArrivedAt::Home,
+            })
+            .collect();
+        for (index, game) in self.games.iter().enumerate() {
+            for (_, resident) in residents(&game.boxes) {
+                let was_there = residents(&game.written).any(|(_, former)| {
+                    former.creature == resident.creature || former.entry == resident.entry
+                });
+                if let Some(entry) = resident.entry.filter(|_| !was_there) {
+                    arrivals.push(Arrival {
+                        entry,
+                        at: ArrivedAt::Game(index, resident),
+                    });
+                }
+            }
+        }
+        arrivals
+    }
+
     /// Writes the boxes of the player and the saves of the games, all or none. Returns the saves that
     /// are out of reach: they are written when they are back.
     pub fn save(&mut self) -> Result<Vec<PathBuf>, Error> {
@@ -611,6 +675,7 @@ impl<F: Family> Session<F> {
             game.bytes = save;
             game.written.clone_from(&game.boxes);
         }
+        self.written = self.collection.at_home().collect();
         self.steps.clear();
         Ok(waiting)
     }
@@ -946,12 +1011,25 @@ impl<F: Family> Session<F> {
         }
     }
 
+    /// Where [`Self::settle`] puts what a slot holds.
+    fn once_settled(&self, place: Place) -> Place {
+        match place.within {
+            BoxPlace::Game(game, index)
+                if self.check(place).is_ok() && self.games[game].keeps_lists() =>
+            {
+                let before = &self.games[game].boxes[index].slots[..place.slot];
+                let slot = before.iter().filter(|slot| **slot != Slot::Empty).count();
+                Place { slot, ..place }
+            }
+            _ => place,
+        }
+    }
+
     /// Leaves a box as its owner keeps it.
     fn settle(&mut self, within: BoxPlace) {
         match within {
             BoxPlace::Home(_) => self.collection.grow(),
-            // The first two generations keep a box as a list, without holes.
-            BoxPlace::Game(game, index) if self.games[game].book.generation <= 2 => {
+            BoxPlace::Game(game, index) if self.games[game].keeps_lists() => {
                 self.games[game].boxes[index]
                     .slots
                     .sort_by_key(|slot| *slot == Slot::Empty);
@@ -1022,6 +1100,11 @@ impl GameBox {
 }
 
 impl Game {
+    /// The first two generations keep a box as a list, without holes.
+    fn keeps_lists(&self) -> bool {
+        self.book.generation <= 2
+    }
+
     fn changed_boxes(&self) -> Vec<BoxContent> {
         self.boxes
             .iter()

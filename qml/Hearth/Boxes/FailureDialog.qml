@@ -1,0 +1,73 @@
+import QtQuick
+import Hearth.Design
+import Hearth.Boxes
+
+// Something could not be done, and nothing was lost.
+DialogLayer {
+    id: root
+
+    required property Desk desk
+
+    // Kept while the dialog fades out.
+    property string failure
+
+    function follow() {
+        if (shown)
+            failure = desk.failure;
+    }
+
+    shown: desk.over === Boxes.Failed
+    active: shown
+    buttonLabels: desk.buttonLabels
+    hints: []
+    onShownChanged: follow()
+
+    UiText {
+        width: parent.width
+        wrapMode: Text.Wrap
+        metrics: root.metrics
+        textStyle: UiText.Title
+        text: {
+            switch (root.failure) {
+            case "folder":
+                return qsTr("This folder can't be opened");
+            case "game":
+                return qsTr("This save can't be opened");
+            case "open":
+                return qsTr("This game is already open");
+            case "changed":
+                return qsTr("The game was played in the meantime");
+            default:
+                return qsTr("Something went wrong");
+            }
+        }
+    }
+
+    UiText {
+        width: parent.width
+        wrapMode: Text.Wrap
+        metrics: root.metrics
+        color: Tokens.textSecondary
+        text: {
+            switch (root.failure) {
+            case "folder":
+                return qsTr("It may be on a drive that is not there any more. Choose another one.");
+            case "game":
+                return qsTr("Its file is not one that this application knows. It was not touched.");
+            case "open":
+                return qsTr("Another file holds the same game. Save your changes there first.");
+            case "changed":
+                return qsTr("Its save is not the one that was opened, so nothing was written. Open it again to move your Pokémon.");
+            default:
+                return qsTr("Nothing was written. No Pokémon is lost.");
+            }
+        }
+    }
+
+    DialogButtons {
+        width: parent.width
+        metrics: root.metrics
+        labels: [qsTr("OK")]
+        focusIndex: 0
+    }
+}

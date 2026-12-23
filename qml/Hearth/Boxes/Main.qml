@@ -1,0 +1,157 @@
+import QtQuick
+import Hearth.Design
+import Hearth.Boxes
+
+// The page that is open, and what stands over it.
+Item {
+    id: root
+
+    required property Desk desk
+
+    readonly property Metrics metrics: Metrics {
+        viewHeight: root.height
+        // On a screen taller than 16:9, it is the width that counts.
+        uiScale: Math.min(1, root.width / root.height * 9 / 16)
+    }
+    readonly property bool covered: desk.over !== Boxes.NothingOver || desk.waiting === Boxes.Saving
+
+    // The keys stand for the buttons of a controller.
+    function button(key: int): int {
+        switch (key) {
+        case Qt.Key_Up:
+            return Boxes.Up;
+        case Qt.Key_Down:
+            return Boxes.Down;
+        case Qt.Key_Left:
+            return Boxes.Left;
+        case Qt.Key_Right:
+            return Boxes.Right;
+        case Qt.Key_Return:
+            return Boxes.Confirm;
+        case Qt.Key_Escape:
+            return Boxes.Back;
+        case Qt.Key_Tab:
+            return Boxes.Menu;
+        case Qt.Key_Space:
+            return Boxes.Action;
+        case Qt.Key_PageUp:
+            return Boxes.Previous;
+        case Qt.Key_PageDown:
+            return Boxes.Next;
+        default:
+            return -1;
+        }
+    }
+
+    focus: true
+    Keys.onPressed: event => {
+        const pressed = button(event.key);
+        if (pressed >= 0 && !event.isAutoRepeat)
+            desk.press(pressed);
+    }
+    Keys.onReleased: event => {
+        const released = button(event.key);
+        if (released >= 0 && !event.isAutoRepeat)
+            desk.release(released);
+    }
+
+    Connections {
+        target: root.desk
+
+        function onConfirmed() {
+            Motion.pressed();
+        }
+    }
+
+    FrameAnimation {
+        running: root.desk.ticking
+        onTriggered: root.desk.tick()
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: Tokens.bgBase
+    }
+
+    component Page: DeskPage {
+        required property int page
+
+        anchors.fill: parent
+        shown: root.desk.page === page
+    }
+
+    Page {
+        page: Boxes.Folders
+        sourceComponent: FoldersView {
+            desk: root.desk
+            metrics: root.metrics
+            covered: root.covered
+        }
+    }
+
+    Page {
+        page: Boxes.Games
+        sourceComponent: GamesView {
+            desk: root.desk
+            metrics: root.metrics
+            covered: root.covered
+        }
+    }
+
+    Page {
+        page: Boxes.BoxesPage
+        sourceComponent: BoxesView {
+            desk: root.desk
+            metrics: root.metrics
+            covered: root.covered
+        }
+    }
+
+    Page {
+        page: Boxes.Review
+        sourceComponent: ReviewView {
+            desk: root.desk
+            metrics: root.metrics
+            covered: root.covered
+        }
+    }
+
+    Page {
+        page: Boxes.Done
+        sourceComponent: DoneView {
+            desk: root.desk
+            metrics: root.metrics
+            covered: root.covered
+        }
+    }
+
+    Page {
+        page: Boxes.Asking
+        sourceComponent: AskingView {
+            desk: root.desk
+            metrics: root.metrics
+            covered: root.covered
+        }
+    }
+
+    OptionsPanel {
+        anchors.fill: parent
+        desk: root.desk
+        metrics: root.metrics
+    }
+
+    LeavingDialog {
+        desk: root.desk
+        metrics: root.metrics
+    }
+
+    FailureDialog {
+        desk: root.desk
+        metrics: root.metrics
+    }
+
+    SavingDialog {
+        desk: root.desk
+        metrics: root.metrics
+    }
+}

@@ -151,6 +151,14 @@ impl Collection {
         Ok(serde_json::to_string(self)?)
     }
 
+    /// The creatures that are in the boxes.
+    pub fn at_home(&self) -> impl Iterator<Item = EntryId> {
+        self.boxes
+            .iter()
+            .flat_map(|one| &one.slots)
+            .filter_map(|held| *held)
+    }
+
     pub fn new_id(&mut self) -> EntryId {
         self.next += 1;
         EntryId(self.next)

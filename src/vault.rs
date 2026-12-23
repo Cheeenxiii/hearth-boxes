@@ -48,6 +48,11 @@ impl Digest {
                 .collect(),
         )
     }
+
+    /// In hexadecimal.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 /// A file to replace.

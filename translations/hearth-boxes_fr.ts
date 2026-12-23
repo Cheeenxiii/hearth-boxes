@@ -1,0 +1,796 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="fr" sourcelanguage="en">
+<context>
+    <name>About</name>
+    <message>
+        <source>HP</source>
+        <translation>PV</translation>
+    </message>
+    <message>
+        <source>Attack</source>
+        <translation>Attaque</translation>
+    </message>
+    <message>
+        <source>Defense</source>
+        <translation>Défense</translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <translation>Vitesse</translation>
+    </message>
+    <message>
+        <source>Sp. Atk</source>
+        <translation>Atq. Spé.</translation>
+    </message>
+    <message>
+        <source>Sp. Def</source>
+        <translation>Déf. Spé.</translation>
+    </message>
+    <message>
+        <source>Nature</source>
+        <translation>Nature</translation>
+    </message>
+    <message>
+        <source>Ability</source>
+        <translation>Talent</translation>
+    </message>
+    <message>
+        <source>It looks like one of yours</source>
+        <translation>Il ressemble à l’un des tiens</translation>
+    </message>
+    <message numerus="yes">
+        <source>Can go to %1, with %2 of its %n move(s) and without its item</source>
+        <extracomment>%1 is a game, and %2 how many moves go there.</extracomment>
+        <translation>
+            <numerusform>Peut aller dans %1, avec %2 capacité sur %n et sans son objet</numerusform>
+            <numerusform>Peut aller dans %1, avec %2 capacités sur %n et sans son objet</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Can go to %1, with %2 of its %n move(s)</source>
+        <extracomment>%1 is a game, and %2 how many moves go there.</extracomment>
+        <translation>
+            <numerusform>Peut aller dans %1, avec %2 capacité sur %n</numerusform>
+            <numerusform>Peut aller dans %1, avec %2 capacités sur %n</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Can go to %1, without its item</source>
+        <extracomment>%1 is a game.</extracomment>
+        <translation>Peut aller dans %1, sans son objet</translation>
+    </message>
+    <message>
+        <source>Can go to %1</source>
+        <extracomment>%1 is a game.</extracomment>
+        <translation>Peut aller dans %1</translation>
+    </message>
+    <message>
+        <source>Shiny</source>
+        <translation>Couleur rare</translation>
+    </message>
+</context>
+<context>
+    <name>AskingView</name>
+    <message>
+        <source>Keep the one of your boxes</source>
+        <translation>Garder celui de tes boîtes</translation>
+    </message>
+    <message>
+        <source>Keep the one of %1</source>
+        <extracomment>%1 is a game.</extracomment>
+        <translation>Garder celui du jeu %1</translation>
+    </message>
+    <message>
+        <source>They are two different Pokémon</source>
+        <translation>Ce sont deux Pokémon différents</translation>
+    </message>
+    <message>
+        <source>Decide later</source>
+        <translation>Décider plus tard</translation>
+    </message>
+    <message>
+        <source>The one of %1 will be removed from this game. A copy of the save is kept.</source>
+        <extracomment>%1 is a game.</extracomment>
+        <translation>Celui du jeu %1 sera retiré de cette partie. Une copie de la sauvegarde est gardée.</translation>
+    </message>
+    <message>
+        <source>The one of %1 becomes again what it was in your boxes.</source>
+        <extracomment>%1 is a game.</extracomment>
+        <translation>Celui du jeu %1 redevient ce qu’il était dans tes boîtes.</translation>
+    </message>
+    <message>
+        <source>What it did since then in your boxes is lost.</source>
+        <translation>Ce qu’il a vécu depuis est perdu dans tes boîtes.</translation>
+    </message>
+    <message>
+        <source>Both stay where they are.</source>
+        <translation>Les deux restent où ils sont.</translation>
+    </message>
+    <message>
+        <source>Until then, it can&apos;t be moved.</source>
+        <translation>D’ici là, tu ne pourras pas le déplacer.</translation>
+    </message>
+    <message>
+        <source>%1 may be there twice</source>
+        <extracomment>%1 is a creature.</extracomment>
+        <translation>%1 est peut-être là deux fois</translation>
+    </message>
+    <message>
+        <source>%1 comes from an earlier save</source>
+        <extracomment>%1 is a creature.</extracomment>
+        <translation>%1 vient d’une sauvegarde plus ancienne</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>Plus tard</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>The %1 of %2 looks like one that you already have in your boxes. The game may have gone back to a save from before you moved it.</source>
+        <extracomment>%1 is a creature, %2 a game.</extracomment>
+        <translation>%1, dans %2, ressemble à un Pokémon que tu as déjà dans tes boîtes. Le jeu est peut-être revenu à une sauvegarde d’avant son déplacement.</translation>
+    </message>
+    <message>
+        <source>%2 went back to a save from before. The %1 there is older than what your boxes know about it.</source>
+        <extracomment>%1 is a creature, %2 a game.</extracomment>
+        <translation>%2 est revenu à une sauvegarde d’avant. Ce que tes boîtes savent de %1 est plus récent.</translation>
+    </message>
+    <message>
+        <source>It leaves this game and replaces the one of your boxes. A copy of the save is kept.</source>
+        <translation>Il quitte cette partie et remplace celui de tes boîtes. Une copie de la sauvegarde est gardée.</translation>
+    </message>
+</context>
+<context>
+    <name>BoxPanel</name>
+    <message>
+        <source>%1 of %2</source>
+        <extracomment>%1 is how many places of a box are taken, %2 how many there are.</extracomment>
+        <translation>%1 sur %2</translation>
+    </message>
+</context>
+<context>
+    <name>BoxesView</name>
+    <message>
+        <source>Boxes</source>
+        <translation>Boîtes</translation>
+    </message>
+    <message>
+        <source>Put down</source>
+        <translation>Poser</translation>
+    </message>
+    <message>
+        <source>Take</source>
+        <translation>Prendre</translation>
+    </message>
+    <message>
+        <source>Decide</source>
+        <translation>Décider</translation>
+    </message>
+    <message>
+        <source>Change box</source>
+        <translation>Changer de boîte</translation>
+    </message>
+    <message>
+        <source>Options</source>
+        <translation>Options</translation>
+    </message>
+    <message>
+        <source>Put back</source>
+        <translation>Reposer</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Games</source>
+        <translation>Jeux</translation>
+    </message>
+    <message>
+        <source>Save the changes</source>
+        <translation>Enregistrer les changements</translation>
+    </message>
+</context>
+<context>
+    <name>DoneView</name>
+    <message>
+        <source>Back to the boxes</source>
+        <translation>Revenir aux boîtes</translation>
+    </message>
+    <message>
+        <source>In %1</source>
+        <extracomment>%1 is a game.</extracomment>
+        <translation>Dans %1</translation>
+    </message>
+    <message>
+        <source>In your boxes</source>
+        <translation>Dans tes boîtes</translation>
+    </message>
+    <message>
+        <source>+%1</source>
+        <extracomment>%1 is how many more there are.</extracomment>
+        <translation>+%1</translation>
+    </message>
+    <message>
+        <source>The saves from before are kept.</source>
+        <translation>Les sauvegardes d’avant sont gardées.</translation>
+    </message>
+    <message>
+        <source>%1 is not there any more. Its change will be written when it is back.</source>
+        <extracomment>%1 is the names of files.</extracomment>
+        <translation>%1 n’est plus là. Son changement sera écrit à son retour.</translation>
+    </message>
+    <message>
+        <source>The changes are saved</source>
+        <translation>Changements enregistrés</translation>
+    </message>
+</context>
+<context>
+    <name>FailureDialog</name>
+    <message>
+        <source>This folder can&apos;t be opened</source>
+        <translation>Ce dossier ne s’ouvre pas</translation>
+    </message>
+    <message>
+        <source>This save can&apos;t be opened</source>
+        <translation>Cette sauvegarde ne s’ouvre pas</translation>
+    </message>
+    <message>
+        <source>This game is already open</source>
+        <translation>Ce jeu est déjà ouvert</translation>
+    </message>
+    <message>
+        <source>The game was played in the meantime</source>
+        <translation>Le jeu a été lancé entre-temps</translation>
+    </message>
+    <message>
+        <source>Something went wrong</source>
+        <translation>Quelque chose n’a pas marché</translation>
+    </message>
+    <message>
+        <source>It may be on a drive that is not there any more. Choose another one.</source>
+        <translation>Il est peut-être sur un disque qui n’est plus branché. Choisis-en un autre.</translation>
+    </message>
+    <message>
+        <source>Its file is not one that this application knows. It was not touched.</source>
+        <translation>L’appli ne connaît pas ce fichier. Elle n’y a pas touché.</translation>
+    </message>
+    <message>
+        <source>Another file holds the same game. Save your changes there first.</source>
+        <translation>Un autre fichier contient la même partie. Enregistre d’abord les changements que tu y as faits.</translation>
+    </message>
+    <message>
+        <source>Its save is not the one that was opened, so nothing was written. Open it again to move your Pokémon.</source>
+        <translation>Sa sauvegarde n’est plus celle que tu avais ouverte, donc rien n’a été écrit. Rouvre-la pour déplacer tes Pokémon.</translation>
+    </message>
+    <message>
+        <source>Nothing was written. No Pokémon is lost.</source>
+        <translation>Rien n’a été écrit. Aucun Pokémon n’est perdu.</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+</context>
+<context>
+    <name>FoldersView</name>
+    <message>
+        <source>Where are your saves?</source>
+        <translation>Où sont tes sauvegardes&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>My saves are in this folder</source>
+        <translation>Mes sauvegardes sont dans ce dossier</translation>
+    </message>
+</context>
+<context>
+    <name>GamesView</name>
+    <message>
+        <source>Which game to open?</source>
+        <translation>Quel jeu ouvrir&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Options</source>
+        <translation>Options</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>Quitter</translation>
+    </message>
+    <message>
+        <source>Change folder</source>
+        <translation>Changer de dossier</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>No save in the folder %1</source>
+        <extracomment>%1 is a folder.</extracomment>
+        <translation>Aucune sauvegarde dans le dossier %1</translation>
+    </message>
+    <message>
+        <source>The files that your games save to are looked for there and in the folders inside it.</source>
+        <translation>L’appli y cherche les fichiers où tes jeux sauvegardent, y compris dans les dossiers qu’il contient.</translation>
+    </message>
+    <message>
+        <source>Damaged</source>
+        <translation>Abîmée</translation>
+    </message>
+    <message>
+        <source>Player</source>
+        <translation>Joueur</translation>
+    </message>
+    <message>
+        <source>Play time</source>
+        <translation>Temps de jeu</translation>
+    </message>
+    <message>
+        <source>Seen in the Pokédex</source>
+        <translation>Vus au Pokédex</translation>
+    </message>
+    <message>
+        <source>Pokémon in the boxes</source>
+        <translation>Pokémon dans les boîtes</translation>
+    </message>
+    <message>
+        <source>Free places</source>
+        <translation>Places libres</translation>
+    </message>
+    <message>
+        <source>Saved</source>
+        <translation>Sauvegardé</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>Fichier</translation>
+    </message>
+    <message>
+        <source>This save is damaged. You can look at it, but nothing can go in or out.</source>
+        <translation>Cette sauvegarde est abîmée. Tu peux la regarder, mais rien ne peut y entrer ni en sortir.</translation>
+    </message>
+    <message>
+        <source>Save the changes</source>
+        <translation>Enregistrer les changements</translation>
+    </message>
+</context>
+<context>
+    <name>LeavingDialog</name>
+    <message>
+        <source>Leave without saving?</source>
+        <translation>Quitter sans enregistrer&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Stay</source>
+        <translation>Rester</translation>
+    </message>
+    <message>
+        <source>Leave</source>
+        <translation>Quitter</translation>
+    </message>
+    <message>
+        <source>See the changes</source>
+        <translation>Voir les changements</translation>
+    </message>
+    <message>
+        <source>If you leave now, your games and your boxes stay as they were.</source>
+        <translation>Si tu quittes maintenant, tes jeux et tes boîtes restent comme avant.</translation>
+    </message>
+</context>
+<context>
+    <name>OptionsPanel</name>
+    <message>
+        <source>Take several</source>
+        <translation>Prendre plusieurs</translation>
+    </message>
+    <message>
+        <source>Undo the last change</source>
+        <translation>Annuler le dernier changement</translation>
+    </message>
+    <message>
+        <source>Change folder</source>
+        <translation>Changer de dossier</translation>
+    </message>
+    <message>
+        <source>Options</source>
+        <translation>Options</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>Choisir</translation>
+    </message>
+</context>
+<context>
+    <name>ReviewView</name>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Enregistrer</translation>
+    </message>
+    <message>
+        <source>Goes to %1</source>
+        <extracomment>%1 is a game.</extracomment>
+        <translation>Va dans %1</translation>
+    </message>
+    <message>
+        <source>Goes to your boxes</source>
+        <translation>Va dans tes boîtes</translation>
+    </message>
+    <message>
+        <source>No Pokémon goes from one game to another. Only their places in the boxes change.</source>
+        <translation>Aucun Pokémon ne change de jeu. Seules leurs places dans les boîtes changent.</translation>
+    </message>
+    <message>
+        <source>%1 in %2</source>
+        <extracomment>%1 is a creature, %2 a game.</extracomment>
+        <translation>%1 dans %2</translation>
+    </message>
+    <message>
+        <source>%1 in your boxes</source>
+        <extracomment>%1 is a creature.</extracomment>
+        <translation>%1 dans tes boîtes</translation>
+    </message>
+    <message>
+        <source>When it comes back, it finds everything again.</source>
+        <translation>Au retour, il retrouve tout.</translation>
+    </message>
+    <message>
+        <source>It keeps everything that it has.</source>
+        <translation>Il garde tout ce qu’il a.</translation>
+    </message>
+    <message>
+        <source>Goes with it</source>
+        <translation>Le suit</translation>
+    </message>
+    <message>
+        <source>Waits in your boxes</source>
+        <translation>L’attend dans tes boîtes</translation>
+    </message>
+    <message>
+        <source>Its item stays in your boxes</source>
+        <translation>Son objet reste dans tes boîtes</translation>
+    </message>
+    <message>
+        <source>It has another ability there, and finds its own again when it comes back.</source>
+        <translation>Là-bas, il a un autre talent. Il retrouve le sien au retour.</translation>
+    </message>
+    <message>
+        <source>Go on moving</source>
+        <translation>Continuer à ranger</translation>
+    </message>
+    <message>
+        <source>A copy of each save is kept before it is written.</source>
+        <translation>Une copie de chaque sauvegarde est gardée avant d’écrire.</translation>
+    </message>
+    <message>
+        <source>Save the changes</source>
+        <translation>Enregistrer les changements</translation>
+    </message>
+</context>
+<context>
+    <name>SavingDialog</name>
+    <message>
+        <source>Saving</source>
+        <translation>Enregistrement</translation>
+    </message>
+    <message>
+        <source>If the power is cut now, no Pokémon is lost.</source>
+        <translation>Si le courant est coupé maintenant, aucun Pokémon n’est perdu.</translation>
+    </message>
+</context>
+<context>
+    <name>Strip</name>
+    <message numerus="yes">
+        <source>%n Pokémon stayed where they were</source>
+        <translation>
+            <numerusform>%n Pokémon est resté à sa place</numerusform>
+            <numerusform>%n Pokémon sont restés à leur place</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 stayed where it was</source>
+        <extracomment>%1 is a creature.</extracomment>
+        <translation>%1 est resté à sa place</translation>
+    </message>
+    <message>
+        <source>This Pokémon can&apos;t be read</source>
+        <translation>Ce Pokémon est illisible</translation>
+    </message>
+    <message>
+        <source>It stays as it is in the game.</source>
+        <translation>Il reste tel quel dans le jeu.</translation>
+    </message>
+    <message>
+        <source>This save is damaged</source>
+        <translation>Cette sauvegarde est abîmée</translation>
+    </message>
+    <message>
+        <source>You can look at it, but nothing can go in or out.</source>
+        <translation>Tu peux la regarder, mais rien ne peut y entrer ni en sortir.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n Pokémon taken</source>
+        <translation>
+            <numerusform>%n Pokémon pris</numerusform>
+            <numerusform>%n Pokémon pris</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 taken</source>
+        <extracomment>%1 is a creature.</extracomment>
+        <translation>%1 pris</translation>
+    </message>
+    <message>
+        <source>From %1</source>
+        <extracomment>%1 is a box.</extracomment>
+        <translation>Vient de&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>It stays in %1</source>
+        <extracomment>%1 is a box.</extracomment>
+        <translation>Il reste dans %1</translation>
+    </message>
+    <message>
+        <source>They all stay in %1</source>
+        <extracomment>%1 is a box.</extracomment>
+        <translation>Ils restent tous dans %1</translation>
+    </message>
+    <message>
+        <source>It stays in %1, the others can go</source>
+        <extracomment>%1 is a box.</extracomment>
+        <translation>Il reste dans %1, les autres passent</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n Pokémon stay in %1, the others can go</source>
+        <extracomment>%1 is a box.</extracomment>
+        <translation>
+            <numerusform>%n Pokémon reste dans %1, les autres passent</numerusform>
+            <numerusform>%n Pokémon restent dans %1, les autres passent</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <extracomment>%1 is how many places of a box are taken, %2 how many there are.</extracomment>
+        <translation>%1 sur %2</translation>
+    </message>
+</context>
+<context>
+    <name>Words</name>
+    <message>
+        <source>Egg</source>
+        <translation>Œuf</translation>
+    </message>
+    <message>
+        <source>lv. %1</source>
+        <extracomment>%1 is a level.</extracomment>
+        <translation>niv. %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n Pokémon in your boxes</source>
+        <translation>
+            <numerusform>%n Pokémon dans tes boîtes</numerusform>
+            <numerusform>%n Pokémon dans tes boîtes</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 doesn&apos;t exist in %2</source>
+        <extracomment>%1 is a creature, %2 a game.</extracomment>
+        <translation>%1 n’existe pas dans %2</translation>
+    </message>
+    <message>
+        <source>An egg can&apos;t leave its game</source>
+        <translation>Un œuf ne peut pas quitter son jeu</translation>
+    </message>
+    <message>
+        <source>%2 can&apos;t write the name of %1</source>
+        <extracomment>%1 is a creature, %2 a game.</extracomment>
+        <translation>%2 ne sait pas écrire le nom de %1</translation>
+    </message>
+    <message>
+        <source>%1 can&apos;t go to %2 yet</source>
+        <extracomment>%1 is a creature, %2 a game.</extracomment>
+        <translation>%1 ne peut pas encore aller dans %2</translation>
+    </message>
+    <message>
+        <source>The look of %1 doesn&apos;t exist in %2</source>
+        <extracomment>%1 is a creature, %2 a game.</extracomment>
+        <translation>Cette apparence de %1 n’existe pas dans %2</translation>
+    </message>
+    <message>
+        <source>%1 is already in another game</source>
+        <extracomment>%1 is a creature.</extracomment>
+        <translation>%1 est déjà dans un autre jeu</translation>
+    </message>
+    <message>
+        <source>The save of %1 is damaged</source>
+        <extracomment>%1 is a game.</extracomment>
+        <translation>La sauvegarde du jeu %1 est abîmée</translation>
+    </message>
+    <message>
+        <source>This Pokémon can&apos;t be read</source>
+        <translation>Ce Pokémon est illisible</translation>
+    </message>
+    <message>
+        <source>%1 may be there twice</source>
+        <extracomment>%1 is a creature.</extracomment>
+        <translation>%1 est peut-être là deux fois</translation>
+    </message>
+    <message>
+        <source>%1 comes from an earlier save</source>
+        <extracomment>%1 is a creature.</extracomment>
+        <translation>%1 vient d’une sauvegarde plus ancienne</translation>
+    </message>
+    <message>
+        <source>%1 has no place there</source>
+        <extracomment>%1 is a creature.</extracomment>
+        <translation>%1 n’a pas de place là</translation>
+    </message>
+    <message>
+        <source>Today</source>
+        <translation>Aujourd’hui</translation>
+    </message>
+    <message>
+        <source>Yesterday</source>
+        <translation>Hier</translation>
+    </message>
+    <message>
+        <source>%1 h %2</source>
+        <extracomment>%1 is hours, %2 minutes.</extracomment>
+        <translation>%1 h %2</translation>
+    </message>
+    <message>
+        <source>Red or Blue</source>
+        <translation>Rouge ou Bleu</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>Jaune</translation>
+    </message>
+    <message>
+        <source>Gold or Silver</source>
+        <translation>Or ou Argent</translation>
+    </message>
+    <message>
+        <source>Crystal</source>
+        <translation>Cristal</translation>
+    </message>
+    <message>
+        <source>Ruby or Sapphire</source>
+        <translation>Rubis ou Saphir</translation>
+    </message>
+    <message>
+        <source>Emerald</source>
+        <translation>Émeraude</translation>
+    </message>
+    <message>
+        <source>FireRed or LeafGreen</source>
+        <translation>Rouge Feu ou Vert Feuille</translation>
+    </message>
+    <message>
+        <source>Diamond or Pearl</source>
+        <translation>Diamant ou Perle</translation>
+    </message>
+    <message>
+        <source>Platinum</source>
+        <translation>Platine</translation>
+    </message>
+    <message>
+        <source>HeartGold or SoulSilver</source>
+        <translation>HeartGold ou SoulSilver</translation>
+    </message>
+    <message>
+        <source>Black or White</source>
+        <translation>Noir ou Blanc</translation>
+    </message>
+    <message>
+        <source>Black 2 or White 2</source>
+        <translation>Noir 2 ou Blanc 2</translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <translation>Normal</translation>
+    </message>
+    <message>
+        <source>Fighting</source>
+        <translation>Combat</translation>
+    </message>
+    <message>
+        <source>Flying</source>
+        <translation>Vol</translation>
+    </message>
+    <message>
+        <source>Poison</source>
+        <translation>Poison</translation>
+    </message>
+    <message>
+        <source>Ground</source>
+        <translation>Sol</translation>
+    </message>
+    <message>
+        <source>Rock</source>
+        <translation>Roche</translation>
+    </message>
+    <message>
+        <source>Bug</source>
+        <translation>Insecte</translation>
+    </message>
+    <message>
+        <source>Ghost</source>
+        <translation>Spectre</translation>
+    </message>
+    <message>
+        <source>Steel</source>
+        <translation>Acier</translation>
+    </message>
+    <message>
+        <source>Fire</source>
+        <translation>Feu</translation>
+    </message>
+    <message>
+        <source>Water</source>
+        <translation>Eau</translation>
+    </message>
+    <message>
+        <source>Grass</source>
+        <translation>Plante</translation>
+    </message>
+    <message>
+        <source>Electric</source>
+        <translation>Électrik</translation>
+    </message>
+    <message>
+        <source>Psychic</source>
+        <translation>Psy</translation>
+    </message>
+    <message>
+        <source>Ice</source>
+        <translation>Glace</translation>
+    </message>
+    <message>
+        <source>Dragon</source>
+        <translation>Dragon</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Ténèbres</translation>
+    </message>
+    <message>
+        <source>Box %1</source>
+        <extracomment>%1 is a number.</extracomment>
+        <translation>Boîte %1</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <extracomment>%1 is a box, %2 a game.</extracomment>
+        <translation>%1, %2</translation>
+    </message>
+</context>
+</TS>

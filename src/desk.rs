@@ -1,0 +1,555 @@
+//! What the player sees and what their buttons do, without Qt, files or saves: the desk gives orders
+//! to the keeper and takes its reports.
+
+mod boxes;
+mod review;
+
+use std::path::PathBuf;
+
+use hearth_controller::buttons::Button;
+
+pub use boxes::{Boxes, COLUMNS, Cell, Hand, Note, Side};
+pub use review::Review;
+
+use crate::family::Description;
+use crate::keeper::{Answer, Failure, Found, Order, Question, Report, Settle};
+use crate::session::{BoxPlace, Place};
+use crate::shelf;
+use crate::shown::{Shown, Trip};
+
+/// The folders among which the player finds that of their saves.
+#[derive(Debug, Default)]
+pub struct Folders {
+    pub folder: PathBuf,
+    pub inside: Vec<PathBuf>,
+    /// 0 chooses the folder itself.
+    pub focus: usize,
+}
+
+#[derive(Debug, Default)]
+pub struct Games {
+    pub found: Vec<Found>,
+    pub focus: usize,
+}
+
+/// The saves are written.
+#[derive(Debug, Default)]
+pub struct Done {
+    pub trips: Vec<Trip>,
+    pub waiting: Vec<PathBuf>,
+}
+
+#[derive(Debug)]
+pub struct Asking {
+    pub place: Place,
+    /// The creature there, and its game: the answer may take it away.
+    pub creature: Description,
+    pub game: String,
+    pub question: Question,
+    pub focus: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Folders,
+    Games,
+    Boxes,
+    Review,
+    Done,
+    Asking,
+}
+
+/// An entry of the options.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Choice {
+    TakeSeveral,
+    Undo,
+    ChangeFolder,
+}
+
+/// What stands over the page, and takes the buttons.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Over {
+    Options {
+        focus: usize,
+    },
+    /// The player leaves with changes that are not saved: stay, leave, or see them.
+    Leaving {
+        focus: usize,
+    },
+    /// What was changed is given up: a game was played in the meantime.
+    GivenUp,
+    Failed(Failure),
+}
+
+/// How many tiles the page of the games has side by side.
+pub const TILES: usize = 3;
+pub const ANSWERS: [Option<Answer>; 4] = [
+    Some(Answer::KeepMine),
+    Some(Answer::KeepTheirs),
+    Some(Answer::Another),
+    None,
+];
+
+#[derive(Debug)]
+pub struct Desk {
+    page: Page,
+    over: Option<Over>,
+    shown: Shown,
+    folders: Folders,
+    games: Games,
+    boxes: Boxes,
+    review: Review,
+    done: Done,
+    /// The last question, which the page still shows as it goes.
+    asking: Option<Asking>,
+    /// The folder of the saves, once the player chose it.
+    folder: Option<PathBuf>,
+    /// An order that changes something has no report yet: the buttons wait.
+    waiting: Option<Waiting>,
+    orders: Vec<Order>,
+    has_left: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Waiting {
+    Looking,
+    Opening,
+    Changing,
+    Saving,
+}
+
+impl Desk {
+    /// Without a folder, the player starts by choosing it, from `home`.
+    pub fn new(folder: Option<PathBuf>, home: PathBuf) -> Self {
+        let mut desk = Self {
+            page: Page::Games,
+            over: None,
+            shown: Shown::default(),
+            folders: Folders::default(),
+            games: Games::default(),
+            boxes: Boxes::default(),
+            review: Review::default(),
+            done: Done::default(),
+            asking: None,
+            folder,
+            waiting: None,
+            orders: Vec::new(),
+            has_left: false,
+        };
+        if desk.folder.is_some() {
+            desk.look();
+        } else {
+            desk.list_folders(home);
+        }
+        desk
+    }
+
+    pub fn page(&self) -> Page {
+        self.page
+    }
+
+    pub fn over(&self) -> Option<Over> {
+        self.over
+    }
+
+    pub fn shown(&self) -> &Shown {
+        &self.shown
+    }
+
+    pub fn folders(&self) -> &Folders {
+        &self.folders
+    }
+
+    pub fn games(&self) -> &Games {
+        &self.games
+    }
+
+    pub fn boxes(&self) -> &Boxes {
+        &self.boxes
+    }
+
+    pub fn review(&self) -> &Review {
+        &self.review
+    }
+
+    pub fn done(&self) -> &Done {
+        &self.done
+    }
+
+    pub fn asking(&self) -> Option<&Asking> {
+        self.asking.as_ref()
+    }
+
+    pub fn folder(&self) -> Option<&PathBuf> {
+        self.folder.as_ref()
+    }
+
+    pub fn waiting(&self) -> Option<Waiting> {
+        self.waiting
+    }
+
+    pub fn has_left(&self) -> bool {
+        self.has_left
+    }
+
+    /// What the keeper has to do, in this order.
+    pub fn take_orders(&mut self) -> Vec<Order> {
+        std::mem::take(&mut self.orders)
+    }
+
+    /// The options of the page.
+    pub fn choices(&self) -> Vec<Choice> {
+        match self.page {
+            Page::Games => vec![Choice::ChangeFolder],
+            Page::Boxes => {
+                let mut choices = Vec::new();
+                if self.boxes.can_take_several(&self.shown) {
+                    choices.push(Choice::TakeSeveral);
+                }
+                if self.shown.changes > 0 {
+                    choices.push(Choice::Undo);
+                }
+                choices
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn give(&mut self, order: Order, waiting: Waiting) {
+        self.orders.push(order);
+        self.waiting = Some(waiting);
+    }
+
+    fn look(&mut self) {
+        self.page = Page::Games;
+        if let Some(folder) = self.folder.clone() {
+            self.give(Order::Look(folder), Waiting::Looking);
+        }
+    }
+
+    /// Lists a folder, if it can be read.
+    fn list_folders(&mut self, folder: PathBuf) -> bool {
+        self.page = Page::Folders;
+        let inside = shelf::folders_in(&folder);
+        let is_read = inside.is_ok();
+        if is_read || self.folders.folder.as_os_str().is_empty() {
+            self.folders = Folders {
+                inside: inside.unwrap_or_default(),
+                folder,
+                focus: 0,
+            };
+        }
+        is_read
+    }
+
+    pub fn press(&mut self, button: Button) {
+        if self.waiting.is_some() {
+            return;
+        }
+        if let Some(over) = self.over {
+            self.press_over(over, button);
+            return;
+        }
+        match self.page {
+            Page::Folders => self.press_folders(button),
+            Page::Games => self.press_games(button),
+            Page::Boxes => self.press_boxes(button),
+            Page::Review => self.press_review(button),
+            Page::Done => {
+                if matches!(button, Button::Confirm | Button::Back) {
+                    self.page = Page::Boxes;
+                }
+            }
+            Page::Asking => self.press_asking(button),
+        }
+    }
+
+    fn press_over(&mut self, over: Over, button: Button) {
+        match over {
+            Over::Failed(failure) => {
+                if matches!(button, Button::Confirm | Button::Back) {
+                    self.over = None;
+                    match failure {
+                        Failure::Folder => self.change_folder(),
+                        Failure::Game | Failure::AlreadyOpen | Failure::Other => {}
+                    }
+                }
+            }
+            Over::GivenUp => {
+                if matches!(button, Button::Confirm | Button::Back) {
+                    self.over = None;
+                    self.look();
+                }
+            }
+            Over::Options { focus } => {
+                let choices = self.choices();
+                match button {
+                    Button::Up | Button::Down => {
+                        let focus = step(focus, choices.len(), button == Button::Down);
+                        self.over = Some(Over::Options { focus });
+                    }
+                    Button::Confirm => {
+                        self.over = None;
+                        match choices.get(focus) {
+                            Some(Choice::TakeSeveral) => self.boxes.start_frame(),
+                            Some(Choice::Undo) => self.give(Order::Undo, Waiting::Changing),
+                            Some(Choice::ChangeFolder) => self.change_folder(),
+                            None => {}
+                        }
+                    }
+                    Button::Back | Button::Menu => self.over = None,
+                    _ => {}
+                }
+            }
+            Over::Leaving { focus } => match button {
+                Button::Left | Button::Right => {
+                    let focus = step(focus, 3, button == Button::Right);
+                    self.over = Some(Over::Leaving { focus });
+                }
+                Button::Back => self.over = None,
+                Button::Confirm => {
+                    self.over = None;
+                    match focus {
+                        0 => {}
+                        1 => self.has_left = true,
+                        _ => self.start_review(),
+                    }
+                }
+                _ => {}
+            },
+        }
+    }
+
+    fn change_folder(&mut self) {
+        let folder = self.folder.clone().unwrap_or_default();
+        let up = folder.parent().map(PathBuf::from).unwrap_or_default();
+        // A drive that was taken out is not there any more.
+        if !self.list_folders(folder) && !self.list_folders(up) {
+            self.list_folders(PathBuf::from("/"));
+        }
+    }
+
+    fn press_folders(&mut self, button: Button) {
+        let count = self.folders.inside.len() + 1;
+        match button {
+            Button::Up | Button::Down => {
+                self.folders.focus = step(self.folders.focus, count, button == Button::Down);
+            }
+            Button::Confirm => {
+                if let Some(index) = self.folders.focus.checked_sub(1) {
+                    self.list_folders(self.folders.inside[index].clone());
+                } else {
+                    self.folder = Some(self.folders.folder.clone());
+                    self.games = Games::default();
+                    self.look();
+                }
+            }
+            Button::Back => {
+                let left = self.folders.folder.clone();
+                if let Some(parent) = left.parent() {
+                    self.list_folders(parent.to_owned());
+                    let place = self.folders.inside.iter().position(|one| *one == left);
+                    self.folders.focus = place.map_or(0, |index| index + 1);
+                } else if self.folder.is_some() {
+                    self.page = Page::Games;
+                } else {
+                    self.has_left = true;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn press_games(&mut self, button: Button) {
+        let (focus, count) = (self.games.focus, self.games.found.len());
+        match button {
+            Button::Left if focus % TILES > 0 => self.games.focus -= 1,
+            Button::Right if focus % TILES < TILES - 1 && focus + 1 < count => {
+                self.games.focus += 1;
+            }
+            Button::Up if focus >= TILES => self.games.focus -= TILES,
+            Button::Down if focus / TILES < count.saturating_sub(1) / TILES => {
+                self.games.focus = (focus + TILES).min(count - 1);
+            }
+            Button::Confirm => match self.games.found.get(focus) {
+                Some(found) => self.give(Order::Open(found.path.clone()), Waiting::Opening),
+                None => self.change_folder(),
+            },
+            Button::Back if self.shown.changes > 0 => {
+                self.over = Some(Over::Leaving { focus: 0 });
+            }
+            Button::Back => self.has_left = true,
+            Button::Action => self.start_review(),
+            Button::Menu => self.over = Some(Over::Options { focus: 0 }),
+            _ => {}
+        }
+    }
+
+    fn press_boxes(&mut self, button: Button) {
+        match self.boxes.press(button, &self.shown) {
+            None => {}
+            Some(boxes::Wish::Leave) => {
+                self.page = Page::Games;
+                if self.shown.changes == 0 {
+                    self.look();
+                }
+            }
+            Some(boxes::Wish::Options) => {
+                if !self.choices().is_empty() {
+                    self.over = Some(Over::Options { focus: 0 });
+                }
+            }
+            Some(boxes::Wish::Review) => self.start_review(),
+            Some(boxes::Wish::Move(moves)) => self.give(Order::Move(moves), Waiting::Changing),
+            Some(boxes::Wish::Ask(place)) => self.ask(place, Question::Twin),
+        }
+        self.try_passages();
+    }
+
+    fn ask(&mut self, place: Place, question: Question) {
+        let BoxPlace::Game(game, _) = place.within else {
+            return;
+        };
+        if let Some(creature) = self.shown.held(place)
+            && let Some(game) = self.shown.games.get(game)
+        {
+            self.page = Page::Asking;
+            self.asking = Some(Asking {
+                place,
+                creature: creature.description.clone(),
+                game: game.game.clone(),
+                question,
+                focus: 0,
+            });
+        }
+    }
+
+    /// The answers to what is asked: a creature that the game was lent is not another one.
+    pub fn answers(&self) -> Vec<Option<Answer>> {
+        let is_twin = |asking: &Asking| asking.question == Question::Twin;
+        let can_be_another = self.asking.as_ref().is_some_and(is_twin);
+        let mut answers = ANSWERS.to_vec();
+        answers.retain(|answer| can_be_another || *answer != Some(Answer::Another));
+        answers
+    }
+
+    fn press_asking(&mut self, button: Button) {
+        let answers = self.answers();
+        let Some(asking) = &mut self.asking else {
+            return;
+        };
+        match button {
+            Button::Up | Button::Down => {
+                asking.focus = step(asking.focus, answers.len(), button == Button::Down);
+            }
+            Button::Back => self.page = Page::Boxes,
+            Button::Confirm => {
+                let (place, question) = (asking.place, asking.question);
+                let answer = answers.get(asking.focus).copied().flatten();
+                self.page = Page::Boxes;
+                if let Some(answer) = answer {
+                    let settle = Settle {
+                        place,
+                        question,
+                        answer,
+                    };
+                    self.give(Order::Settle(settle), Waiting::Changing);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn start_review(&mut self) {
+        if self.shown.changes > 0 {
+            self.review = Review::new();
+            self.page = Page::Review;
+        }
+    }
+
+    fn press_review(&mut self, button: Button) {
+        match self.review.press(button, self.shown.trips.len()) {
+            None => {}
+            Some(review::Wish::Save) => self.give(Order::Save, Waiting::Saving),
+            Some(review::Wish::GoOn) => {
+                self.page = if self.boxes.has_game() {
+                    Page::Boxes
+                } else {
+                    Page::Games
+                };
+            }
+        }
+    }
+
+    /// Asks whether what the player looks at, or carries, can go to the game.
+    fn try_passages(&mut self) {
+        if self.waiting.is_none()
+            && self.page == Page::Boxes
+            && let Some(order) = self.boxes.unknown_passages(&self.shown)
+        {
+            self.orders.push(order);
+        }
+    }
+
+    pub fn take(&mut self, report: Report) {
+        if !matches!(report, Report::Tried { .. }) {
+            self.waiting = None;
+        }
+        match report {
+            Report::Found {
+                saves: found,
+                shown,
+                ..
+            } => {
+                self.shown = shown;
+                let kept = self.games.found.get(self.games.focus);
+                let place =
+                    kept.and_then(|kept| found.iter().position(|one| one.path == kept.path));
+                self.games = Games {
+                    focus: place.unwrap_or_default(),
+                    found,
+                };
+            }
+            Report::Opened { game, shown } => {
+                self.shown = shown;
+                self.boxes.open(game);
+                self.page = Page::Boxes;
+            }
+            Report::Changed { shown, stayed } => {
+                self.shown = shown;
+                if let Some((place, question)) = self.boxes.settle(&stayed, &self.shown) {
+                    self.ask(place, question);
+                }
+            }
+            Report::Tried { game, passages } => self.boxes.learn(game, passages),
+            Report::Saved {
+                shown,
+                trips,
+                waiting,
+            } => {
+                self.done = Done { trips, waiting };
+                self.shown = shown;
+                self.page = Page::Done;
+            }
+            Report::GivenUp(shown) => {
+                self.shown = shown;
+                self.over = Some(Over::GivenUp);
+            }
+            Report::Failed(failure) => {
+                self.boxes.let_go();
+                self.over = Some(Over::Failed(failure));
+            }
+        }
+        self.try_passages();
+    }
+}
+
+/// The next place of a list, or the one before; its ends stop.
+fn step(focus: usize, count: usize, forward: bool) -> usize {
+    if forward {
+        (focus + 1).min(count.saturating_sub(1))
+    } else {
+        focus.saturating_sub(1)
+    }
+}
