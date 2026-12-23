@@ -74,6 +74,39 @@
     </message>
 </context>
 <context>
+    <name>AbsentView</name>
+    <message>
+        <source>Not in the boxes of the game</source>
+        <translation>Absents des boîtes du jeu</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Take back</source>
+        <translation>Reprendre</translation>
+    </message>
+    <message>
+        <source>Level %1 when it left</source>
+        <extracomment>%1 is a level.</extracomment>
+        <translation>Niveau %1 à son départ</translation>
+    </message>
+    <message>
+        <source>Do you have %1 along?</source>
+        <extracomment>%1 is a creature.</extracomment>
+        <translation>As-tu %1 avec toi&#xa0;?</translation>
+    </message>
+    <message>
+        <source>If it is in your team, put it in a box of the game and save there: it can then come back with all that it lived.</source>
+        <translation>S’il est dans ton équipe, range-le dans une boîte du jeu et sauvegarde là-bas&#xa0;: il pourra revenir avec tout ce qu’il a vécu.</translation>
+    </message>
+    <message>
+        <source>If the game does not have it any more, take it back as it was when it left. Should it show up there again, you will say which one to keep.</source>
+        <translation>Si le jeu ne l’a plus, reprends-le comme il était à son départ. S’il y réapparaît un jour, tu diras lequel garder.</translation>
+    </message>
+</context>
+<context>
     <name>AskingView</name>
     <message>
         <source>Keep the one of your boxes</source>
@@ -325,6 +358,15 @@
         <source>The file that keeps them could not be opened. Nothing was changed.</source>
         <translation>Le fichier qui les garde n’a pas pu être ouvert. Rien n’a été changé.</translation>
     </message>
+    <message>
+        <source>A former change could not be finished</source>
+        <translation>Un ancien changement n’a pas pu être terminé</translation>
+    </message>
+    <message>
+        <source>Something else wrote %1 before your Pokémon got there. No Pokémon is lost: open the game, and its options find those that did not arrive.</source>
+        <extracomment>%1 is the names of files.</extracomment>
+        <translation>%1 a été modifié avant que tes Pokémon y arrivent. Aucun n’est perdu&#xa0;: ouvre le jeu, ses options retrouvent ceux qui ne sont pas arrivés.</translation>
+    </message>
 </context>
 <context>
     <name>FoldersView</name>
@@ -479,6 +521,10 @@
         <source>Select</source>
         <translation>Choisir</translation>
     </message>
+    <message>
+        <source>Find lent Pokémon</source>
+        <translation>Pokémon prêtés absents</translation>
+    </message>
 </context>
 <context>
     <name>ReviewView</name>
@@ -595,6 +641,10 @@
             <numerusform>Il a appris %n capacité dans le jeu qu’il quitte, et garde plutôt les siennes.</numerusform>
             <numerusform>Il a appris %n capacités dans le jeu qu’il quitte, et garde plutôt les siennes.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>It is as it was when it left. What it lived in the game since then stays there.</source>
+        <translation>Il est comme à son départ. Ce qu’il a vécu depuis dans le jeu y reste.</translation>
     </message>
 </context>
 <context>

@@ -465,6 +465,91 @@ fn leaving_a_folder_that_is_gone_goes_to_the_nearest_one() -> Result {
     Ok(())
 }
 
+/// A creature that the third game was lent, and the player in front of the boxes.
+fn lent(table: &Table) -> Result<Player> {
+    table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut player = Player::at(table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Confirm, Left, Confirm, Action, Confirm, Confirm]);
+    player.press(&[Confirm, Right, Confirm, Action, Confirm, Confirm]);
+    Ok(player)
+}
+
+#[test]
+fn one_that_is_not_in_the_boxes_of_its_game_is_found_again() -> Result {
+    let table = Table::new()?;
+    let mut player = lent(&table)?;
+    assert_eq!(player.desk.choices(), [Choice::TakeSeveral]);
+    player.press(&[Back]);
+    table.put("third", 3, &[["bob:1", "", "", ""]])?;
+    player.press(&[Confirm, Menu]);
+    assert_eq!(player.desk.choices(), [Choice::Find]);
+    player.press(&[Confirm]);
+    assert_eq!(player.desk.page(), Page::Absent);
+    assert_eq!(player.desk.absent().len(), 1);
+    player.press(&[Back]);
+    assert_eq!(player.desk.page(), Page::Boxes);
+    assert_eq!(player.desk.shown().changes, 0);
+
+    player.press(&[Menu, Confirm, Confirm]);
+    assert_eq!(player.desk.page(), Page::Boxes);
+    assert_eq!(player.name(Side::Home, 0), "ana");
+    assert!(player.desk.absent().is_empty());
+    let [trip] = &player.desk.shown().trips[..] else {
+        return Err("it is not told".into());
+    };
+    assert!(trip.is_recalled);
+    player.press(&[Action, Confirm, Confirm, Back]);
+
+    // It was along: the player says which one to keep.
+    table.put("third", 3, &[["bob:1", "ana:7", "", ""]])?;
+    player.press(&[Confirm]);
+    assert!(player.desk.absent().is_empty());
+    player.press(&TO_THE_GAME);
+    player.press(&[Right, Confirm]);
+    let asking = player.desk.asking().ok_or("nothing is asked")?;
+    assert_eq!(asking.question, Question::Twin(TwinAt::Home));
+    Ok(())
+}
+
+#[test]
+fn one_that_the_game_may_show_changed_is_not_absent() -> Result {
+    let table = Table::new()?;
+    let mut player = lent(&table)?;
+    player.press(&[Back]);
+    // One of them is the one that was lent.
+    table.put("third", 3, &[["ana:2", "ana:3", "", ""]])?;
+    player.press(&[Confirm]);
+    assert!(player.desk.absent().is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_change_that_did_not_reach_a_save_is_told_once() -> Result {
+    let table = Table::new()?;
+    let mut player = lent(&table)?;
+    assert_eq!(player.desk.over(), None);
+    let mut shown = player.desk.shown().clone();
+    shown.given_up = vec![table.path("third")];
+    for _ in 0..2 {
+        player.desk.take(Report::Changed {
+            shown: shown.clone(),
+            stayed: Vec::new(),
+        });
+        player.settle();
+    }
+    assert_eq!(player.desk.over(), Some(Over::Unfinished));
+    player.press(&[Confirm]);
+    assert_eq!(player.desk.over(), None);
+    player.desk.take(Report::Changed {
+        shown,
+        stayed: Vec::new(),
+    });
+    assert_eq!(player.desk.over(), None);
+    Ok(())
+}
+
 #[test]
 fn a_box_that_is_gone_is_not_shown() -> Result {
     let table = Table::new()?;

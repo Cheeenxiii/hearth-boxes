@@ -43,6 +43,8 @@ DialogLayer {
                 return qsTr("Your boxes can't be read");
             case "changed":
                 return qsTr("The game was played in the meantime");
+            case "unfinished":
+                return qsTr("A former change could not be finished");
             default:
                 return qsTr("Something went wrong");
             }
@@ -70,6 +72,9 @@ DialogLayer {
                 return qsTr("The file that keeps them could not be opened. Nothing was changed.");
             case "changed":
                 return qsTr("Its save is not the one that was opened, so nothing was written. Open it again to move your Pokémon.");
+            case "unfinished":
+                //: %1 is the names of files.
+                return qsTr("Something else wrote %1 before your Pokémon got there. No Pokémon is lost: open the game, and its options find those that did not arrive.").arg(desk.givenUp.join(", "));
             default:
                 return qsTr("Nothing was written. No Pokémon is lost.");
             }

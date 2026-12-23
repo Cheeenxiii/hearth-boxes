@@ -1,7 +1,9 @@
 //! What the screens show of a session, copied so that they never wait for it.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
+use crate::collection::EntryId;
 use crate::family::{Departure, Description, Family};
 use crate::session::{ArrivedAt, Blocked, BoxPlace, Error, Journey, Place, Session, Slot, TwinAt};
 
@@ -16,6 +18,8 @@ pub struct Shown {
     pub changes: usize,
     /// Those that they take elsewhere.
     pub trips: Vec<Trip>,
+    /// The saves that a former change did not reach.
+    pub given_up: Vec<PathBuf>,
 }
 
 #[derive(Clone, Debug)]
@@ -44,8 +48,17 @@ pub struct ShownGame {
     /// As the program of the family names it.
     pub game: String,
     pub boxes: Vec<ShownBox>,
+    /// The creatures that it was lent and that are not in its boxes. The player may have them along.
+    pub absent: Vec<Absent>,
     /// Why nothing can enter or leave it.
     pub is_damaged: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Absent {
+    pub id: EntryId,
+    /// As it left.
+    pub description: Description,
 }
 
 /// A creature that the unsaved changes take elsewhere.
@@ -67,6 +80,8 @@ pub struct Trip {
     pub puts_item_down: bool,
     /// How many moves it learned in the games that it left. They do not replace its own.
     pub learned_moves: usize,
+    /// It is again as it was when it left.
+    pub is_recalled: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,14 +115,17 @@ impl Shown {
             });
         }
         let trips = trips(session)?;
+        let mut games = Vec::new();
+        for game in 0..session.games().len() {
+            games.push(ShownGame::of(session, game)?);
+        }
         Ok(Self {
             home,
-            games: (0..session.games().len())
-                .map(|game| ShownGame::of(session, game))
-                .collect(),
+            games,
             count: session.collection().at_home().count(),
             changes: session.changes(),
             trips,
+            given_up: session.given_up().to_vec(),
         })
     }
 
@@ -131,7 +149,12 @@ impl Shown {
 }
 
 impl ShownGame {
-    fn of<F: Family>(session: &Session<F>, index: usize) -> Self {
+    fn of<F: Family>(session: &mut Session<F>, index: usize) -> Result<Self, Error> {
+        let mut absent = Vec::new();
+        for id in session.absent(index) {
+            let description = session.describe(id)?.clone();
+            absent.push(Absent { id, description });
+        }
         let game = &session.games()[index];
         let boxes = game.boxes.iter().map(|one| ShownBox {
             name: one.name.clone(),
@@ -148,11 +171,12 @@ impl ShownGame {
                 })
                 .collect(),
         });
-        Self {
+        Ok(Self {
             game: game.book.game.clone(),
             boxes: boxes.collect(),
+            absent,
             is_damaged: !game.book.intact,
-        }
+        })
     }
 }
 
@@ -167,6 +191,7 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
     let mut left = BTreeMap::new();
     let mut put_down = BTreeSet::new();
     let mut learned: BTreeMap<_, BTreeSet<u16>> = BTreeMap::new();
+    let mut recalled = BTreeSet::new();
     let mut arrivals = Vec::new();
     for journey in session.journeys() {
         match journey {
@@ -182,6 +207,9 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
             } => {
                 put_down.extend(left_item.map(|_| *entry));
                 learned.entry(*entry).or_default().extend(learned_moves);
+            }
+            Journey::Recalled { entry } => {
+                recalled.insert(*entry);
             }
             Journey::Settled {
                 entry,
@@ -225,6 +253,7 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
             trainer_changes: is(|it| it.trainer_changes),
             puts_item_down: put_down.contains(&id),
             learned_moves: learned.get(&id).map_or(0, BTreeSet::len),
+            is_recalled: recalled.contains(&id),
             moves,
             description,
         });

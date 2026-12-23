@@ -7,8 +7,9 @@ use std::{fs, io};
 
 use tracing::{error, info, warn};
 
+use crate::collection::EntryId;
 use crate::family::{self, Book, Bytes, Family, Request};
-use crate::session::{self, IfEarlier, Place, Session, Stayed, TwinAt};
+use crate::session::{self, Blocked, IfEarlier, Place, Session, Stayed, TwinAt};
 use crate::shelf::{self, Shelf};
 use crate::shown::{Cost, Passage, Shown, Trip};
 use crate::vault;
@@ -27,6 +28,8 @@ pub enum Order {
         game: usize,
     },
     Settle(Settle),
+    /// Takes a creature back, as it left, from a game that does not have it any more.
+    Recall(EntryId),
     Undo,
     Save,
 }
@@ -72,6 +75,11 @@ pub enum Report {
     Changed {
         shown: Shown,
         stayed: Vec<Stayed>,
+    },
+    /// A creature is back in the boxes of the player.
+    Recalled {
+        shown: Shown,
+        to: Place,
     },
     Tried {
         game: usize,
@@ -149,6 +157,7 @@ impl<F: Family> Keeper<F> {
                 .exchange_all(&moves)
                 .and_then(|stayed| self.changed(stayed)),
             Order::Settle(settle) => self.settle(settle),
+            Order::Recall(id) => self.recall(id),
             Order::Undo => {
                 self.session.undo();
                 self.changed(Vec::new())
@@ -250,6 +259,14 @@ impl<F: Family> Keeper<F> {
             },
             |(game, shown)| Report::Opened { game, shown },
         )
+    }
+
+    fn recall(&mut self, id: EntryId) -> Result<Report, session::Error> {
+        let nowhere = session::Error::Blocked(Blocked::Nowhere);
+        let to = self.session.free_place().ok_or(nowhere)?;
+        self.session.recall(id, to)?;
+        let shown = Shown::of(&mut self.session)?;
+        Ok(Report::Recalled { shown, to })
     }
 
     fn try_passages(&mut self, from: &[Place], game: usize) -> Report {

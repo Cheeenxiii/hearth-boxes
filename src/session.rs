@@ -126,6 +126,8 @@ pub enum Journey {
         learned_moves: Vec<u16>,
         left_item: Option<LeftItem>,
     },
+    /// Its game does not have it any more: it is again as it was when it left.
+    Recalled { entry: EntryId },
     /// It was in the boxes of the player and in this game: the one of the game left it, and took the
     /// place of the other, or not.
     Settled {
@@ -332,6 +334,16 @@ impl<F: Family> Session<F> {
         away.map(|(id, _)| *id).collect()
     }
 
+    /// Those of [`Self::missing`] that no creature of the game looks to be.
+    pub fn absent(&self, game: usize) -> Vec<EntryId> {
+        let mut absent = self.missing(game);
+        if let Some(game) = self.games.get(game) {
+            let is_twin = |id| residents(&game.boxes).any(|(_, one)| one.twin == Some(id));
+            absent.retain(|id| !is_twin(*id));
+        }
+        absent
+    }
+
     /// Exchanges what two slots hold. The second one can be empty.
     pub fn exchange(&mut self, from: Place, to: Place) -> Result<(), Error> {
         match self.exchange_all(&[(from, to)])?.pop() {
@@ -431,7 +443,7 @@ impl<F: Family> Session<F> {
         self.bring(&mut plan, content, to)?;
         Ok(plan.journeys.into_iter().find_map(|journey| match journey {
             Journey::Left { departure, .. } => Some(departure),
-            Journey::CameBack { .. } | Journey::Settled { .. } => None,
+            Journey::CameBack { .. } | Journey::Recalled { .. } | Journey::Settled { .. } => None,
         }))
     }
 
@@ -553,6 +565,16 @@ impl<F: Family> Session<F> {
         }
     }
 
+    /// The first free slot of the boxes of the player.
+    pub fn free_place(&self) -> Option<Place> {
+        let mut boxes = self.collection.boxes.iter().enumerate();
+        boxes.find_map(|(index, one)| {
+            let slot = one.slots.iter().position(Option::is_none)?;
+            let within = BoxPlace::Home(index);
+            Some(Place { within, slot })
+        })
+    }
+
     /// Takes a creature back from a game that no longer has it, as it was when it left. If the game
     /// shows it again, it is its twin.
     pub fn recall(&mut self, id: EntryId, to: Place) -> Result<(), Error> {
@@ -580,6 +602,7 @@ impl<F: Family> Session<F> {
             entry.visits.insert(loan.playthrough, visit);
         }
         let mut step = self.begin(Plan::of(id, entry));
+        step.journeys.push(Journey::Recalled { entry: id });
         self.keep_box(&mut step, to.within);
         self.put(Filling::Home {
             index,
