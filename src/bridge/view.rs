@@ -12,7 +12,7 @@ use crate::gallery::Gallery;
 use crate::keeper::{Answer, Failure, Found, Question};
 use crate::session::{Blocked, BoxPlace, Place, TwinAt};
 use crate::shelf;
-use crate::shown::{Destination, Passage, Shown, ShownBox, ShownSlot, Trip};
+use crate::shown::{Destination, Passage, Shown, ShownBox, ShownGame, ShownSlot, Trip};
 
 pub struct View<'a> {
     pub desk: &'a Desk,
@@ -219,6 +219,7 @@ impl View<'_> {
             .with("trainerChanges", &trip.trainer_changes)
             .with("putsItemDown", &trip.puts_item_down)
             .number("learnedMoves", trip.learned_moves)
+            .with("recalled", &trip.is_recalled)
     }
 
     /// The creature of the game, the `question` about it, the `answers` and the `focus`.
@@ -247,6 +248,22 @@ impl View<'_> {
             .number("focus", asking.focus)
     }
 
+    /// The `creatures` that the `game` was lent and that are not in its boxes, the `focus`, and whether
+    /// some of its slots are `unreadable`.
+    pub fn absent(&self) -> Described {
+        let (boxes, shown) = (self.desk.boxes(), self.desk.shown());
+        let game = boxes.game().and_then(|game| shown.games.get(game));
+        let creatures = self.desk.absent().iter();
+        Described::default()
+            .list(
+                "creatures",
+                creatures.map(|one| self.about(&one.description)),
+            )
+            .text("game", game.map_or("", |game| &game.game))
+            .number("focus", self.desk.absent_focus())
+            .with("unreadable", &game.is_some_and(ShownGame::has_unreadable))
+    }
+
     /// The names of the options.
     pub fn choices(&self) -> Vec<&'static str> {
         let choices = self.desk.choices().into_iter();
@@ -254,6 +271,7 @@ impl View<'_> {
             .map(|choice| match choice {
                 Choice::TakeSeveral => "several",
                 Choice::Undo => "undo",
+                Choice::Find => "find",
                 Choice::ChangeFolder => "folder",
             })
             .collect()
@@ -354,12 +372,11 @@ fn reason(blocked: Blocked) -> &'static str {
 }
 
 pub fn failure(over: Option<Over>) -> &'static str {
-    let Some(Over::Failed(failure)) = over else {
-        return if over == Some(Over::GivenUp) {
-            "changed"
-        } else {
-            ""
-        };
+    let failure = match over {
+        Some(Over::Failed(failure)) => failure,
+        Some(Over::GivenUp) => return "changed",
+        Some(Over::Unfinished) => return "unfinished",
+        Some(Over::Options { .. } | Over::Leaving { .. }) | None => return "",
     };
     match failure {
         Failure::Folder => "folder",

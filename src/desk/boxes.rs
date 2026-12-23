@@ -518,6 +518,17 @@ impl Boxes {
         }
     }
 
+    /// Puts the cursor on a slot of the player.
+    pub(super) fn go_to(&mut self, place: Place, shown: &Shown) {
+        if let BoxPlace::Home(index) = place.within {
+            self.home_box = index;
+            self.side = Side::Home;
+            self.banner = false;
+            self.cursor = Cell::of(place.slot);
+        }
+        self.settle(&[], shown);
+    }
+
     /// Takes in a change. Returns the creature that the player has to say something about first.
     pub(super) fn settle(&mut self, stayed: &[Stayed], shown: &Shown) -> Option<(Place, Question)> {
         self.passages.clear();

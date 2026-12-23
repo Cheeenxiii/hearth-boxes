@@ -15,7 +15,7 @@ use crate::family::Description;
 use crate::keeper::{Answer, Failure, Found, Order, Question, Report, Settle};
 use crate::session::{BoxPlace, Place, TwinAt};
 use crate::shelf;
-use crate::shown::{Shown, Trip};
+use crate::shown::{Absent, Shown, Trip};
 
 /// The folders among which the player finds that of their saves.
 #[derive(Debug, Default)]
@@ -61,6 +61,8 @@ pub enum Page {
     Review,
     Done,
     Asking,
+    /// The creatures that the game was lent and that are not in its boxes.
+    Absent,
 }
 
 /// An entry of the options.
@@ -68,6 +70,8 @@ pub enum Page {
 pub enum Choice {
     TakeSeveral,
     Undo,
+    /// Shows [`Page::Absent`].
+    Find,
     ChangeFolder,
 }
 
@@ -83,6 +87,8 @@ pub enum Over {
     },
     /// What was changed is given up: a game was played in the meantime.
     GivenUp,
+    /// A former change did not reach every save: a game was played before it did.
+    Unfinished,
     Failed(Failure),
 }
 
@@ -101,6 +107,10 @@ pub struct Desk {
     done: Done,
     /// The last question, which the page still shows as it goes.
     asking: Option<Asking>,
+    /// The one that has the focus among those that are absent.
+    absent: usize,
+    /// How many of the saves that were given up the player knows of.
+    told: usize,
     /// The folder of the saves, once the player chose it.
     folder: Option<PathBuf>,
     /// An order whose report will change what is shown: the buttons wait for it.
@@ -130,6 +140,8 @@ impl Desk {
             review: Review::default(),
             done: Done::default(),
             asking: None,
+            absent: 0,
+            told: 0,
             folder,
             waiting: None,
             orders: Vec::new(),
@@ -190,6 +202,22 @@ impl Desk {
         self.asking.as_ref()
     }
 
+    /// The creatures that the game was lent and that are not in its boxes.
+    pub fn absent(&self) -> &[Absent] {
+        let game = self.boxes.game();
+        let game = game.and_then(|game| self.shown.games.get(game));
+        game.map_or(&[], |game| &game.absent)
+    }
+
+    /// The saves that a former change did not reach, and that the player was not told of.
+    pub fn given_up(&self) -> &[PathBuf] {
+        self.shown.given_up.get(self.told..).unwrap_or_default()
+    }
+
+    pub fn absent_focus(&self) -> usize {
+        self.absent
+    }
+
     pub fn folder(&self) -> Option<&PathBuf> {
         self.folder.as_ref()
     }
@@ -218,6 +246,9 @@ impl Desk {
                 }
                 if self.shown.changes > 0 {
                     choices.push(Choice::Undo);
+                }
+                if !self.absent().is_empty() {
+                    choices.push(Choice::Find);
                 }
                 choices
             }
@@ -280,6 +311,7 @@ impl Desk {
                 }
             }
             Page::Asking => self.press_asking(button),
+            Page::Absent => self.press_absent(button),
         }
     }
 
@@ -306,6 +338,12 @@ impl Desk {
                     self.look();
                 }
             }
+            Over::Unfinished => {
+                if matches!(button, Button::Confirm | Button::Back) {
+                    self.over = None;
+                    self.told = self.shown.given_up.len();
+                }
+            }
             Over::Options { focus } => {
                 let choices = self.choices();
                 match button {
@@ -318,6 +356,10 @@ impl Desk {
                         match choices.get(focus) {
                             Some(Choice::TakeSeveral) => self.boxes.start_frame(),
                             Some(Choice::Undo) => self.give(Order::Undo, Waiting::Changing),
+                            Some(Choice::Find) => {
+                                self.absent = 0;
+                                self.page = Page::Absent;
+                            }
                             Some(Choice::ChangeFolder) => self.change_folder(),
                             None => {}
                         }
@@ -506,6 +548,22 @@ impl Desk {
         }
     }
 
+    fn press_absent(&mut self, button: Button) {
+        let count = self.absent().len();
+        match button {
+            Button::Up | Button::Down => {
+                self.absent = step(self.absent, count, button == Button::Down);
+            }
+            Button::Back => self.page = Page::Boxes,
+            Button::Confirm => {
+                if let Some(id) = self.absent().get(self.absent).map(|one| one.id) {
+                    self.give(Order::Recall(id), Waiting::Changing);
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn start_review(&mut self) {
         if self.shown.changes > 0 {
             self.review = Review::new();
@@ -568,6 +626,11 @@ impl Desk {
                     self.ask(place, question);
                 }
             }
+            Report::Recalled { shown, to } => {
+                self.shown = shown;
+                self.boxes.go_to(to, &self.shown);
+                self.page = Page::Boxes;
+            }
             Report::Tried { game, passages } => self.boxes.learn(game, passages),
             Report::Saved {
                 shown,
@@ -586,6 +649,9 @@ impl Desk {
                 self.boxes.let_go();
                 self.over = Some(Over::Failed(failure));
             }
+        }
+        if self.over.is_none() && !self.given_up().is_empty() {
+            self.over = Some(Over::Unfinished);
         }
         self.try_passages();
     }

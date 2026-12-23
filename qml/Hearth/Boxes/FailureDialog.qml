@@ -10,10 +10,13 @@ DialogLayer {
 
     // Kept while the dialog fades out.
     property string failure
+    property string saves
 
     function follow() {
-        if (shown)
+        if (shown) {
             failure = desk.failure;
+            saves = desk.givenUp.join(", ");
+        }
     }
 
     shown: desk.over === Boxes.Failed
@@ -43,6 +46,8 @@ DialogLayer {
                 return qsTr("Your boxes can't be read");
             case "changed":
                 return qsTr("The game was played in the meantime");
+            case "unfinished":
+                return qsTr("A former change could not be finished");
             default:
                 return qsTr("Something went wrong");
             }
@@ -70,6 +75,9 @@ DialogLayer {
                 return qsTr("The file that keeps them could not be opened. Nothing was changed.");
             case "changed":
                 return qsTr("Its save is not the one that was opened, so nothing was written. Open it again to move your Pokémon.");
+            case "unfinished":
+                //: %1 is the names of files.
+                return qsTr("Your last changes did not reach %1. No Pokémon is lost: when you open the game, those that did not arrive are in its options, and those that you also have elsewhere are marked.").arg(root.saves);
             default:
                 return qsTr("Nothing was written. No Pokémon is lost.");
             }

@@ -14,6 +14,7 @@ use tracing::error;
 use crate::bridge::view::{self, View};
 use crate::desk::{Over, Page, Side, Waiting};
 use crate::keeper::Failure;
+use crate::shelf;
 use crate::table::{News, Table, Tell};
 
 #[cxx_qt::bridge(namespace = "hearth::boxes")]
@@ -58,6 +59,7 @@ pub mod ffi {
         Review,
         Done,
         Asking,
+        Absent,
     }
 
     /// What stands over the page.
@@ -122,6 +124,9 @@ pub mod ffi {
         #[qproperty(QMap_QString_QVariant, review, READ = review, NOTIFY = changed)]
         #[qproperty(QMap_QString_QVariant, done, READ = done, NOTIFY = changed)]
         #[qproperty(QMap_QString_QVariant, asking, READ = asking, NOTIFY = changed)]
+        #[qproperty(QMap_QString_QVariant, absent, READ = absent, NOTIFY = changed)]
+        /// The names of the saves that a former change did not reach.
+        #[qproperty(QStringList, given_up, cxx_name = "givenUp", READ = given_up, NOTIFY = changed)]
         /// A button that is held repeats: the view calls `tick()` at each
         /// frame.
         #[qproperty(bool, ticking, READ = ticking, NOTIFY = ticking_changed)]
@@ -146,6 +151,9 @@ pub mod ffi {
         fn review(self: &Desk) -> QMap_QString_QVariant;
         fn done(self: &Desk) -> QMap_QString_QVariant;
         fn asking(self: &Desk) -> QMap_QString_QVariant;
+        fn absent(self: &Desk) -> QMap_QString_QVariant;
+        #[cxx_name = "givenUp"]
+        fn given_up(self: &Desk) -> QStringList;
         fn ticking(self: &Desk) -> bool;
 
         /// The key of a keyboard that stands for a button.
@@ -219,6 +227,7 @@ impl Desk {
             Page::Review => ffi::Page::Review,
             Page::Done => ffi::Page::Done,
             Page::Asking => ffi::Page::Asking,
+            Page::Absent => ffi::Page::Absent,
         }
     }
 
@@ -227,7 +236,7 @@ impl Desk {
             None => ffi::Over::NothingOver,
             Some(Over::Options { .. }) => ffi::Over::Options,
             Some(Over::Leaving { .. }) => ffi::Over::Leaving,
-            Some(Over::GivenUp | Over::Failed(_)) => ffi::Over::Failed,
+            Some(Over::GivenUp | Over::Unfinished | Over::Failed(_)) => ffi::Over::Failed,
         }
     }
 
@@ -246,7 +255,7 @@ impl Desk {
             Some(Over::Options { focus } | Over::Leaving { focus }) => {
                 i32::try_from(focus).unwrap_or_default()
             }
-            Some(Over::GivenUp | Over::Failed(_)) | None => 0,
+            Some(Over::GivenUp | Over::Unfinished | Over::Failed(_)) | None => 0,
         }
     }
 
@@ -292,6 +301,18 @@ impl Desk {
 
     pub fn asking(&self) -> Object {
         self.view().asking().0
+    }
+
+    pub fn absent(&self) -> Object {
+        self.view().absent().0
+    }
+
+    pub fn given_up(&self) -> QStringList {
+        let mut names = QStringList::default();
+        for save in self.table.desk.given_up() {
+            names.append(QString::from(&shelf::name_of(save)));
+        }
+        names
     }
 
     pub fn ticking(&self) -> bool {

@@ -134,6 +134,15 @@ Item {
         }
     }
 
+    Page {
+        page: Boxes.Absent
+        sourceComponent: AbsentView {
+            desk: root.desk
+            metrics: root.metrics
+            covered: root.covered
+        }
+    }
+
     OptionsPanel {
         anchors.fill: parent
         desk: root.desk

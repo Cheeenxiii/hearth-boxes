@@ -20,6 +20,8 @@ Item {
             return ["selection-plus", qsTr("Take several")];
         case "undo":
             return ["arrow-counter-clockwise", qsTr("Undo the last change")];
+        case "find":
+            return ["magnifying-glass", qsTr("Find lent Pokémon")];
         default:
             return ["folder", qsTr("Change folder")];
         }
@@ -104,6 +106,8 @@ Item {
                     UiText {
                         x: row.contentX
                         anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - x - root.metrics.rowPadding
+                        elide: Text.ElideRight
                         metrics: root.metrics
                         text: root.choice(row.modelData)[1]
                     }
