@@ -18,7 +18,8 @@ Screen {
         const acts = {
             take: qsTr("Take"),
             decide: qsTr("Decide"),
-            putDown: qsTr("Put down")
+            putDown: qsTr("Put down"),
+            all: qsTr("All boxes")
         };
         return [
             {

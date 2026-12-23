@@ -143,6 +143,15 @@ Item {
         }
     }
 
+    Page {
+        page: Boxes.All
+        sourceComponent: AllView {
+            desk: root.desk
+            metrics: root.metrics
+            covered: root.covered
+        }
+    }
+
     OptionsPanel {
         anchors.fill: parent
         desk: root.desk

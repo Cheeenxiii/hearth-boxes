@@ -111,6 +111,35 @@
     </message>
 </context>
 <context>
+    <name>AllView</name>
+    <message>
+        <source>Boxes of %1</source>
+        <extracomment>%1 is a game.</extracomment>
+        <translation>Boîtes du jeu %1</translation>
+    </message>
+    <message>
+        <source>Your boxes</source>
+        <translation>Tes boîtes</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>Empty</source>
+        <translation>Vide</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <extracomment>%1 is how many places of a box are taken, %2 how many there are.</extracomment>
+        <translation>%1 sur %2</translation>
+    </message>
+</context>
+<context>
     <name>AskingView</name>
     <message>
         <source>Keep the one of your boxes</source>
@@ -256,6 +285,10 @@
     <message>
         <source>Save the changes</source>
         <translation>Enregistrer les changements</translation>
+    </message>
+    <message>
+        <source>All boxes</source>
+        <translation>Toutes les boîtes</translation>
     </message>
 </context>
 <context>

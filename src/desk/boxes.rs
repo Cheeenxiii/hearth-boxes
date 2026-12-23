@@ -113,6 +113,8 @@ pub enum Act {
     /// The creature looks to be one of the player: they say whether it is.
     Decide,
     PutDown,
+    /// Shows every box of this side.
+    ShowAll,
 }
 
 pub(super) enum Wish {
@@ -122,6 +124,7 @@ pub(super) enum Wish {
     Move(Vec<(Place, Place)>),
     /// The creature of this place looks to be one of the player.
     Ask(Place),
+    ShowAll,
 }
 
 impl Boxes {
@@ -160,6 +163,16 @@ impl Boxes {
 
     pub fn note(&self) -> Option<&Note> {
         self.note.as_ref()
+    }
+
+    /// Shows another box of the side of the cursor, and leaves its banner.
+    pub(super) fn show(&mut self, index: usize, shown: &Shown) {
+        match self.side {
+            Side::Home => self.home_box = index,
+            Side::Game => self.game_box = index,
+        }
+        self.banner = false;
+        self.fit(shown);
     }
 
     /// The box that a side shows.
@@ -363,6 +376,7 @@ impl Boxes {
         match self.act(shown)? {
             Act::Take => self.take(shown),
             Act::Decide => return Some(Wish::Ask(self.place())),
+            Act::ShowAll => return Some(Wish::ShowAll),
             Act::PutDown => {
                 let moves = self.moves();
                 self.let_go();
@@ -375,7 +389,10 @@ impl Boxes {
     }
 
     pub fn act(&self, shown: &Shown) -> Option<Act> {
-        if self.banner || self.is_closed(shown) {
+        if self.banner {
+            return Some(Act::ShowAll);
+        }
+        if self.is_closed(shown) {
             return None;
         }
         match &self.hand {

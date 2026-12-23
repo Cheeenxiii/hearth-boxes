@@ -60,6 +60,7 @@ pub mod ffi {
         Done,
         Asking,
         Absent,
+        All,
     }
 
     /// What stands over the page.
@@ -125,6 +126,7 @@ pub mod ffi {
         #[qproperty(QMap_QString_QVariant, done, READ = done, NOTIFY = changed)]
         #[qproperty(QMap_QString_QVariant, asking, READ = asking, NOTIFY = changed)]
         #[qproperty(QMap_QString_QVariant, absent, READ = absent, NOTIFY = changed)]
+        #[qproperty(QMap_QString_QVariant, all, READ = all, NOTIFY = changed)]
         /// The names of the saves that a former change did not reach.
         #[qproperty(QStringList, given_up, cxx_name = "givenUp", READ = given_up, NOTIFY = changed)]
         /// A button that is held repeats: the view calls `tick()` at each
@@ -152,6 +154,7 @@ pub mod ffi {
         fn done(self: &Desk) -> QMap_QString_QVariant;
         fn asking(self: &Desk) -> QMap_QString_QVariant;
         fn absent(self: &Desk) -> QMap_QString_QVariant;
+        fn all(self: &Desk) -> QMap_QString_QVariant;
         #[cxx_name = "givenUp"]
         fn given_up(self: &Desk) -> QStringList;
         fn ticking(self: &Desk) -> bool;
@@ -228,6 +231,7 @@ impl Desk {
             Page::Done => ffi::Page::Done,
             Page::Asking => ffi::Page::Asking,
             Page::Absent => ffi::Page::Absent,
+            Page::All => ffi::Page::All,
         }
     }
 
@@ -305,6 +309,10 @@ impl Desk {
 
     pub fn absent(&self) -> Object {
         self.view().absent().0
+    }
+
+    pub fn all(&self) -> Object {
+        self.view().all().0
     }
 
     pub fn given_up(&self) -> QStringList {
