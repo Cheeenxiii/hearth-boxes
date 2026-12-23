@@ -9,7 +9,7 @@ use tracing::{error, info, warn};
 
 use crate::collection::EntryId;
 use crate::family::{self, Book, Bytes, Family, Request};
-use crate::session::{self, Blocked, IfEarlier, Place, Session, Stayed, TwinAt};
+use crate::session::{self, Blocked, Elsewhere, IfEarlier, Place, Session, Stayed, TwinAt};
 use crate::shelf::{self, Shelf};
 use crate::shown::{Cost, Passage, Shown, Trip};
 use crate::vault;
@@ -27,6 +27,8 @@ pub enum Order {
         from: Vec<Place>,
         game: usize,
     },
+    /// Tells the moves of a creature in the other games.
+    Tell(Place),
     Settle(Settle),
     /// Takes a creature back, as it left, from a game that does not have it any more.
     Recall(EntryId),
@@ -84,6 +86,10 @@ pub enum Report {
     Tried {
         game: usize,
         passages: Vec<(Place, Passage)>,
+    },
+    Told {
+        place: Place,
+        elsewhere: Vec<Elsewhere>,
     },
     Saved {
         shown: Shown,
@@ -156,6 +162,10 @@ impl<F: Family> Keeper<F> {
                 .session
                 .exchange_all(&moves)
                 .and_then(|stayed| self.changed(stayed)),
+            Order::Tell(place) => self
+                .session
+                .elsewhere(place)
+                .map(|elsewhere| Report::Told { place, elsewhere }),
             Order::Settle(settle) => self.settle(settle),
             Order::Recall(id) => self.recall(id),
             Order::Undo => {

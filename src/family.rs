@@ -147,6 +147,7 @@ pub struct BookSlot {
 
 /// What the player reads about a creature, in their language.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Description {
     /// What no game changes on a creature.
     pub identity: String,
@@ -164,11 +165,47 @@ pub struct Description {
     pub egg: bool,
     /// The game that it comes from, when it is known.
     pub origin: Option<String>,
+    pub met: Option<Meeting>,
     pub trainer: String,
     pub moves: Vec<String>,
+    pub move_types: Vec<String>,
     pub stats: Vec<u32>,
     pub genes: Vec<u32>,
     pub training: Vec<u32>,
+    pub checkup: Checkup,
+}
+
+/// Where a creature was found or hatched, and at which level.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Meeting {
+    pub place: String,
+    pub level: u32,
+}
+
+/// Whether a real game could have made a creature.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Checkup {
+    pub verdict: Verdict,
+    /// What no real game could have made.
+    pub wrong: Vec<Point>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Verdict {
+    Possible,
+    Impossible,
+    /// It says that it was given at an event, which nothing can confirm.
+    Unsure,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Point {
+    Encounter,
+    Level,
+    Moves,
+    Ability,
+    Genes,
+    Trainer,
 }
 
 impl Description {

@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use crate::collection::EntryId;
-use crate::family::{Departure, Description, Family};
+use crate::family::{Departure, Description, Family, Verdict};
 use crate::session::{ArrivedAt, Blocked, BoxPlace, Error, Journey, Place, Session, Slot, TwinAt};
 
 #[derive(Clone, Debug, Default)]
@@ -41,6 +41,30 @@ pub struct ShownCreature {
     pub description: Description,
     /// It looks to be one of the player, who has not said whether it is, and which is there.
     pub twin: Option<TwinAt>,
+    /// What the check says of the one of the player, for its copy in a game.
+    pub original: Option<Verdict>,
+}
+
+/// What is told about where a creature comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Truth {
+    /// A real game could have made it.
+    Possible,
+    Impossible,
+    Unsure,
+    /// It was made for this game, which would not have given it, from one that is possible.
+    Copy,
+}
+
+impl ShownCreature {
+    pub fn truth(&self) -> Truth {
+        match (self.description.checkup.verdict, self.original) {
+            (Verdict::Possible, _) => Truth::Possible,
+            (_, Some(Verdict::Possible)) => Truth::Copy,
+            (Verdict::Impossible, _) => Truth::Impossible,
+            (Verdict::Unsure, _) => Truth::Unsure,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -106,6 +130,7 @@ impl Shown {
                     Some(id) => ShownSlot::Held(Box::new(ShownCreature {
                         description: session.describe(id)?.clone(),
                         twin: None,
+                        original: None,
                     })),
                 });
             }
@@ -172,6 +197,18 @@ impl ShownGame {
             let description = session.describe(id)?.clone();
             absent.push(Absent { id, description });
         }
+        let slots = session.games()[index].boxes.iter();
+        let slots = slots.flat_map(|one| &one.slots);
+        let copied: Vec<_> = slots
+            .filter_map(|slot| match slot {
+                Slot::Held(resident) => resident.entry,
+                Slot::Empty | Slot::Unreadable => None,
+            })
+            .collect();
+        let mut verdicts = BTreeMap::new();
+        for id in copied {
+            verdicts.insert(id, session.describe(id)?.checkup.verdict);
+        }
         let game = &session.games()[index];
         let boxes = game.boxes.iter().map(|one| ShownBox {
             name: one.name.clone(),
@@ -184,6 +221,7 @@ impl ShownGame {
                     Slot::Held(resident) => ShownSlot::Held(Box::new(ShownCreature {
                         description: resident.description.clone(),
                         twin: resident.twin.map(|id| session.twin_at(id, index)),
+                        original: resident.entry.and_then(|id| verdicts.get(&id).copied()),
                     })),
                 })
                 .collect(),

@@ -5,6 +5,7 @@ use hearth_controller::buttons::Button;
 use super::{step, tile};
 use crate::family::Description;
 use crate::session::Place;
+use crate::shown::{ShownCreature, Truth};
 use crate::sorting::{By, Sorting, TYPES};
 
 /// How many creatures the page has side by side.
@@ -34,16 +35,19 @@ pub enum Row {
     Origin,
     Type,
     Shiny,
+    /// What the check says.
+    Check,
 }
 
 impl Row {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::By,
         Self::Order,
         Self::Passage,
         Self::Origin,
         Self::Type,
         Self::Shiny,
+        Self::Check,
     ];
 }
 
@@ -55,6 +59,8 @@ pub struct Search {
     pub origin: Option<&'static str>,
     pub kind: Option<&'static str>,
     pub shiny: bool,
+    /// Only those that a real game could have made, or only the others.
+    pub sound: Option<bool>,
     /// Those that are found, in their order.
     pub found: Vec<Place>,
     /// Among how many.
@@ -72,6 +78,7 @@ pub(super) enum Wish {
     Leave,
     /// Shows the creature in its box.
     Show(Place),
+    Options,
     /// What is looked for has changed.
     Look,
 }
@@ -79,7 +86,7 @@ pub(super) enum Wish {
 /// A creature, where it is, and whether it can go to the game.
 pub(super) struct Candidate<'a> {
     pub place: Place,
-    pub description: &'a Description,
+    pub creature: &'a ShownCreature,
     pub can_go: bool,
 }
 
@@ -87,7 +94,8 @@ impl Search {
     /// Starts again on the first creature, with the same filters if they still make sense.
     pub(super) fn open(&mut self, all: &[Candidate<'_>]) {
         let among = |known: &[&'static str], is: &dyn Fn(&Description, &str) -> bool| {
-            let has = |name: &&&'static str| all.iter().any(|one| is(one.description, name));
+            let has =
+                |name: &&&'static str| all.iter().any(|one| is(&one.creature.description, name));
             known.iter().filter(has).copied().collect::<Vec<_>>()
         };
         self.origins = among(&ORIGINS, &comes_from);
@@ -101,7 +109,8 @@ impl Search {
     /// Finds the creatures again, from the first one.
     pub(super) fn look(&mut self, all: &[Candidate<'_>]) {
         let mut found: Vec<_> = all.iter().filter(|one| self.keeps(one)).collect();
-        self.sorting.sort(&mut found, |one| one.description);
+        self.sorting
+            .sort(&mut found, |one| &one.creature.description);
         self.found = found.into_iter().map(|one| one.place).collect();
         self.total = all.len();
         self.focus = 0;
@@ -116,11 +125,14 @@ impl Search {
     }
 
     fn keeps(&self, one: &Candidate<'_>) -> bool {
-        let it = one.description;
+        let it = &one.creature.description;
         (!self.can_go || one.can_go)
             && self.origin.is_none_or(|origin| comes_from(it, origin))
             && self.kind.is_none_or(|kind| is_of_type(it, kind))
             && (!self.shiny || it.shiny && !it.egg)
+            && self
+                .sound
+                .is_none_or(|sound| sound == is_sound(one.creature))
     }
 
     pub(super) fn press(&mut self, button: Button) -> Option<Wish> {
@@ -148,6 +160,7 @@ impl Search {
                 None
             }
             Button::Back => Some(Wish::Leave),
+            Button::Menu => Some(Wish::Options),
             Button::Confirm => self.found.get(self.focus).copied().map(Wish::Show),
             _ => None,
         }
@@ -164,8 +177,15 @@ impl Search {
             Row::Origin => self.origin = turn(&self.origins, self.origin, forward),
             Row::Type => self.kind = turn(&self.kinds, self.kind, forward),
             Row::Shiny => self.shiny ^= true,
+            Row::Check => {
+                self.sound = beside(&[None, Some(true), Some(false)], self.sound, forward)
+            }
         }
     }
+}
+
+fn is_sound(one: &ShownCreature) -> bool {
+    matches!(one.truth(), Truth::Possible | Truth::Copy)
 }
 
 fn comes_from(one: &Description, origin: &str) -> bool {

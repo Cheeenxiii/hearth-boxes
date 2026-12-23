@@ -4,30 +4,6 @@
 <context>
     <name>About</name>
     <message>
-        <source>HP</source>
-        <translation>PV</translation>
-    </message>
-    <message>
-        <source>Attack</source>
-        <translation>Attaque</translation>
-    </message>
-    <message>
-        <source>Defense</source>
-        <translation>Défense</translation>
-    </message>
-    <message>
-        <source>Speed</source>
-        <translation>Vitesse</translation>
-    </message>
-    <message>
-        <source>Sp. Atk</source>
-        <translation>Atq. Spé.</translation>
-    </message>
-    <message>
-        <source>Sp. Def</source>
-        <translation>Déf. Spé.</translation>
-    </message>
-    <message>
         <source>Nature</source>
         <translation>Nature</translation>
     </message>
@@ -300,6 +276,122 @@
     </message>
 </context>
 <context>
+    <name>CheckView</name>
+    <message>
+        <source>Encounter</source>
+        <translation>Rencontre</translation>
+    </message>
+    <message>
+        <source>No game gives it like this</source>
+        <translation>Aucun jeu ne le donne comme ça</translation>
+    </message>
+    <message>
+        <source>A game can give it like this</source>
+        <translation>Un jeu peut le donner comme ça</translation>
+    </message>
+    <message>
+        <source>Level and evolution</source>
+        <translation>Niveau et évolution</translation>
+    </message>
+    <message>
+        <source>They don&apos;t fit how it was met</source>
+        <translation>Ils ne vont pas avec sa rencontre</translation>
+    </message>
+    <message>
+        <source>They fit how it was met</source>
+        <translation>Ils vont avec sa rencontre</translation>
+    </message>
+    <message>
+        <source>Moves</source>
+        <translation>Capacités</translation>
+    </message>
+    <message>
+        <source>It can&apos;t learn all of them</source>
+        <translation>Il ne peut pas toutes les apprendre</translation>
+    </message>
+    <message>
+        <source>It can learn all of them</source>
+        <translation>Il peut toutes les apprendre</translation>
+    </message>
+    <message>
+        <source>Ability</source>
+        <translation>Talent</translation>
+    </message>
+    <message>
+        <source>It can&apos;t have this one</source>
+        <translation>Il ne peut pas avoir celui-là</translation>
+    </message>
+    <message>
+        <source>It can have this one</source>
+        <translation>Il peut avoir celui-là</translation>
+    </message>
+    <message>
+        <source>Values at birth</source>
+        <translation>Statistiques de naissance</translation>
+    </message>
+    <message>
+        <source>A game doesn&apos;t draw them together</source>
+        <translation>Un jeu ne les tire pas ensemble</translation>
+    </message>
+    <message>
+        <source>A game can draw them together</source>
+        <translation>Un jeu peut les tirer ensemble</translation>
+    </message>
+    <message>
+        <source>Trainer and name</source>
+        <translation>Dresseur et nom</translation>
+    </message>
+    <message>
+        <source>A game doesn&apos;t write them like this</source>
+        <translation>Un jeu ne les écrit pas comme ça</translation>
+    </message>
+    <message>
+        <source>A game can write them like this</source>
+        <translation>Un jeu peut les écrire comme ça</translation>
+    </message>
+    <message>
+        <source>Could exist in a real game</source>
+        <translation>Pourrait exister dans un vrai jeu</translation>
+    </message>
+    <message>
+        <source>A real game could have given it just as it is. That does not prove that one did.</source>
+        <translation>Un vrai jeu aurait pu le donner tel quel. Ça ne prouve pas que ce soit arrivé.</translation>
+    </message>
+    <message>
+        <source>Can&apos;t be confirmed</source>
+        <translation>Impossible à confirmer</translation>
+    </message>
+    <message>
+        <source>It says that it was given at an event, and nothing here can tell whether it was. You can keep it as it is.</source>
+        <translation>Il dit avoir été donné lors d’un évènement, et rien ici ne permet de le vérifier. Tu peux le garder comme ça.</translation>
+    </message>
+    <message>
+        <source>Copy made for this game</source>
+        <translation>Copie faite pour ce jeu</translation>
+    </message>
+    <message>
+        <source>It was not born in this game, so the game would not have given it like this. The one of your boxes is what counts: it comes back there with what it lived.</source>
+        <translation>Il n’est pas né dans ce jeu, qui ne l’aurait donc pas donné comme ça. C’est celui de tes boîtes qui compte&#xa0;: il y reviendra avec ce qu’il a vécu.</translation>
+    </message>
+    <message>
+        <source>Could not exist in a real game</source>
+        <translation>Ne pourrait pas exister dans un vrai jeu</translation>
+    </message>
+    <message>
+        <source>You can keep it as it is. It may be refused in an online trade or in a tournament.</source>
+        <translation>Tu peux le garder comme ça. Il peut être refusé dans un échange en ligne ou un tournoi.</translation>
+    </message>
+    <message>
+        <source>Check of %1</source>
+        <extracomment>%1 is a creature.</extracomment>
+        <translation>Contrôle de %1</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+</context>
+<context>
     <name>DoneView</name>
     <message>
         <source>Back to the boxes</source>
@@ -548,7 +640,7 @@
     </message>
     <message>
         <source>Undo the last change</source>
-        <translation>Annuler le dernier changement</translation>
+        <translation>Annuler le changement</translation>
     </message>
     <message>
         <source>Change folder</source>
@@ -569,6 +661,10 @@
     <message>
         <source>Find lent Pokémon</source>
         <translation>Pokémon prêtés absents</translation>
+    </message>
+    <message>
+        <source>See all about it</source>
+        <translation>Voir la fiche</translation>
     </message>
 </context>
 <context>
@@ -773,6 +869,99 @@
     <message>
         <source>Filter</source>
         <translation>Filtrer</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Contrôle</translation>
+    </message>
+    <message>
+        <source>Possible</source>
+        <translation>Possible</translation>
+    </message>
+    <message>
+        <source>To look at</source>
+        <translation>À regarder</translation>
+    </message>
+    <message>
+        <source>Options</source>
+        <translation>Options</translation>
+    </message>
+</context>
+<context>
+    <name>SheetView</name>
+    <message>
+        <source>Male</source>
+        <translation>Mâle</translation>
+    </message>
+    <message>
+        <source>Female</source>
+        <translation>Femelle</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>See the check</source>
+        <translation>Voir le contrôle</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <extracomment>%1 is the place of a creature among those that are shown, %2 how many there are.</extracomment>
+        <translation>%1 sur %2</translation>
+    </message>
+    <message>
+        <source>Shiny</source>
+        <translation>Couleur rare</translation>
+    </message>
+    <message>
+        <source>Trainer</source>
+        <translation>Dresseur</translation>
+    </message>
+    <message>
+        <source>Nature</source>
+        <translation>Nature</translation>
+    </message>
+    <message>
+        <source>Ability</source>
+        <translation>Talent</translation>
+    </message>
+    <message>
+        <source>Item</source>
+        <translation>Objet</translation>
+    </message>
+    <message>
+        <source>Moves</source>
+        <translation>Capacités</translation>
+    </message>
+    <message>
+        <source>In %1</source>
+        <extracomment>%1 is a game.</extracomment>
+        <translation>Dans %1</translation>
+    </message>
+    <message>
+        <source>In your boxes</source>
+        <translation>Dans tes boîtes</translation>
+    </message>
+    <message>
+        <source>Stats</source>
+        <translation>Statistiques</translation>
+    </message>
+    <message>
+        <source>Its journey</source>
+        <translation>Son parcours</translation>
+    </message>
+    <message>
+        <source>Comes from</source>
+        <translation>Vient de</translation>
+    </message>
+    <message>
+        <source>Met at</source>
+        <translation>Rencontré à</translation>
+    </message>
+    <message>
+        <source>Level then</source>
+        <translation>Niveau alors</translation>
     </message>
 </context>
 <context>
@@ -1109,6 +1298,46 @@
     <message>
         <source>Lowest first</source>
         <translation>Croissant</translation>
+    </message>
+    <message>
+        <source>Possible in a real game</source>
+        <translation>Possible dans un vrai jeu</translation>
+    </message>
+    <message>
+        <source>Can&apos;t be confirmed</source>
+        <translation>Impossible à confirmer</translation>
+    </message>
+    <message>
+        <source>Copy made for this game</source>
+        <translation>Copie faite pour ce jeu</translation>
+    </message>
+    <message>
+        <source>Impossible in a real game</source>
+        <translation>Impossible dans un vrai jeu</translation>
+    </message>
+    <message>
+        <source>HP</source>
+        <translation>PV</translation>
+    </message>
+    <message>
+        <source>Attack</source>
+        <translation>Attaque</translation>
+    </message>
+    <message>
+        <source>Defense</source>
+        <translation>Défense</translation>
+    </message>
+    <message>
+        <source>Sp. Atk</source>
+        <translation>Atq. Spé.</translation>
+    </message>
+    <message>
+        <source>Sp. Def</source>
+        <translation>Déf. Spé.</translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <translation>Vitesse</translation>
     </message>
 </context>
 </TS>

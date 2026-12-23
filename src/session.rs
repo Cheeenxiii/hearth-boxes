@@ -175,6 +175,14 @@ pub enum TwinAt {
     Away,
 }
 
+/// The moves that a creature has somewhere else than where it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Elsewhere {
+    /// `None` for the boxes of the player.
+    pub game: Option<String>,
+    pub moves: Vec<String>,
+}
+
 /// A creature that is not where the files have it.
 #[derive(Debug)]
 pub struct Arrival<'a> {
@@ -332,6 +340,35 @@ impl<F: Family> Session<F> {
         Ok(&self.descriptions[&id])
     }
 
+    /// What a creature knows in the boxes of the player and in the games where it went, but for the
+    /// place where it is.
+    pub fn elsewhere(&mut self, place: Place) -> Result<Vec<Elsewhere>, Error> {
+        self.check(place)?;
+        let (id, here) = match self.content(place) {
+            Some(Content::Home(id)) => (id, None),
+            Some(Content::Game(game, resident)) => match resident.entry {
+                Some(id) => (id, Some(&self.games[game].book.playthrough)),
+                None => return Ok(Vec::new()),
+            },
+            None => return Err(Error::Blocked(Blocked::Nowhere)),
+        };
+        let entry = &self.collection.entries[&id];
+        let visits = entry.visits.iter();
+        let visits = visits.filter(|(playthrough, _)| here != Some(*playthrough));
+        let mut creatures: Vec<_> = visits
+            .map(|(_, visit)| (Some(visit.game.clone()), visit.copy.clone()))
+            .collect();
+        if here.is_some() {
+            creatures.insert(0, (None, entry.original.clone()));
+        }
+        let mut elsewhere = Vec::new();
+        for (game, creature) in creatures {
+            let moves = describe(&mut self.family, &self.language, &creature)?.moves;
+            elsewhere.push(Elsewhere { game, moves });
+        }
+        Ok(elsewhere)
+    }
+
     /// The creatures that a game should have and whose copy is not in its boxes: the player has them
     /// along, let them go, or went back to a former save.
     pub fn missing(&self, game: usize) -> Vec<EntryId> {
@@ -485,6 +522,7 @@ impl<F: Family> Session<F> {
                 let visit = &entry.visits[playthrough];
                 entry.loan = Some(Loan {
                     playthrough: playthrough.clone(),
+                    game: visit.game.clone(),
                     recognised,
                     copy: visit.copy.clone(),
                     identity: visit.identity.clone(),
@@ -612,6 +650,7 @@ impl<F: Family> Session<F> {
         let mut entry = entry.clone();
         if let Some(loan) = entry.loan.take() {
             let visit = Visit {
+                game: loan.game,
                 original: loan.original,
                 copy: loan.copy,
                 identity: loan.identity,
@@ -922,6 +961,7 @@ impl<F: Family> Session<F> {
                 };
                 if resident.if_earlier == IfEarlier::KeepOriginal {
                     let visit = Visit {
+                        game: loan.game.clone(),
                         original: loan.original.clone(),
                         copy: loan.copy.clone(),
                         identity,
@@ -962,6 +1002,7 @@ impl<F: Family> Session<F> {
                         (seen.creature, seen.item_stays)
                     };
                     let visit = Visit {
+                        game: loan.game.clone(),
                         original,
                         copy: resident.creature,
                         identity,
@@ -992,6 +1033,7 @@ impl<F: Family> Session<F> {
                     apart: Vec::new(),
                 };
                 let visit = Visit {
+                    game: self.games[game].book.game.clone(),
                     original: resident.creature.clone(),
                     copy: resident.creature,
                     identity,
@@ -1053,6 +1095,7 @@ impl<F: Family> Session<F> {
         entry.loan = Some(Loan {
             original: entry.original.clone(),
             playthrough: book.playthrough.clone(),
+            game: book.game.clone(),
             recognised: None,
             copy: departure.copy.clone(),
             identity: description.identity.clone(),

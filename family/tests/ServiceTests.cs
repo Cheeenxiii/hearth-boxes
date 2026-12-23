@@ -186,8 +186,8 @@ public class ServiceTests
     [InlineData("null")]
     [InlineData("""{"do":"dance"}""")]
     [InlineData("""{"do":"open","save":"AAAA","language":"fr"}""")]
-    [InlineData("""{"do":"check","creature":{"generation":9,"bytes":"AAAA"}}""")]
-    [InlineData("""{"do":"check","creature":{"generation":3,"bytes":"AAAA"}}""")]
+    [InlineData("""{"do":"describe","creature":{"generation":9,"bytes":"AAAA"},"language":"fr"}""")]
+    [InlineData("""{"do":"describe","creature":{"generation":3,"bytes":"AAAA"},"language":"fr"}""")]
     [InlineData("""{"do":"write","save":"AAAA"}""")]
     public void AWrongRequestIsAnError(string line)
     {
@@ -220,10 +220,26 @@ public class ServiceTests
         Assert.Equal(species.ToString(), description.Species);
     }
 
+    [Theory]
+    [InlineData("red-blue", null)]
+    [InlineData("crystal", "Azalea Town")]
+    [InlineData("emerald", "Lilycove City")]
+    [InlineData("platinum", "Veilstone City")]
+    public void TheMovesAndTheMeetingAreThoseOfTheGame(string game, string? place)
+    {
+        var creature = Specimen.Of(Game.Of(game), (ushort)Species.Pikachu);
+        creature.SetMoves([(ushort)Move.Bite, (ushort)Move.ThunderShock]);
+        if (creature is PK2)
+            (creature.MetLocation, creature.MetLevel) = (12, 5);
+        var description = Describe.Of(creature, "en");
+        Assert.Equal([creature.Format == 1 ? "normal" : "dark", "electric"], description.MoveTypes);
+        Assert.Equal(place is null ? null : new Meeting(place, 5), description.Met);
+    }
+
     [Fact]
     public void AMadeUpCreatureIsNotPossible()
     {
-        var checkup = Checkup.Of(Specimen.Of(Game.Of("emerald"), (ushort)Species.Mewtwo));
+        var checkup = Describe.Of(Specimen.Of(Game.Of("emerald"), (ushort)Species.Mewtwo), "en").Checkup;
         Assert.Equal(Verdict.Impossible, checkup.Verdict);
         Assert.NotEmpty(checkup.Wrong);
     }

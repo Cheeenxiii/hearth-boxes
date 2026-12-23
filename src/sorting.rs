@@ -128,6 +128,7 @@ fn plain(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::family::{Checkup, Verdict};
 
     fn creature(species: &str, number: u32, level: u32, types: &[&str]) -> Description {
         Description {
@@ -145,11 +146,17 @@ mod tests {
             shiny: false,
             egg: false,
             origin: None,
+            met: None,
             trainer: String::new(),
             moves: Vec::new(),
+            move_types: Vec::new(),
             stats: Vec::new(),
             genes: Vec::new(),
             training: Vec::new(),
+            checkup: Checkup {
+                verdict: Verdict::Possible,
+                wrong: Vec::new(),
+            },
         }
     }
 

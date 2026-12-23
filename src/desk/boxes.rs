@@ -223,9 +223,13 @@ impl Boxes {
         }
     }
 
+    /// Whether the cursor is on a slot, with nothing in the hand.
+    pub(super) fn is_free(&self) -> bool {
+        self.hand == Hand::Empty && !self.banner
+    }
+
     pub(super) fn can_take_several(&self, shown: &Shown) -> bool {
-        self.hand == Hand::Empty
-            && !self.banner
+        self.is_free()
             && !self.is_closed(shown)
             && shown
                 .box_at(self.within(self.side))

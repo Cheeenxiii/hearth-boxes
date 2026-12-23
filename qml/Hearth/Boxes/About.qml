@@ -20,13 +20,12 @@ Item {
 
     readonly property real unit: metrics.unit
     readonly property var passage: creature.passage ?? null
-    readonly property list<string> statNames: [qsTr("HP"), qsTr("Attack"), qsTr("Defense"), qsTr("Sp. Atk"), qsTr("Sp. Def"), qsTr("Speed")]
     // Each column of the second line: pairs of a name and a value.
     readonly property var facts: {
         if (creature.egg)
             return [];
         const known = [[qsTr("Nature"), creature.nature], [qsTr("Ability"), creature.ability]].filter(fact => fact[1]);
-        const stats = creature.stats.map((value, index) => [statNames[index], value]);
+        const stats = creature.stats.map((value, index) => [Words.stats[index], value]);
         // The two attacks and the two defenses are side by side.
         return [known, ...[[0, 5], [1, 3], [2, 4]].map(pair => pair.map(index => stats[index]))].filter(column => column.length > 0);
     }
@@ -92,26 +91,12 @@ Item {
         Repeater {
             model: root.creature.egg ? [] : root.creature.types
 
-            delegate: Rectangle {
-                id: type
-
+            delegate: Tag {
                 required property string modelData
 
-                anchors.verticalCenter: parent.verticalCenter
-                width: typeName.implicitWidth + 28 * root.unit
-                height: 40 * root.unit
-                radius: root.metrics.radiusSmall
-                color: Tokens.stroke
-
-                UiText {
-                    id: typeName
-
-                    anchors.centerIn: parent
-                    metrics: root.metrics
-                    textStyle: UiText.Caption
-                    color: Tokens.textSecondary
-                    text: Words.type(type.modelData)
-                }
+                y: (who.height - height) / 2
+                metrics: root.metrics
+                text: Words.type(modelData)
             }
         }
 

@@ -161,6 +161,24 @@ Item {
         }
     }
 
+    Page {
+        page: Boxes.Sheet
+        sourceComponent: SheetView {
+            desk: root.desk
+            metrics: root.metrics
+            covered: root.covered
+        }
+    }
+
+    Page {
+        page: Boxes.Check
+        sourceComponent: CheckView {
+            desk: root.desk
+            metrics: root.metrics
+            covered: root.covered
+        }
+    }
+
     OptionsPanel {
         anchors.fill: parent
         desk: root.desk

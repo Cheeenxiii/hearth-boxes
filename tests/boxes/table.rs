@@ -4,8 +4,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use hearth_boxes::family::{
-    Alphabet, Answer, Book, BookBox, BookSlot, Bytes, Creature, Departure, Description, Error,
-    Family, Refusal, Request, Return,
+    Alphabet, Answer, Book, BookBox, BookSlot, Bytes, Checkup, Creature, Departure, Description,
+    Error, Family, Refusal, Request, Return, Verdict,
 };
 use hearth_boxes::session::{self, COLLECTION, Session};
 use hearth_boxes::vault::Vault;
@@ -14,6 +14,8 @@ use tempfile::TempDir;
 
 /// A creature is `name:experience`, and can go on with `:type:origin`. The names in capitals only
 /// exist from generation 4 on, and those that start with `star` are shiny.
+/// No real game could have made those that start with `odd`, nor a game of
+/// generation 4 `cop`. The only move of a creature is itself.
 pub fn creature(generation: u8, text: &str) -> Creature {
     Creature {
         generation,
@@ -191,11 +193,23 @@ fn description(creature: &Creature) -> Description {
         shiny: name(creature).starts_with("star"),
         egg: name(creature).starts_with("egg"),
         origin: more(3),
+        met: None,
         trainer: String::new(),
-        moves: Vec::new(),
+        moves: vec![text.clone()],
+        move_types: vec!["normal".to_owned()],
         stats: Vec::new(),
         genes: Vec::new(),
         training: Vec::new(),
+        checkup: Checkup {
+            verdict: if name(creature).starts_with("odd")
+                || (name(creature) == "cop" && creature.generation == 4)
+            {
+                Verdict::Impossible
+            } else {
+                Verdict::Possible
+            },
+            wrong: Vec::new(),
+        },
     }
 }
 
