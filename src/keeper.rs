@@ -181,8 +181,19 @@ impl<F: Family> Keeper<F> {
             }
         };
         let mut saves = Vec::new();
+        let mut failure = None;
         for path in shelf.saves {
-            saves.extend(self.summary(path)?);
+            match self.summary(path) {
+                Ok(found) => saves.extend(found),
+                Err(error) => {
+                    warn!(%error, "a save is left out");
+                    failure = Some(error);
+                }
+            }
+        }
+        // One file can break the program of the family; when none is left, it is the program.
+        if let Some(error) = failure.filter(|_| saves.is_empty()) {
+            return Err(error.into());
         }
         Ok(Report::Found {
             saves,

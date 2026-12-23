@@ -133,7 +133,7 @@ Rectangle {
             Message {
                 sign: "prohibit"
                 text: qsTr("There is not enough room here")
-                details: qsTr("The last row of this box is shorter.")
+                details: qsTr("A part of the group would be outside this box.")
             }
         }
     }

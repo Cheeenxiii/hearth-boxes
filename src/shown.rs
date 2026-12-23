@@ -1,6 +1,6 @@
 //! What the screens show of a session, copied so that they never wait for it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::family::{Departure, Description, Family};
 use crate::session::{ArrivedAt, Blocked, BoxPlace, Error, Journey, Place, Session, Slot, TwinAt};
@@ -65,6 +65,8 @@ pub struct Trip {
     pub trainer_changes: bool,
     /// It comes from an older generation, with an object that does not exist any more.
     pub puts_item_down: bool,
+    /// How many moves it learned in the games that it left. They do not replace its own.
+    pub learned_moves: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -162,9 +164,10 @@ impl ShownBox {
 }
 
 fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
-    // What the last journey of each creature changed.
     let mut left = BTreeMap::new();
-    let mut put_down = BTreeMap::new();
+    let mut put_down = BTreeSet::new();
+    let mut learned: BTreeMap<_, BTreeSet<u16>> = BTreeMap::new();
+    let mut arrivals = Vec::new();
     for journey in session.journeys() {
         match journey {
             Journey::Left {
@@ -173,26 +176,35 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
                 left.insert(*entry, departure.clone());
             }
             Journey::CameBack {
-                entry, left_item, ..
+                entry,
+                learned_moves,
+                left_item,
             } => {
-                put_down.insert(*entry, left_item.is_some());
+                put_down.extend(left_item.map(|_| *entry));
+                learned.entry(*entry).or_default().extend(learned_moves);
+            }
+            Journey::Settled {
+                entry,
+                game,
+                replaced,
+            } => {
+                let (game, replaced) = (*game, *replaced);
+                arrivals.push((*entry, Destination::Settled { game, replaced }, None));
             }
         }
     }
-    let arrivals: Vec<_> = session
-        .arrivals()
-        .into_iter()
-        .map(|arrival| match arrival.at {
-            ArrivedAt::Home => (arrival.entry, Destination::Home, None),
-            ArrivedAt::Game(game, copy) => {
-                let moves = copy.description.moves.clone();
-                (arrival.entry, Destination::Game(game), Some(moves))
-            }
-            ArrivedAt::Settled { game, replaced } => {
-                (arrival.entry, Destination::Settled { game, replaced }, None)
-            }
-        })
-        .collect();
+    arrivals.extend(
+        session
+            .arrivals()
+            .into_iter()
+            .map(|arrival| match arrival.at {
+                ArrivedAt::Home => (arrival.entry, Destination::Home, None),
+                ArrivedAt::Game(game, copy) => {
+                    let moves = copy.description.moves.clone();
+                    (arrival.entry, Destination::Game(game), Some(moves))
+                }
+            }),
+    );
     let mut trips = Vec::new();
     for (id, to, copied) in arrivals {
         let description = session.describe(id)?.clone();
@@ -207,7 +219,8 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
             ability_changes: is(|it| it.ability_changes),
             name_stays: is(|it| it.nickname_stays),
             trainer_changes: is(|it| it.trainer_changes),
-            puts_item_down: put_down.get(&id).copied().unwrap_or_default(),
+            puts_item_down: put_down.contains(&id),
+            learned_moves: learned.get(&id).map_or(0, BTreeSet::len),
             moves,
             description,
         });

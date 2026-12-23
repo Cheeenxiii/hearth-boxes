@@ -21,6 +21,16 @@
     </message>
 </context>
 <context>
+    <name>ReviewView</name>
+    <message numerus="yes">
+        <source>It learned %n move(s) in the game that it left, and keeps its own instead.</source>
+        <translation>
+            <numerusform>It learned %n move in the game that it left, and keeps its own instead.</numerusform>
+            <numerusform>It learned %n moves in the game that it left, and keeps its own instead.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>Strip</name>
     <message numerus="yes">
         <source>%n Pokémon stayed where they were</source>

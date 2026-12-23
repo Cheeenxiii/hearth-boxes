@@ -483,6 +483,13 @@ fn the_player_says_which_of_two_was_lent() -> Result {
     session.reconnect(game(0, 1))?;
     assert!(session.missing(0).is_empty());
     assert_eq!(blocked(session.reconnect(game(0, 0))), Some(Blocked::Lent));
+    session.save()?;
+    drop(session);
+
+    // It is not asked again.
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    assert!(session.missing(0).is_empty());
     session.exchange(game(0, 1), home(0, 0))?;
     assert_eq!(original(&session, id), "ana:9");
     Ok(())
@@ -814,14 +821,14 @@ fn a_twin_takes_the_place_of_the_one_at_home_as_the_player_says() -> Result {
         assert_eq!(held_in(&session, 0, 0), "");
         assert_eq!(session.collection().entries.len(), 1);
         assert_eq!(session.changes(), 1);
-        let [arrival] = &session.arrivals()[..] else {
-            return Err("one arrival is told".into());
-        };
-        assert_eq!(arrival.entry, id);
-        let ArrivedAt::Settled { game: 0, replaced } = arrival.at else {
-            return Err("it does not leave the game".into());
-        };
-        assert_eq!(replaced, expected == "ana:9");
+        assert_eq!(
+            session.journeys().last(),
+            Some(&Journey::Settled {
+                entry: id,
+                game: 0,
+                replaced: kept == IfEarlier::TakeEarlier,
+            })
+        );
     }
     Ok(())
 }
@@ -877,7 +884,7 @@ fn only_what_ends_elsewhere_has_arrived() -> Result {
             .map(|arrival| {
                 let to = match arrival.at {
                     ArrivedAt::Home => None,
-                    ArrivedAt::Game(game, _) | ArrivedAt::Settled { game, .. } => Some(game),
+                    ArrivedAt::Game(game, _) => Some(game),
                 };
                 (original(session, arrival.entry), to)
             })

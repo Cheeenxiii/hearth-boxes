@@ -39,6 +39,7 @@ impl View<'_> {
         Described::default()
             .list("found", games.found.iter().map(found))
             .number("focus", games.focus)
+            .with("isRead", &games.is_read)
             .text("folder", &folder.unwrap_or_default())
             .number("count", shown.count)
             .number("changes", shown.changes)
@@ -217,6 +218,7 @@ impl View<'_> {
             .with("nameStays", &trip.name_stays)
             .with("trainerChanges", &trip.trainer_changes)
             .with("putsItemDown", &trip.puts_item_down)
+            .number("learnedMoves", trip.learned_moves)
     }
 
     /// The creature of the game, the `question` about it, the `answers` and the `focus`.

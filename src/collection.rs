@@ -80,6 +80,8 @@ pub struct Visit {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Loan {
     pub playthrough: String,
+    /// What the copy became, when only the player could say that it was this one.
+    pub recognised: Option<Creature>,
     /// The creature of the player when the copy was made.
     pub original: Creature,
     pub copy: Creature,

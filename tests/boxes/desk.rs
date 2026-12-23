@@ -6,12 +6,12 @@ use std::path::PathBuf;
 
 use hearth_boxes::desk::{Act, Choice, Desk, Hand, Note, Over, Page, Side, Waiting};
 use hearth_boxes::family::Refusal;
-use hearth_boxes::keeper::{Answer, Failure, Keeper, Question};
+use hearth_boxes::keeper::{Answer, Failure, Keeper, Question, Report};
 use hearth_boxes::session::{Blocked, BoxPlace, Place, TwinAt};
-use hearth_boxes::shown::ShownSlot;
+use hearth_boxes::shown::{Destination, ShownSlot};
 use hearth_controller::buttons::Button::{self, *};
 
-use crate::table::{Table, TestFamily};
+use crate::table::{BREAKS, Table, TestFamily};
 
 type Result<T = ()> = std::result::Result<T, Box<dyn StdError>>;
 
@@ -327,6 +327,122 @@ fn the_buttons_wait_for_what_changes() -> Result {
     assert!(!desk.has_left());
     desk.press(Back);
     assert!(desk.has_left());
+    Ok(())
+}
+
+#[test]
+fn the_review_tells_what_each_answer_does() -> Result {
+    let table = Table::new()?;
+    table.put("a third", 3, &[["ana:1", "", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Confirm, Left, Confirm, Action, Confirm, Confirm, Back]);
+    table.put("a third", 3, &[["ana:9", "ana:8", "", ""]])?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+
+    // They are two: it only goes home.
+    player.press(&[Confirm, Down, Down, Confirm, Confirm, Left, Left, Confirm]);
+    let trips = |player: &Player| -> Vec<_> {
+        let trips = &player.desk.shown().trips;
+        trips
+            .iter()
+            .map(|trip| (trip.description.level, trip.to))
+            .collect()
+    };
+    assert_eq!(trips(&player), [(9, Destination::Home)]);
+    player.press(&[Menu, Down, Confirm, Menu, Down, Confirm]);
+    assert_eq!(player.desk.shown().changes, 0);
+
+    // A second one that looks the same stays, and the first is still told.
+    player.press(&[Right, Right, Confirm, Down, Confirm]);
+    let settled = |replaced| Destination::Settled { game: 0, replaced };
+    assert_eq!(trips(&player), [(9, settled(true))]);
+    player.press(&[Menu, Down, Confirm]);
+    player.press(&[Confirm, Confirm]);
+    assert_eq!(trips(&player), [(1, settled(false))]);
+    Ok(())
+}
+
+#[test]
+fn the_review_tells_what_a_creature_loses() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["nick:1", "item:1", "learner:1", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Menu, Confirm, Right, Right, Confirm, Left, Confirm]);
+    player.press(&[Action, Confirm, Confirm]);
+    // The group is under the cursor, at home.
+    player.press(&[Menu, Confirm, Right, Right, Confirm, Right, Confirm]);
+    let told = |player: &Player| -> Vec<_> {
+        let trips = &player.desk.shown().trips;
+        trips
+            .iter()
+            .map(|trip| (trip.name_stays, trip.puts_item_down, trip.learned_moves))
+            .collect()
+    };
+    let nick = (true, false, 0);
+    assert_eq!(told(&player), [nick, (false, false, 0), (false, false, 0)]);
+    player.press(&[Action, Confirm, Confirm, Back]);
+    table.put("third", 3, &[["nick:1", "item:2", "learner:2", ""]])?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Menu, Confirm, Right, Right, Confirm, Left, Confirm]);
+    assert_eq!(
+        told(&player),
+        [(false, false, 0), (false, true, 0), (false, false, 1)]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_file_that_breaks_the_family_does_not_hide_the_others() -> Result {
+    let table = Table::new()?;
+    let broken = table.folder().join("broken.sav");
+    fs::write(&broken, BREAKS)?;
+    let mut player = Player::at(&table)?;
+    // It does not mean that the folder has no save.
+    assert_eq!(player.desk.over(), Some(Over::Failed(Failure::Other)));
+    assert!(!player.desk.games().is_read);
+    table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    player.press(&[Confirm, Confirm]);
+    assert_eq!(player.desk.over(), None);
+    assert!(player.desk.games().is_read);
+    assert_eq!(player.desk.games().found.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_question_that_is_answered_late_ends_nothing_else() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Confirm, Left]);
+    player.desk.press(Confirm);
+    player.desk.take(Report::Tried {
+        game: 0,
+        passages: Vec::new(),
+    });
+    assert_eq!(player.desk.waiting(), Some(Waiting::Changing));
+    Ok(())
+}
+
+#[test]
+fn leaving_a_folder_that_is_gone_goes_to_the_nearest_one() -> Result {
+    let table = Table::new()?;
+    let gone = table.folder().join("gone");
+    let deep = gone.join("further").join("deep");
+    fs::create_dir_all(&deep)?;
+    let mut player = Player::with(&table, Some(deep.clone()))?;
+    player.press(&[Confirm]);
+    assert_eq!(player.desk.folders().folder, deep);
+    fs::remove_dir_all(&gone)?;
+    player.press(&[Back]);
+    assert_eq!(player.desk.folders().folder, table.folder());
     Ok(())
 }
 

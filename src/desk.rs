@@ -30,6 +30,8 @@ pub struct Folders {
 pub struct Games {
     pub found: Vec<Found>,
     pub focus: usize,
+    /// Otherwise the folder could not be read, which does not mean that it is empty.
+    pub is_read: bool,
 }
 
 /// The saves are written.
@@ -231,6 +233,7 @@ impl Desk {
     fn look(&mut self) {
         self.page = Page::Games;
         if let Some(folder) = self.folder.clone() {
+            self.games.is_read = false;
             self.give(Order::Look(folder), Waiting::Looking);
         }
     }
@@ -403,7 +406,8 @@ impl Desk {
             }
             Button::Confirm => match self.games.found.get(focus) {
                 Some(found) => self.give(Order::Open(found.path.clone()), Waiting::Opening),
-                None => self.change_folder(),
+                None if self.games.is_read => self.change_folder(),
+                None => self.look(),
             },
             Button::Back if self.shown.changes > 0 => {
                 self.over = Some(Over::Leaving { focus: 0 });
@@ -550,6 +554,7 @@ impl Desk {
                 self.games = Games {
                     focus: place.unwrap_or_default(),
                     found,
+                    is_read: true,
                 };
             }
             Report::Opened { game, shown } => {

@@ -127,7 +127,7 @@ jobs:
           cat window.log
           test "$code" -eq 124
           grep --quiet 'the window is open' window.log
-          ! grep --quiet 'qrc:/' window.log
+          ! grep --quiet --extended-regexp 'ERROR|qrc:/' window.log
 
   dependencies:
     name: Dependency policy

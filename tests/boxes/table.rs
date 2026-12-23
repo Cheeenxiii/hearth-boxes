@@ -49,6 +49,11 @@ pub struct Save {
     pub boxes: Vec<Vec<Option<String>>>,
 }
 
+/// The program of the family does not survive this file.
+pub const BREAKS: &[u8] = b"breaks";
+
+/// `nick` has a name that games do not take. `item` puts an object down when it comes back, and
+/// `learner` learns a move when it lives something.
 pub struct TestFamily;
 
 impl Family for TestFamily {
@@ -56,6 +61,9 @@ impl Family for TestFamily {
         let unreadable = |error: serde_json::Error| Error::Failed(error.to_string());
         let mut answer = Answer::default();
         match request {
+            Request::Open { save, .. } if save.0 == BREAKS => {
+                return Err(Error::Unexpected("nothing".to_owned()));
+            }
             Request::Open { save, .. } => {
                 let save: Save = serde_json::from_slice(&save.0).map_err(unreadable)?;
                 let slot = |held: &String| match held.as_str() {
@@ -112,7 +120,7 @@ impl Family for TestFamily {
                         lost_moves: Vec::new(),
                         item_stays: false,
                         ability_changes: false,
-                        nickname_stays: false,
+                        nickname_stays: name(original) == "nick",
                         trainer_changes: false,
                     });
                 }
@@ -133,9 +141,13 @@ impl Family for TestFamily {
                             original.bytes.clone()
                         },
                     },
-                    learned_moves: Vec::new(),
+                    learned_moves: if changed && name(original) == "learner" {
+                        vec![1]
+                    } else {
+                        Vec::new()
+                    },
                     item_stays: false,
-                    left_item: None,
+                    left_item: (name(original) == "item").then_some(1),
                     earlier: experience(back) < experience(left)
                         || (changed && experience(back) < experience(original)),
                 });

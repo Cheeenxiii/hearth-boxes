@@ -67,7 +67,7 @@ DialogLayer {
             case "busy":
                 return qsTr("It can only be open once. Go back to the other window.");
             case "boxes":
-                return qsTr("Nothing was changed. Their file and its copies are still there.");
+                return qsTr("The file that keeps them could not be opened. Nothing was changed.");
             case "changed":
                 return qsTr("Its save is not the one that was opened, so nothing was written. Open it again to move your Pokémon.");
             default:

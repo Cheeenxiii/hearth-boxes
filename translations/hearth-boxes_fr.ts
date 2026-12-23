@@ -56,16 +56,16 @@
         <source>Can go there, with %1 of its %n move(s) and without its item</source>
         <extracomment>%1 is how many of its moves go there.</extracomment>
         <translation>
-            <numerusform>Peut y aller, avec %1 capacité sur %n et sans son objet</numerusform>
-            <numerusform>Peut y aller, avec %1 capacités sur %n et sans son objet</numerusform>
+            <numerusform>Peut y aller, sans son objet, capacités gardées&#xa0;: %1 sur %n</numerusform>
+            <numerusform>Peut y aller, sans son objet, capacités gardées&#xa0;: %1 sur %n</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <source>Can go there, with %1 of its %n move(s)</source>
         <extracomment>%1 is how many of its moves go there.</extracomment>
         <translation>
-            <numerusform>Peut y aller, avec %1 capacité sur %n</numerusform>
-            <numerusform>Peut y aller, avec %1 capacités sur %n</numerusform>
+            <numerusform>Peut y aller, capacités gardées&#xa0;: %1 sur %n</numerusform>
+            <numerusform>Peut y aller, capacités gardées&#xa0;: %1 sur %n</numerusform>
         </translation>
     </message>
     <message>
@@ -322,8 +322,8 @@
         <translation>Elle ne peut être ouverte qu’une fois. Retourne à l’autre fenêtre.</translation>
     </message>
     <message>
-        <source>Nothing was changed. Their file and its copies are still there.</source>
-        <translation>Rien n’a été changé. Leur fichier et ses copies sont toujours là.</translation>
+        <source>The file that keeps them could not be opened. Nothing was changed.</source>
+        <translation>Le fichier qui les garde n’a pas pu être ouvert. Rien n’a été changé.</translation>
     </message>
 </context>
 <context>
@@ -419,6 +419,15 @@
     <message>
         <source>Save the changes</source>
         <translation>Enregistrer les changements</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Réessayer</translation>
+    </message>
+    <message>
+        <source>The folder %1 could not be read</source>
+        <extracomment>%1 is a folder.</extracomment>
+        <translation>Le dossier %1 n’a pas pu être lu</translation>
     </message>
 </context>
 <context>
@@ -580,6 +589,13 @@
         <source>The name of its trainer can&apos;t be wholly written there.</source>
         <translation>Le nom de son dresseur ne peut pas s’y écrire en entier.</translation>
     </message>
+    <message numerus="yes">
+        <source>It learned %n move(s) in the game that it left, and keeps its own instead.</source>
+        <translation>
+            <numerusform>Il a appris %n capacité dans le jeu qu’il quitte, et garde plutôt les siennes.</numerusform>
+            <numerusform>Il a appris %n capacités dans le jeu qu’il quitte, et garde plutôt les siennes.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>SavingDialog</name>
@@ -672,8 +688,8 @@
         <translation>Il n’y a pas assez de place ici</translation>
     </message>
     <message>
-        <source>The last row of this box is shorter.</source>
-        <translation>La dernière rangée de cette boîte est plus courte.</translation>
+        <source>A part of the group would be outside this box.</source>
+        <translation>Une partie du groupe serait en dehors de cette boîte.</translation>
     </message>
 </context>
 <context>

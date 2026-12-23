@@ -12,6 +12,14 @@ Screen {
     readonly property var found: view.found
     readonly property var one: found[view.focus] ?? null
     readonly property bool looking: desk.waiting === Boxes.Looking
+    function accept(): string {
+        if (looking)
+            return "";
+        if (!none)
+            return qsTr("Open");
+        return view.isRead ? qsTr("Change folder") : qsTr("Try again");
+    }
+
     readonly property bool none: found.length === 0 && !looking
 
     title: qsTr("Which game to open?")
@@ -28,7 +36,7 @@ Screen {
         },
         {
             button: HintBar.Accept,
-            label: looking ? "" : none ? qsTr("Change folder") : qsTr("Open")
+            label: accept()
         }
     ]
 
@@ -44,13 +52,19 @@ Screen {
             wrapMode: Text.Wrap
             metrics: root.metrics
             textStyle: UiText.Title
-            //: %1 is a folder.
-            text: qsTr("No save in the folder %1").arg(root.view.folder)
+            text: {
+                if (!root.view.isRead)
+                    //: %1 is a folder.
+                    return qsTr("The folder %1 could not be read").arg(root.view.folder);
+                //: %1 is a folder.
+                return qsTr("No save in the folder %1").arg(root.view.folder);
+            }
         }
 
         UiText {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
+            visible: root.view.isRead
             wrapMode: Text.Wrap
             metrics: root.metrics
             color: Tokens.textSecondary
