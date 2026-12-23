@@ -138,6 +138,17 @@ pub struct Stayed {
     pub why: Blocked,
 }
 
+/// Where the creature of the player is that one of a game looks to be.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TwinAt {
+    /// In their boxes.
+    Home,
+    /// This game was lent it, and does not have it any more: it can be this one.
+    Lent,
+    /// In a game, which has it.
+    Away,
+}
+
 /// A creature that is not where the files have it.
 #[derive(Debug)]
 pub struct Arrival<'a> {
@@ -150,6 +161,12 @@ pub enum ArrivedAt<'a> {
     Home,
     /// The copy, in this game.
     Game(usize, &'a Resident),
+    /// The player said that the one of this game was theirs too. It leaves the game, and took the
+    /// place of the one at home, or not.
+    Settled {
+        game: usize,
+        replaced: bool,
+    },
 }
 
 /// What a change replaced.
@@ -396,11 +413,16 @@ impl<F: Family> Session<F> {
     /// stay where it is.
     pub fn try_departure(&mut self, from: Place, game: usize) -> Result<Option<Departure>, Error> {
         self.check(from)?;
+        // Which box it goes to is not known: one that is closed is told when it is tried.
+        match self.games.get(game) {
+            Some(game) if game.book.intact => {}
+            Some(_) => return Err(Error::Blocked(Blocked::Damaged)),
+            None => return Err(Error::Blocked(Blocked::Nowhere)),
+        }
         let to = Place {
             within: BoxPlace::Game(game, 0),
             slot: 0,
         };
-        self.check(to)?;
         let Some(content) = self.content(from) else {
             return Err(Error::Blocked(Blocked::Nowhere));
         };
@@ -638,8 +660,43 @@ impl<F: Family> Session<F> {
                     });
                 }
             }
+            for (_, former) in residents(&game.written) {
+                let is_here = |id| {
+                    residents(&game.boxes).any(|(_, resident)| {
+                        resident.twin == Some(id)
+                            || resident.entry == Some(id)
+                            || resident.creature == former.creature
+                    })
+                };
+                if let Some(entry) = former.twin.filter(|id| !is_here(*id)) {
+                    let known = self.steps.iter().find_map(|step| step.entries.get(&entry));
+                    let original = |entry: Option<&Entry>| entry.map(|one| one.original.clone());
+                    let is = original(self.collection.entries.get(&entry));
+                    arrivals.push(Arrival {
+                        entry,
+                        at: ArrivedAt::Settled {
+                            game: index,
+                            replaced: known.is_some_and(|was| original(was.as_ref()) != is),
+                        },
+                    });
+                }
+            }
         }
         arrivals
+    }
+
+    /// Where the creature is that one of a game looks to be.
+    pub fn twin_at(&self, id: EntryId, game: usize) -> TwinAt {
+        let loan = self
+            .collection
+            .entries
+            .get(&id)
+            .and_then(|entry| entry.loan.as_ref());
+        match loan {
+            None => TwinAt::Home,
+            Some(_) if self.missing(game).contains(&id) => TwinAt::Lent,
+            Some(_) => TwinAt::Away,
+        }
     }
 
     /// Writes the boxes of the player and the saves of the games, all or none. Returns the saves that

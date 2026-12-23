@@ -106,6 +106,15 @@ pub struct Boxes {
     passages: BTreeMap<Place, Option<Passage>>,
 }
 
+/// What the button that accepts does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Act {
+    Take,
+    /// The creature looks to be one of the player: they say whether it is.
+    Decide,
+    PutDown,
+}
+
 pub(super) enum Wish {
     Leave,
     Options,
@@ -116,12 +125,13 @@ pub(super) enum Wish {
 }
 
 impl Boxes {
-    pub(super) fn open(&mut self, game: usize) {
+    pub(super) fn open(&mut self, game: usize, shown: &Shown) {
         *self = Self {
             game: Some(game),
             home_box: self.home_box,
             ..Self::default()
         };
+        self.fit(shown);
     }
 
     pub fn has_game(&self) -> bool {
@@ -244,7 +254,6 @@ impl Boxes {
                 self.turn(true, shown);
                 None
             }
-            Button::Confirm if self.banner => None,
             Button::Confirm => self.confirm(shown),
             Button::Back if self.hand == Hand::Empty => Some(Wish::Leave),
             Button::Back => {
@@ -312,9 +321,13 @@ impl Boxes {
         self.fit(shown);
     }
 
-    /// Keeps what the cursor covers in the box: some have fewer rows, and a last row that is not
-    /// whole.
+    /// Keeps the boxes among those that there are, and what the cursor covers in its box: some have
+    /// fewer rows, and a last row that is not whole.
     fn fit(&mut self, shown: &Shown) {
+        let game = self.game.and_then(|game| shown.games.get(game));
+        let count = game.map_or(0, |game| game.boxes.len());
+        self.home_box = self.home_box.min(shown.home.len().saturating_sub(1));
+        self.game_box = self.game_box.min(count.saturating_sub(1));
         let slots = self.size_of(self.side, shown);
         let size = match &self.hand {
             Hand::Carrying(carried) => carried.size,
@@ -347,18 +360,11 @@ impl Boxes {
     }
 
     fn confirm(&mut self, shown: &Shown) -> Option<Wish> {
-        if self.is_closed(shown) {
-            return None;
-        }
-        match &self.hand {
-            Hand::Empty => match shown.held(self.place()) {
-                Some(creature) if creature.is_twin => return Some(Wish::Ask(self.place())),
-                Some(_) => self.take(shown),
-                None => {}
-            },
-            Hand::Framing(_) => self.take(shown),
-            Hand::Carrying(carried) => {
-                let moves = self.moves(carried, shown)?;
+        match self.act(shown)? {
+            Act::Take => self.take(shown),
+            Act::Decide => return Some(Wish::Ask(self.place())),
+            Act::PutDown => {
+                let moves = self.moves();
                 self.let_go();
                 if !moves.is_empty() {
                     return Some(Wish::Move(moves));
@@ -366,6 +372,41 @@ impl Boxes {
             }
         }
         None
+    }
+
+    pub fn act(&self, shown: &Shown) -> Option<Act> {
+        if self.banner || self.is_closed(shown) {
+            return None;
+        }
+        match &self.hand {
+            Hand::Empty => {
+                let creature = shown.held(self.place())?;
+                Some(if creature.twin.is_some() {
+                    Act::Decide
+                } else {
+                    Act::Take
+                })
+            }
+            Hand::Framing(_) => Some(Act::Take),
+            Hand::Carrying(carried) => {
+                let is_any = carried.places().any(|place| self.refusal(place).is_none());
+                (is_any && self.has_room(shown)).then_some(Act::PutDown)
+            }
+        }
+    }
+
+    /// Whether the box has a slot for each one that is carried: the last row can be short.
+    pub fn has_room(&self, shown: &Shown) -> bool {
+        let slots = self.size_of(self.side, shown);
+        match &self.hand {
+            Hand::Carrying(carried) => carried.cells.iter().all(|cell| self.target(*cell) < slots),
+            Hand::Empty | Hand::Framing(_) => true,
+        }
+    }
+
+    /// The slot under one that is carried.
+    fn target(&self, cell: Cell) -> usize {
+        shifted(self.cursor, cell).slot()
     }
 
     /// Takes the creatures that the frame covers.
@@ -412,32 +453,26 @@ impl Boxes {
         });
     }
 
-    /// Where each creature that can go there goes; `None` when none can, or when the box is too
-    /// short.
-    fn moves(&self, carried: &Carried, shown: &Shown) -> Option<Vec<(Place, Place)>> {
-        let within = self.within(self.side);
-        let slots = self.size_of(self.side, shown);
-        let target = |cell: &Cell| Place {
-            within,
-            slot: shifted(self.cursor, *cell).slot(),
+    /// Where each creature that can go there goes.
+    fn moves(&self) -> Vec<(Place, Place)> {
+        let Hand::Carrying(carried) = &self.hand else {
+            return Vec::new();
         };
-        if carried.cells.iter().any(|cell| target(cell).slot >= slots) {
-            return None;
-        }
+        let within = self.within(self.side);
         let mut moves: Vec<_> = carried
-            .places()
-            .zip(carried.cells.iter().map(target))
+            .each()
+            .map(|(from, cell)| {
+                let slot = self.target(cell);
+                (from, Place { within, slot })
+            })
             .filter(|(from, _)| self.refusal(*from).is_none())
             .collect();
-        if moves.is_empty() {
-            return None;
-        }
         // In the same box, those that go first leave their slots to those that follow.
         if self.cursor > carried.corner {
             moves.reverse();
         }
         moves.retain(|(from, to)| from != to);
-        Some(moves)
+        moves
     }
 
     /// Why a creature that is carried cannot go to the game that the cursor is on.
@@ -502,14 +537,14 @@ impl Boxes {
 
 /// What the player can say for a creature to move: it, or the one that would take its place.
 fn question_of(stayed: &Stayed, shown: &Shown) -> Option<(Place, Question)> {
-    let is_twin = |place| shown.held(place).is_some_and(|creature| creature.is_twin);
+    let twin = |place| {
+        let twin = shown.held(place)?.twin?;
+        Some((place, Question::Twin(twin)))
+    };
     let is_in_a_game = |place: Place| matches!(place.within, BoxPlace::Game(..));
     let Stayed { at, to, why } = *stayed;
     match why {
-        Blocked::Twin(_) => {
-            let twin = [at, to].into_iter().find(|place| is_twin(*place))?;
-            Some((twin, Question::Twin))
-        }
+        Blocked::Twin(_) => [at, to].into_iter().find_map(twin),
         Blocked::Earlier(_) => [(at, to), (to, at)]
             .into_iter()
             .find(|(place, _)| is_in_a_game(*place))

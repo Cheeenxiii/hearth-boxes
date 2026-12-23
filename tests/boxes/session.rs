@@ -814,7 +814,47 @@ fn a_twin_takes_the_place_of_the_one_at_home_as_the_player_says() -> Result {
         assert_eq!(held_in(&session, 0, 0), "");
         assert_eq!(session.collection().entries.len(), 1);
         assert_eq!(session.changes(), 1);
+        let [arrival] = &session.arrivals()[..] else {
+            return Err("one arrival is told".into());
+        };
+        assert_eq!(arrival.entry, id);
+        let ArrivedAt::Settled { game: 0, replaced } = arrival.at else {
+            return Err("it does not leave the game".into());
+        };
+        assert_eq!(replaced, expected == "ana:9");
     }
+    Ok(())
+}
+
+#[test]
+fn a_save_that_is_not_there_keeps_the_changes() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    let away = table.folder().join("away");
+    fs::rename(&third, &away)?;
+    assert!(matches!(
+        session.save(),
+        Err(session::Error::Vault(vault::Error::Absent(_)))
+    ));
+    assert_eq!(session.changes(), 1);
+    fs::rename(&away, &third)?;
+    session.save()?;
+    assert_eq!(table.held("third")?, [["", "", "", ""]]);
+    Ok(())
+}
+
+#[test]
+fn a_box_that_cannot_be_read_does_not_close_the_others() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["?", "", "", ""], [""; 4]])?;
+    let fourth = table.put("fourth", 4, &[["ana:1", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.open_game(&fourth)?;
+    assert!(session.try_departure(game(1, 0), 0)?.is_some());
     Ok(())
 }
 
@@ -837,7 +877,7 @@ fn only_what_ends_elsewhere_has_arrived() -> Result {
             .map(|arrival| {
                 let to = match arrival.at {
                     ArrivedAt::Home => None,
-                    ArrivedAt::Game(game, _) => Some(game),
+                    ArrivedAt::Game(game, _) | ArrivedAt::Settled { game, .. } => Some(game),
                 };
                 (original(session, arrival.entry), to)
             })

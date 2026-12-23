@@ -6,7 +6,7 @@ Working rules for agents and humans. Those of [Hearth](https://github.com/Cheeen
 - Everything that is particular to a family of games stays in its program, `family/`, behind [the protocol](docs/protocol.md) ([ADR 0001](docs/adr/0001-a-program-for-each-family-of-games.md)).
 - The rules of the screens are in `src/desk.rs`, without Qt or files ([ADR 0004](docs/adr/0004-the-screens-decide-nothing.md)). The QML only draws them.
 - No file of a game enters the repository: no save, no ROM, no picture, no name read from one. The tests make their own saves and creatures.
-- The name of the application and its interface do not name a brand.
+- The name and the identity of the application do not name a brand. Its texts call things what the games call them.
 
 ## Verification
 

@@ -39,27 +39,6 @@
         <source>It looks like one of yours</source>
         <translation>Il ressemble à l’un des tiens</translation>
     </message>
-    <message numerus="yes">
-        <source>Can go to %1, with %2 of its %n move(s) and without its item</source>
-        <extracomment>%1 is a game, and %2 how many moves go there.</extracomment>
-        <translation>
-            <numerusform>Peut aller dans %1, avec %2 capacité sur %n et sans son objet</numerusform>
-            <numerusform>Peut aller dans %1, avec %2 capacités sur %n et sans son objet</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>Can go to %1, with %2 of its %n move(s)</source>
-        <extracomment>%1 is a game, and %2 how many moves go there.</extracomment>
-        <translation>
-            <numerusform>Peut aller dans %1, avec %2 capacité sur %n</numerusform>
-            <numerusform>Peut aller dans %1, avec %2 capacités sur %n</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Can go to %1, without its item</source>
-        <extracomment>%1 is a game.</extracomment>
-        <translation>Peut aller dans %1, sans son objet</translation>
-    </message>
     <message>
         <source>Can go to %1</source>
         <extracomment>%1 is a game.</extracomment>
@@ -68,6 +47,30 @@
     <message>
         <source>Shiny</source>
         <translation>Couleur rare</translation>
+    </message>
+    <message>
+        <source>This save is damaged: it stays there</source>
+        <translation>Sauvegarde abîmée&#xa0;: il y reste</translation>
+    </message>
+    <message numerus="yes">
+        <source>Can go there, with %1 of its %n move(s) and without its item</source>
+        <extracomment>%1 is how many of its moves go there.</extracomment>
+        <translation>
+            <numerusform>Peut y aller, avec %1 capacité sur %n et sans son objet</numerusform>
+            <numerusform>Peut y aller, avec %1 capacités sur %n et sans son objet</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Can go there, with %1 of its %n move(s)</source>
+        <extracomment>%1 is how many of its moves go there.</extracomment>
+        <translation>
+            <numerusform>Peut y aller, avec %1 capacité sur %n</numerusform>
+            <numerusform>Peut y aller, avec %1 capacités sur %n</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Can go there, without its item</source>
+        <translation>Peut y aller, sans son objet</translation>
     </message>
 </context>
 <context>
@@ -142,6 +145,29 @@
     <message>
         <source>It leaves this game and replaces the one of your boxes. A copy of the save is kept.</source>
         <translation>Il quitte cette partie et remplace celui de tes boîtes. Une copie de la sauvegarde est gardée.</translation>
+    </message>
+    <message>
+        <source>It is the one that you sent there</source>
+        <translation>C’est celui que tu y as envoyé</translation>
+    </message>
+    <message>
+        <source>It stays in this game, and can come back to your boxes.</source>
+        <translation>Il reste dans ce jeu, et pourra revenir dans tes boîtes.</translation>
+    </message>
+    <message>
+        <source>You sent a %1 to %2, and it looks like this one. The game changed too much since then to be sure.</source>
+        <extracomment>%1 is a creature, %2 a game.</extracomment>
+        <translation>Tu as envoyé %1 dans %2, et il ressemble à celui-ci. Il a trop changé depuis pour en être sûr.</translation>
+    </message>
+    <message>
+        <source>Is it your %1?</source>
+        <extracomment>%1 is a creature.</extracomment>
+        <translation>Est-ce ton %1&#xa0;?</translation>
+    </message>
+    <message>
+        <source>The %1 of %2 looks like one of yours, which you sent to a game. To keep only one, bring that one back to your boxes first.</source>
+        <extracomment>%1 is a creature, %2 a game.</extracomment>
+        <translation>%1, dans %2, ressemble à l’un des tiens, que tu as envoyé dans un jeu. Pour n’en garder qu’un, ramène d’abord celui-là dans tes boîtes.</translation>
     </message>
 </context>
 <context>
@@ -220,13 +246,13 @@
         <translation>Les sauvegardes d’avant sont gardées.</translation>
     </message>
     <message>
-        <source>%1 is not there any more. Its change will be written when it is back.</source>
-        <extracomment>%1 is the names of files.</extracomment>
-        <translation>%1 n’est plus là. Son changement sera écrit à son retour.</translation>
-    </message>
-    <message>
         <source>The changes are saved</source>
         <translation>Changements enregistrés</translation>
+    </message>
+    <message>
+        <source>Will be written when they are back: %1</source>
+        <extracomment>%1 is the names of files.</extracomment>
+        <translation>Seront écrites à leur retour&#xa0;: %1</translation>
     </message>
 </context>
 <context>
@@ -274,6 +300,30 @@
     <message>
         <source>OK</source>
         <translation>OK</translation>
+    </message>
+    <message>
+        <source>A save is not there any more</source>
+        <translation>Une sauvegarde n’est plus là</translation>
+    </message>
+    <message>
+        <source>Hearth Boxes is already open</source>
+        <translation>Hearth Boxes est déjà ouvert</translation>
+    </message>
+    <message>
+        <source>Your boxes can&apos;t be read</source>
+        <translation>Tes boîtes sont illisibles</translation>
+    </message>
+    <message>
+        <source>It may be on a card or a drive that was taken out. Put it back and save again: your changes are still here.</source>
+        <translation>Elle est peut-être sur une carte ou un disque qui a été retiré. Remets-le et enregistre à nouveau&#xa0;: tes changements sont toujours là.</translation>
+    </message>
+    <message>
+        <source>It can only be open once. Go back to the other window.</source>
+        <translation>Elle ne peut être ouverte qu’une fois. Retourne à l’autre fenêtre.</translation>
+    </message>
+    <message>
+        <source>Nothing was changed. Their file and its copies are still there.</source>
+        <translation>Rien n’a été changé. Leur fichier et ses copies sont toujours là.</translation>
     </message>
 </context>
 <context>
@@ -479,10 +529,6 @@
         <translation>Son objet reste dans tes boîtes</translation>
     </message>
     <message>
-        <source>It has another ability there, and finds its own again when it comes back.</source>
-        <translation>Là-bas, il a un autre talent. Il retrouve le sien au retour.</translation>
-    </message>
-    <message>
         <source>Go on moving</source>
         <translation>Continuer à ranger</translation>
     </message>
@@ -493,6 +539,46 @@
     <message>
         <source>Save the changes</source>
         <translation>Enregistrer les changements</translation>
+    </message>
+    <message>
+        <source>Leaves %1</source>
+        <extracomment>%1 is a game.</extracomment>
+        <translation>Quitte %1</translation>
+    </message>
+    <message>
+        <source>Only one %1</source>
+        <extracomment>%1 is a creature.</extracomment>
+        <translation>Un seul %1</translation>
+    </message>
+    <message>
+        <source>The one of %1 takes the place of the one of your boxes.</source>
+        <extracomment>%1 is a game.</extracomment>
+        <translation>Celui du jeu %1 prend la place de celui de tes boîtes.</translation>
+    </message>
+    <message>
+        <source>The one of %1 is removed. Yours stays as it is.</source>
+        <extracomment>%1 is a game.</extracomment>
+        <translation>Celui du jeu %1 est retiré. Le tien reste tel quel.</translation>
+    </message>
+    <message>
+        <source>Its item can&apos;t follow it: nothing like it exists in later games.</source>
+        <translation>Son objet ne peut pas le suivre&#xa0;: il n’existe plus dans les jeux suivants.</translation>
+    </message>
+    <message>
+        <source>Its moves</source>
+        <translation>Ses capacités</translation>
+    </message>
+    <message>
+        <source>It has another ability there.</source>
+        <translation>Il y a un autre talent.</translation>
+    </message>
+    <message>
+        <source>The name that you gave it can&apos;t be written there.</source>
+        <translation>Le nom que tu lui as donné ne peut pas s’y écrire.</translation>
+    </message>
+    <message>
+        <source>The name of its trainer can&apos;t be wholly written there.</source>
+        <translation>Le nom de son dresseur ne peut pas s’y écrire en entier.</translation>
     </message>
 </context>
 <context>
@@ -581,6 +667,14 @@
         <extracomment>%1 is how many places of a box are taken, %2 how many there are.</extracomment>
         <translation>%1 sur %2</translation>
     </message>
+    <message>
+        <source>There is not enough room here</source>
+        <translation>Il n’y a pas assez de place ici</translation>
+    </message>
+    <message>
+        <source>The last row of this box is shorter.</source>
+        <translation>La dernière rangée de cette boîte est plus courte.</translation>
+    </message>
 </context>
 <context>
     <name>Words</name>
@@ -633,10 +727,6 @@
         <source>The save of %1 is damaged</source>
         <extracomment>%1 is a game.</extracomment>
         <translation>La sauvegarde du jeu %1 est abîmée</translation>
-    </message>
-    <message>
-        <source>This Pokémon can&apos;t be read</source>
-        <translation>Ce Pokémon est illisible</translation>
     </message>
     <message>
         <source>%1 may be there twice</source>
@@ -791,6 +881,10 @@
         <source>%1, %2</source>
         <extracomment>%1 is a box, %2 a game.</extracomment>
         <translation>%1, %2</translation>
+    </message>
+    <message>
+        <source>This box holds a Pokémon that can&apos;t be read, so it stays closed</source>
+        <translation>Cette boîte contient un Pokémon illisible, elle reste donc fermée</translation>
     </message>
 </context>
 </TS>

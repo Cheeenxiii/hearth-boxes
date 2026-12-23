@@ -128,7 +128,7 @@ QtObject {
             //: %1 is a game.
             return qsTr("The save of %1 is damaged").arg(game);
         case "unreadable":
-            return qsTr("This Pokémon can't be read");
+            return qsTr("This box holds a Pokémon that can't be read, so it stays closed");
         case "twin":
             //: %1 is a creature.
             return qsTr("%1 may be there twice").arg(name);

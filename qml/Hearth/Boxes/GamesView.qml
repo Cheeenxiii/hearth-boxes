@@ -16,27 +16,21 @@ Screen {
 
     title: qsTr("Which game to open?")
     subtitle: view.count > 0 ? Words.count(view.count) : ""
-    action: view.changes > 0 ? qsTr("Save the changes") : ""
+    action: view.changes > 0 && !looking ? qsTr("Save the changes") : ""
     hints: [
         {
             button: HintBar.Menu,
-            label: qsTr("Options")
+            label: looking ? "" : qsTr("Options")
         },
         {
             button: HintBar.Back,
-            label: qsTr("Quit")
+            label: looking && view.changes > 0 ? "" : qsTr("Quit")
         },
         {
             button: HintBar.Accept,
-            label: none ? qsTr("Change folder") : looking ? "" : qsTr("Open")
+            label: looking ? "" : none ? qsTr("Change folder") : qsTr("Open")
         }
     ]
-
-    Waiting {
-        anchors.centerIn: parent
-        metrics: root.metrics
-        expected: root.looking && root.found.length === 0
-    }
 
     Column {
         anchors.centerIn: parent

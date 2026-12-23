@@ -8,7 +8,7 @@ A move reads and converts files, which can take longer than a frame, and one wro
 ## Decision
 - **The desk** (`src/desk.rs`) is what the player sees and what their buttons do: the page, the cursor, what is carried, what is asked. It knows neither Qt nor files. It takes buttons and gives orders.
 - **The keeper** (`src/keeper.rs`) has the session, on its own thread. It obeys one order at a time and answers with a report that holds everything there is to show.
-- **While an order that changes something is not reported, the buttons wait.** The desk never shows a move before it happened.
+- **While an order whose report changes what is shown is not reported, the buttons wait.** The desk never shows a move before it happened. Only the question whether a creature can leave is asked without waiting.
 - **The QML draws the state of the desk**, described as plain values by `src/bridge/view.rs`, and words the reasons that these name.
 - **The pictures have their own thread and family program**: the boxes open before the pictures of a game are all read. They are kept in the cache, by the digest of the header of the game.
 

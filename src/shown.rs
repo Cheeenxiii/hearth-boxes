@@ -1,17 +1,16 @@
 //! What the screens show of a session, copied so that they never wait for it.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
-use crate::family::{Description, Family};
-use crate::session::{ArrivedAt, Blocked, BoxPlace, Error, Game, Journey, Place, Session, Slot};
+use crate::family::{Departure, Description, Family};
+use crate::session::{ArrivedAt, Blocked, BoxPlace, Error, Journey, Place, Session, Slot, TwinAt};
 
 #[derive(Clone, Debug, Default)]
 pub struct Shown {
     /// The boxes of the player.
     pub home: Vec<ShownBox>,
     pub games: Vec<ShownGame>,
-    /// How many creatures the player has, in their boxes or lent.
+    /// How many creatures are in the boxes of the player.
     pub count: usize,
     /// How many changes are not saved yet.
     pub changes: usize,
@@ -36,13 +35,12 @@ pub enum ShownSlot {
 #[derive(Clone, Debug)]
 pub struct ShownCreature {
     pub description: Description,
-    /// It looks to be one of the player, who has not said whether it is.
-    pub is_twin: bool,
+    /// It looks to be one of the player, who has not said whether it is, and which is there.
+    pub twin: Option<TwinAt>,
 }
 
 #[derive(Clone, Debug)]
 pub struct ShownGame {
-    pub path: PathBuf,
     /// As the program of the family names it.
     pub game: String,
     pub boxes: Vec<ShownBox>,
@@ -54,13 +52,30 @@ pub struct ShownGame {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Trip {
     pub description: Description,
-    /// The game that it arrives in; `None` for the boxes of the player.
-    pub to: Option<usize>,
+    pub to: Destination,
     /// What follows it, and what waits in the boxes of the player.
     pub moves: Vec<String>,
     pub waiting_moves: Vec<String>,
     pub waiting_item: Option<String>,
+    /// It has another ability there.
     pub ability_changes: bool,
+    /// The game cannot write the name that it was given.
+    pub name_stays: bool,
+    /// The game cannot write the whole name of its trainer.
+    pub trainer_changes: bool,
+    /// It comes from an older generation, with an object that does not exist any more.
+    pub puts_item_down: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Destination {
+    Home,
+    Game(usize),
+    /// The one of this game leaves it, and took the place of the one at home, or not.
+    Settled {
+        game: usize,
+        replaced: bool,
+    },
 }
 
 impl Shown {
@@ -73,7 +88,7 @@ impl Shown {
                     None => ShownSlot::Empty,
                     Some(id) => ShownSlot::Held(Box::new(ShownCreature {
                         description: session.describe(id)?.clone(),
-                        is_twin: false,
+                        twin: None,
                     })),
                 });
             }
@@ -85,8 +100,10 @@ impl Shown {
         let trips = trips(session)?;
         Ok(Self {
             home,
-            games: session.games().iter().map(ShownGame::of).collect(),
-            count: session.collection().entries.len(),
+            games: (0..session.games().len())
+                .map(|game| ShownGame::of(session, game))
+                .collect(),
+            count: session.collection().at_home().count(),
             changes: session.changes(),
             trips,
         })
@@ -112,7 +129,8 @@ impl Shown {
 }
 
 impl ShownGame {
-    fn of(game: &Game) -> Self {
+    fn of<F: Family>(session: &Session<F>, index: usize) -> Self {
+        let game = &session.games()[index];
         let boxes = game.boxes.iter().map(|one| ShownBox {
             name: one.name.clone(),
             slots: one
@@ -123,13 +141,12 @@ impl ShownGame {
                     Slot::Unreadable => ShownSlot::Unreadable,
                     Slot::Held(resident) => ShownSlot::Held(Box::new(ShownCreature {
                         description: resident.description.clone(),
-                        is_twin: resident.twin.is_some(),
+                        twin: resident.twin.map(|id| session.twin_at(id, index)),
                     })),
                 })
                 .collect(),
         });
         Self {
-            path: game.path.clone(),
             game: game.book.game.clone(),
             boxes: boxes.collect(),
             is_damaged: !game.book.intact,
@@ -145,50 +162,54 @@ impl ShownBox {
 }
 
 fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
-    // What the copy of each creature that left could not take along.
-    let mut stays = BTreeMap::new();
+    // What the last journey of each creature changed.
+    let mut left = BTreeMap::new();
+    let mut put_down = BTreeMap::new();
     for journey in session.journeys() {
-        if let Journey::Left {
-            entry, departure, ..
-        } = journey
-        {
-            stays.insert(*entry, (departure.item_stays, departure.ability_changes));
+        match journey {
+            Journey::Left {
+                entry, departure, ..
+            } => {
+                left.insert(*entry, departure.clone());
+            }
+            Journey::CameBack {
+                entry, left_item, ..
+            } => {
+                put_down.insert(*entry, left_item.is_some());
+            }
         }
     }
     let arrivals: Vec<_> = session
         .arrivals()
         .into_iter()
         .map(|arrival| match arrival.at {
-            ArrivedAt::Home => (arrival.entry, None),
+            ArrivedAt::Home => (arrival.entry, Destination::Home, None),
             ArrivedAt::Game(game, copy) => {
-                (arrival.entry, Some((game, copy.description.moves.clone())))
+                let moves = copy.description.moves.clone();
+                (arrival.entry, Destination::Game(game), Some(moves))
+            }
+            ArrivedAt::Settled { game, replaced } => {
+                (arrival.entry, Destination::Settled { game, replaced }, None)
             }
         })
         .collect();
     let mut trips = Vec::new();
-    for (id, copy) in arrivals {
+    for (id, to, copied) in arrivals {
         let description = session.describe(id)?.clone();
-        trips.push(match copy {
-            None => Trip {
-                to: None,
-                moves: description.moves.clone(),
-                waiting_moves: Vec::new(),
-                waiting_item: None,
-                ability_changes: false,
-                description,
-            },
-            Some((game, moves)) => {
-                let (item_stays, ability_changes) = stays.get(&id).copied().unwrap_or_default();
-                let waits = |one: &&String| !moves.contains(one);
-                Trip {
-                    to: Some(game),
-                    waiting_moves: description.moves.iter().filter(waits).cloned().collect(),
-                    waiting_item: description.item.clone().filter(|_| item_stays),
-                    moves,
-                    ability_changes,
-                    description,
-                }
-            }
+        let departure = left.get(&id).filter(|_| copied.is_some());
+        let moves = copied.unwrap_or_else(|| description.moves.clone());
+        let waits = |one: &&String| !moves.contains(one);
+        let is = |told: fn(&Departure) -> bool| departure.is_some_and(told);
+        trips.push(Trip {
+            to,
+            waiting_moves: description.moves.iter().filter(waits).cloned().collect(),
+            waiting_item: description.item.clone().filter(|_| is(|it| it.item_stays)),
+            ability_changes: is(|it| it.ability_changes),
+            name_stays: is(|it| it.nickname_stays),
+            trainer_changes: is(|it| it.trainer_changes),
+            puts_item_down: put_down.get(&id).copied().unwrap_or_default(),
+            moves,
+            description,
         });
     }
     Ok(trips)

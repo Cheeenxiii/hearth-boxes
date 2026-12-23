@@ -9,8 +9,9 @@ Screen {
     id: root
 
     readonly property var view: desk.done
+    readonly property var moved: view.trips.filter(trip => !trip.left)
     // The names of the games, and then none for the boxes of the player.
-    readonly property var places: [...new Set(view.trips.map(trip => trip.game ?? ""))].sort((a, b) => b.localeCompare(a))
+    readonly property var places: [...new Set(moved.map(trip => trip.game ?? ""))].sort((a, b) => b.localeCompare(a))
 
     title: qsTr("The changes are saved")
     hints: [
@@ -34,7 +35,7 @@ Screen {
                 id: card
 
                 required property string modelData
-                readonly property var arrived: root.view.trips.filter(trip => (trip.game ?? "") === modelData)
+                readonly property var arrived: root.moved.filter(trip => (trip.game ?? "") === modelData)
 
                 width: (1792 * root.unit - (root.places.length - 1) * cards.spacing) / root.places.length
                 height: 600 * root.unit
@@ -106,19 +107,25 @@ Screen {
         }
     }
 
-    UiText {
+    Column {
         x: root.metrics.marginX
-        y: root.places.length > 0 ? 764 * root.unit : root.metrics.contentTop
+        y: root.places.length > 0 ? 756 * root.unit : root.metrics.contentTop
         width: 1792 * root.unit
-        wrapMode: Text.Wrap
-        metrics: root.metrics
-        color: Tokens.textSecondary
-        text: {
-            const lines = [qsTr("The saves from before are kept.")];
-            if (root.view.waiting.length > 0)
-                //: %1 is the names of files.
-                lines.push(qsTr("%1 is not there any more. Its change will be written when it is back.").arg(root.view.waiting.join(", ")));
-            return lines.join("\n");
+
+        UiText {
+            metrics: root.metrics
+            color: Tokens.textSecondary
+            text: qsTr("The saves from before are kept.")
+        }
+
+        UiText {
+            width: parent.width
+            visible: root.view.waiting.length > 0
+            elide: Text.ElideRight
+            metrics: root.metrics
+            color: Tokens.textSecondary
+            //: %1 is the names of files.
+            text: qsTr("Will be written when they are back: %1").arg(root.view.waiting.join(", "))
         }
     }
 

@@ -13,7 +13,7 @@ use crate::desk::Desk;
 use crate::family::Family;
 use crate::files::Directories;
 use crate::gallery::{self, Gallery};
-use crate::keeper::{Keeper, Order, Report};
+use crate::keeper::{Failure, Keeper, Order, Report};
 
 /// What a thread has to tell.
 #[derive(Debug)]
@@ -71,6 +71,22 @@ impl Table {
             })),
             folder_file,
             folder,
+            started: Instant::now(),
+        }
+    }
+
+    /// Without the boxes, there is only the reason to show.
+    pub fn stopped(failure: Failure) -> Self {
+        Self {
+            desk: Desk::stopped(failure),
+            gallery: Gallery::default(),
+            hand: Hand::default(),
+            buttons: Buttons::default(),
+            orders: mpsc::channel().0,
+            games: mpsc::channel().0,
+            start: None,
+            folder_file: PathBuf::new(),
+            folder: None,
             started: Instant::now(),
         }
     }

@@ -4,10 +4,10 @@ use std::error::Error as StdError;
 use std::fs;
 use std::path::PathBuf;
 
-use hearth_boxes::desk::{Choice, Desk, Hand, Note, Over, Page, Side};
+use hearth_boxes::desk::{Act, Choice, Desk, Hand, Note, Over, Page, Side, Waiting};
 use hearth_boxes::family::Refusal;
 use hearth_boxes::keeper::{Answer, Failure, Keeper, Question};
-use hearth_boxes::session::{Blocked, BoxPlace, Place};
+use hearth_boxes::session::{Blocked, BoxPlace, Place, TwinAt};
 use hearth_boxes::shown::ShownSlot;
 use hearth_controller::buttons::Button::{self, *};
 
@@ -62,6 +62,15 @@ impl Player {
         };
         let held = self.desk.shown().held(Place { within, slot });
         held.map_or_else(String::new, |held| held.description.name().to_owned())
+    }
+
+    fn level(&self, side: Side, slot: usize) -> Option<u32> {
+        let place = Place {
+            within: self.desk.boxes().within(side),
+            slot,
+        };
+        let held = self.desk.shown().held(place)?;
+        Some(held.description.level)
     }
 
     /// The names of those at home, in the games that are open, and in the saves of the others.
@@ -207,33 +216,147 @@ fn the_one_that_would_be_exchanged_can_be_the_one_that_does_not_go() -> Result {
 #[test]
 fn the_player_says_what_a_former_save_means() -> Result {
     for (downs, answer, home, held) in [
-        (0, Some(Answer::KeepMine), "ana", ""),
-        (1, Some(Answer::KeepTheirs), "ana", ""),
-        (2, Some(Answer::Another), "ana", "ana"),
-        (3, None, "ana", "ana"),
+        (0, Some(Answer::KeepMine), Some(1), None),
+        (1, Some(Answer::KeepTheirs), Some(9), None),
+        (2, Some(Answer::Another), Some(1), Some(9)),
+        (3, None, Some(1), Some(9)),
     ] {
         let table = Table::new()?;
-        let save = table.put("third", 3, &[["ana:1", "", "", ""]])?;
-        let before = fs::read(&save)?;
+        table.put("third", 3, &[["ana:1", "", "", ""]])?;
         let mut player = Player::at(&table)?;
         player.press(&[Confirm]);
         player.press(&TO_THE_GAME);
         player.press(&[Confirm, Left, Confirm, Action, Confirm, Confirm, Back]);
-        fs::write(&save, before)?;
+        table.put("third", 3, &[["ana:9", "", "", ""]])?;
         player.press(&[Confirm]);
         player.press(&TO_THE_GAME);
+        assert_eq!(
+            player.desk.boxes().act(player.desk.shown()),
+            Some(Act::Decide)
+        );
         player.press(&[Confirm]);
         assert_eq!(player.desk.page(), Page::Asking);
         assert_eq!(player.desk.answers()[downs], answer);
         let asking = player.desk.asking().ok_or("nothing is asked")?;
-        assert_eq!(asking.question, Question::Twin);
+        assert_eq!(asking.question, Question::Twin(TwinAt::Home));
         player.press(&vec![Down; downs]);
         player.press(&[Confirm]);
         assert_eq!(player.desk.page(), Page::Boxes, "{answer:?}");
-        assert_eq!(player.name(Side::Home, 5), home, "{answer:?}");
-        assert_eq!(player.name(Side::Game, 0), held, "{answer:?}");
+        assert_eq!(player.level(Side::Home, 5), home, "{answer:?}");
+        assert_eq!(player.level(Side::Game, 0), held, "{answer:?}");
     }
     Ok(())
+}
+
+#[test]
+fn the_player_says_what_an_earlier_creature_means() -> Result {
+    for (downs, answer, home) in [
+        (0, Some(Answer::KeepMine), Some(5)),
+        (1, Some(Answer::KeepTheirs), Some(2)),
+        (2, None, None),
+    ] {
+        let table = Table::new()?;
+        table.put("third", 3, &[["ana:5", "", "", ""]])?;
+        let mut player = Player::at(&table)?;
+        player.press(&[Confirm]);
+        player.press(&TO_THE_GAME);
+        player.press(&[Confirm, Left, Confirm, Action, Confirm, Confirm]);
+        player.press(&[Confirm, Right, Confirm, Action, Confirm, Confirm, Back]);
+        assert_eq!(table.held("third")?, [["ana:5", "", "", ""]]);
+        table.put("third", 3, &[["ana:2", "", "", ""]])?;
+        player.press(&[Confirm]);
+        player.press(&TO_THE_GAME);
+        player.press(&[Confirm, Left, Confirm]);
+        let asking = player.desk.asking().ok_or("nothing is asked")?;
+        assert!(matches!(asking.question, Question::Earlier { .. }));
+        assert_eq!(player.desk.answers()[downs], answer);
+        player.press(&vec![Down; downs]);
+        player.press(&[Confirm]);
+        assert_eq!(player.level(Side::Home, 5), home, "{answer:?}");
+        let stays = answer.is_none().then_some(2);
+        assert_eq!(player.level(Side::Game, 0), stays, "{answer:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn the_player_says_which_one_was_lent() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Confirm, Left, Confirm, Action, Confirm, Confirm]);
+    player.press(&[Confirm, Right, Confirm, Action, Confirm, Confirm, Back]);
+    table.put("third", 3, &[["ana:2", "ana:3", "", ""]])?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Right, Confirm]);
+    let asking = player.desk.asking().ok_or("nothing is asked")?;
+    assert_eq!(asking.question, Question::Twin(TwinAt::Lent));
+    assert_eq!(player.desk.answers()[0], Some(Answer::Same));
+    player.press(&[Confirm, Confirm, Left, Left, Confirm]);
+    assert_eq!(player.level(Side::Home, 5), Some(3));
+    assert_eq!(player.level(Side::Game, 0), Some(2));
+    Ok(())
+}
+
+#[test]
+fn the_buttons_wait_for_what_changes() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Confirm, Left]);
+    player.desk.press(Confirm);
+    let place = player.desk.boxes().place();
+    for button in [Left, Back, Action, Confirm] {
+        player.desk.press(button);
+    }
+    assert_eq!(player.desk.waiting(), Some(Waiting::Changing));
+    assert_eq!(player.desk.boxes().place(), place);
+    player.settle();
+    assert_eq!(player.desk.waiting(), None);
+    assert_eq!(player.name(Side::Home, 5), "ana");
+
+    // Reading a long folder does not hold the player.
+    let mut desk = Desk::new(Some(table.folder()), table.folder());
+    assert_eq!(desk.waiting(), Some(Waiting::Looking));
+    desk.press(Confirm);
+    assert!(!desk.has_left());
+    desk.press(Back);
+    assert!(desk.has_left());
+    Ok(())
+}
+
+#[test]
+fn a_box_that_is_gone_is_not_shown() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Confirm, Left, Confirm]);
+    // The second box is there since the first one is used.
+    player.press(&[Next]);
+    assert_eq!(player.desk.boxes().within(Side::Home), BoxPlace::Home(1));
+    player.press(&[Menu, Down, Confirm]);
+    let boxes = player.desk.shown().home.len();
+    let BoxPlace::Home(shown) = player.desk.boxes().within(Side::Home) else {
+        return Err("it is not at home".into());
+    };
+    assert!(shown < boxes, "box {shown} of {boxes}");
+    Ok(())
+}
+
+#[test]
+fn without_the_boxes_the_player_can_only_leave() {
+    let mut desk = Desk::stopped(Failure::Busy);
+    assert_eq!(desk.page(), Page::Nowhere);
+    assert_eq!(desk.over(), Some(Over::Failed(Failure::Busy)));
+    desk.press(Confirm);
+    assert!(desk.has_left());
 }
 
 #[test]
@@ -336,30 +459,50 @@ fn the_folder_is_chosen_among_those_of_the_player() -> Result {
 
 #[test]
 fn no_creature_is_lost_whatever_the_buttons() -> Result {
-    const BUTTONS: [Button; 12] = [
-        Up, Down, Left, Right, Left, Right, Confirm, Confirm, Back, Menu, Next, Action,
+    const BUTTONS: [Button; 16] = [
+        Up, Down, Left, Right, Left, Right, Left, Right, Confirm, Confirm, Confirm, Confirm, Back,
+        Menu, Next, Action,
     ];
-    let table = Table::new()?;
-    table.put("third", 3, &[["ana:1", "bob:1", "", "cat:1"], [""; 4]])?;
-    table.put("old", 2, &[["dan:1", "eve:1", "", ""]])?;
-    table.put("fourth", 4, &[["FAY:1", "", "gil:1", ""]])?;
-    let mut player = Player::at(&table)?;
-    // As random as a multiplication by an odd number makes it.
-    let mut number: u32 = 1;
-    for press in 0..20_000 {
-        number = number.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        let button = BUTTONS[(number >> 16) as usize % BUTTONS.len()];
-        player.press(&[button]);
-        if player.desk.has_left() || player.desk.page() == Page::Folders {
-            drop(player);
-            player = Player::at(&table)?;
-        }
-        if press % 50 == 0 {
-            assert_eq!(
-                player.everyone(&table)?,
-                ["FAY", "ana", "bob", "cat", "dan", "eve", "gil"]
-            );
+    const SEEDS: u64 = 4;
+    let (mut saved, mut most_open) = (0, 0);
+    for seed in 0..SEEDS {
+        let table = Table::new()?;
+        table.put("third", 3, &[["ana:1", "bob:1", "", "cat:1"], [""; 4]])?;
+        table.put("old", 2, &[["dan:1", "eve:1", "", ""]])?;
+        table.put("fourth", 4, &[["FAY:1", "", "gil:1", ""]])?;
+        let mut player = Player::at(&table)?;
+        let mut state = seed;
+        for press in 0..20_000 {
+            let button = BUTTONS[random(&mut state) % BUTTONS.len()];
+            let was = player.desk.page();
+            player.press(&[button]);
+            let is_done = was != Page::Done && player.desk.page() == Page::Done;
+            saved += usize::from(is_done);
+            most_open = most_open.max(player.desk.shown().games.len());
+            if player.desk.has_left() || player.desk.page() == Page::Folders {
+                drop(player);
+                player = Player::at(&table)?;
+            }
+            if press % 50 == 0 || is_done {
+                assert_eq!(
+                    player.everyone(&table)?,
+                    ["FAY", "ana", "bob", "cat", "dan", "eve", "gil"],
+                    "seed {seed}, press {press}"
+                );
+            }
         }
     }
+    // Otherwise it shows nothing.
+    assert!(saved > 20, "{saved} times saved");
+    assert!(most_open > 1, "{most_open} games open");
     Ok(())
+}
+
+/// `SplitMix64`.
+fn random(state: &mut u64) -> usize {
+    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut mixed = *state;
+    mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    (mixed ^ (mixed >> 31)) as u32 as usize
 }

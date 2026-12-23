@@ -115,6 +115,7 @@ jobs:
         run: |
           chmod +x out/hearth-boxes-family
           HEARTH_BOXES_FAMILY="$PWD/out/hearth-boxes-family" cargo test --locked --test family -- --ignored
+      - run: cargo build --locked
       - name: The window opens
         env:
           QT_QPA_PLATFORM: offscreen
@@ -122,9 +123,10 @@ jobs:
         run: |
           # It stays open until it is told to stop.
           code=0
-          timeout 10 cargo run --locked -- --family out/hearth-boxes-family 2> window.log || code=$?
+          timeout 10 target/debug/hearth-boxes --family out/hearth-boxes-family 2> window.log || code=$?
           cat window.log
           test "$code" -eq 124
+          grep --quiet 'the window is open' window.log
           ! grep --quiet 'qrc:/' window.log
 
   dependencies:

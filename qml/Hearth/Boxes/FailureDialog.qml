@@ -35,6 +35,12 @@ DialogLayer {
                 return qsTr("This save can't be opened");
             case "open":
                 return qsTr("This game is already open");
+            case "absent":
+                return qsTr("A save is not there any more");
+            case "busy":
+                return qsTr("Hearth Boxes is already open");
+            case "boxes":
+                return qsTr("Your boxes can't be read");
             case "changed":
                 return qsTr("The game was played in the meantime");
             default:
@@ -56,6 +62,12 @@ DialogLayer {
                 return qsTr("Its file is not one that this application knows. It was not touched.");
             case "open":
                 return qsTr("Another file holds the same game. Save your changes there first.");
+            case "absent":
+                return qsTr("It may be on a card or a drive that was taken out. Put it back and save again: your changes are still here.");
+            case "busy":
+                return qsTr("It can only be open once. Go back to the other window.");
+            case "boxes":
+                return qsTr("Nothing was changed. Their file and its copies are still there.");
             case "changed":
                 return qsTr("Its save is not the one that was opened, so nothing was written. Open it again to move your Pokémon.");
             default:

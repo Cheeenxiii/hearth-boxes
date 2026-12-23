@@ -4,16 +4,16 @@
 mod boxes;
 mod review;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use hearth_controller::buttons::Button;
 
-pub use boxes::{Boxes, COLUMNS, Cell, Hand, Note, Side};
+pub use boxes::{Act, Boxes, COLUMNS, Cell, Hand, Note, Side};
 pub use review::Review;
 
 use crate::family::Description;
 use crate::keeper::{Answer, Failure, Found, Order, Question, Report, Settle};
-use crate::session::{BoxPlace, Place};
+use crate::session::{BoxPlace, Place, TwinAt};
 use crate::shelf;
 use crate::shown::{Shown, Trip};
 
@@ -51,6 +51,8 @@ pub struct Asking {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
+    /// Nothing can be shown.
+    Nowhere,
     Folders,
     Games,
     Boxes,
@@ -84,12 +86,6 @@ pub enum Over {
 
 /// How many tiles the page of the games has side by side.
 pub const TILES: usize = 3;
-pub const ANSWERS: [Option<Answer>; 4] = [
-    Some(Answer::KeepMine),
-    Some(Answer::KeepTheirs),
-    Some(Answer::Another),
-    None,
-];
 
 #[derive(Debug)]
 pub struct Desk {
@@ -105,7 +101,7 @@ pub struct Desk {
     asking: Option<Asking>,
     /// The folder of the saves, once the player chose it.
     folder: Option<PathBuf>,
-    /// An order that changes something has no report yet: the buttons wait.
+    /// An order whose report will change what is shown: the buttons wait for it.
     waiting: Option<Waiting>,
     orders: Vec<Order>,
     has_left: bool,
@@ -143,6 +139,17 @@ impl Desk {
             desk.list_folders(home);
         }
         desk
+    }
+
+    /// Without boxes, there is only a reason to show.
+    pub fn stopped(failure: Failure) -> Self {
+        Self {
+            page: Page::Nowhere,
+            over: Some(Over::Failed(failure)),
+            waiting: None,
+            orders: Vec::new(),
+            ..Self::new(None, PathBuf::from("/"))
+        }
     }
 
     pub fn page(&self) -> Page {
@@ -245,6 +252,13 @@ impl Desk {
 
     pub fn press(&mut self, button: Button) {
         if self.waiting.is_some() {
+            // Reading a folder can be long, and changes nothing.
+            if self.waiting == Some(Waiting::Looking)
+                && button == Button::Back
+                && self.shown.changes == 0
+            {
+                self.has_left = true;
+            }
             return;
         }
         if let Some(over) = self.over {
@@ -252,6 +266,7 @@ impl Desk {
             return;
         }
         match self.page {
+            Page::Nowhere => {}
             Page::Folders => self.press_folders(button),
             Page::Games => self.press_games(button),
             Page::Boxes => self.press_boxes(button),
@@ -271,8 +286,14 @@ impl Desk {
                 if matches!(button, Button::Confirm | Button::Back) {
                     self.over = None;
                     match failure {
-                        Failure::Folder => self.change_folder(),
-                        Failure::Game | Failure::AlreadyOpen | Failure::Other => {}
+                        Failure::Folder if self.page != Page::Folders => self.change_folder(),
+                        Failure::Busy | Failure::Boxes => self.has_left = true,
+                        _ if self.page == Page::Nowhere => self.has_left = true,
+                        Failure::Folder
+                        | Failure::Game
+                        | Failure::AlreadyOpen
+                        | Failure::Absent
+                        | Failure::Other => {}
                     }
                 }
             }
@@ -323,10 +344,15 @@ impl Desk {
 
     fn change_folder(&mut self) {
         let folder = self.folder.clone().unwrap_or_default();
-        let up = folder.parent().map(PathBuf::from).unwrap_or_default();
-        // A drive that was taken out is not there any more.
-        if !self.list_folders(folder) && !self.list_folders(up) {
-            self.list_folders(PathBuf::from("/"));
+        self.list_first(folder.ancestors());
+    }
+
+    /// Lists the first of these folders that can be read: a drive may have been taken out.
+    fn list_first<'a>(&mut self, folders: impl IntoIterator<Item = &'a Path>) {
+        for folder in folders {
+            if self.list_folders(folder.to_owned()) {
+                break;
+            }
         }
     }
 
@@ -338,7 +364,9 @@ impl Desk {
             }
             Button::Confirm => {
                 if let Some(index) = self.folders.focus.checked_sub(1) {
-                    self.list_folders(self.folders.inside[index].clone());
+                    if !self.list_folders(self.folders.inside[index].clone()) {
+                        self.over = Some(Over::Failed(Failure::Folder));
+                    }
                 } else {
                     self.folder = Some(self.folders.folder.clone());
                     self.games = Games::default();
@@ -347,9 +375,10 @@ impl Desk {
             }
             Button::Back => {
                 let left = self.folders.folder.clone();
-                if let Some(parent) = left.parent() {
-                    self.list_folders(parent.to_owned());
-                    let place = self.folders.inside.iter().position(|one| *one == left);
+                if left.parent().is_some() {
+                    self.list_first(left.ancestors().skip(1));
+                    let is_left = |one: &PathBuf| left.starts_with(one);
+                    let place = self.folders.inside.iter().position(is_left);
                     self.folders.focus = place.map_or(0, |index| index + 1);
                 } else if self.folder.is_some() {
                     self.page = Page::Games;
@@ -402,9 +431,15 @@ impl Desk {
             }
             Some(boxes::Wish::Review) => self.start_review(),
             Some(boxes::Wish::Move(moves)) => self.give(Order::Move(moves), Waiting::Changing),
-            Some(boxes::Wish::Ask(place)) => self.ask(place, Question::Twin),
+            Some(boxes::Wish::Ask(place)) => self.ask_about(place),
         }
         self.try_passages();
+    }
+
+    fn ask_about(&mut self, place: Place) {
+        if let Some(twin) = self.shown.held(place).and_then(|creature| creature.twin) {
+            self.ask(place, Question::Twin(twin));
+        }
     }
 
     fn ask(&mut self, place: Place, question: Question) {
@@ -425,13 +460,19 @@ impl Desk {
         }
     }
 
-    /// The answers to what is asked: a creature that the game was lent is not another one.
-    pub fn answers(&self) -> Vec<Option<Answer>> {
-        let is_twin = |asking: &Asking| asking.question == Question::Twin;
-        let can_be_another = self.asking.as_ref().is_some_and(is_twin);
-        let mut answers = ANSWERS.to_vec();
-        answers.retain(|answer| can_be_another || *answer != Some(Answer::Another));
-        answers
+    /// The answers to what is asked; `None` leaves it for later.
+    pub fn answers(&self) -> &'static [Option<Answer>] {
+        use Answer::{Another, KeepMine, KeepTheirs, Same};
+        match self.asking.as_ref().map(|asking| asking.question) {
+            None => &[],
+            Some(Question::Twin(TwinAt::Home)) => {
+                &[Some(KeepMine), Some(KeepTheirs), Some(Another), None]
+            }
+            Some(Question::Twin(TwinAt::Lent)) => &[Some(Same), Some(Another), None],
+            // The one of the player has to come home first.
+            Some(Question::Twin(TwinAt::Away)) => &[Some(Another), None],
+            Some(Question::Earlier { .. }) => &[Some(KeepMine), Some(KeepTheirs), None],
+        }
     }
 
     fn press_asking(&mut self, button: Button) {
@@ -513,7 +554,7 @@ impl Desk {
             }
             Report::Opened { game, shown } => {
                 self.shown = shown;
-                self.boxes.open(game);
+                self.boxes.open(game, &self.shown);
                 self.page = Page::Boxes;
             }
             Report::Changed { shown, stayed } => {

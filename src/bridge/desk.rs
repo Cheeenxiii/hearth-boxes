@@ -13,6 +13,7 @@ use tracing::error;
 
 use crate::bridge::view::{self, View};
 use crate::desk::{Over, Page, Side, Waiting};
+use crate::keeper::Failure;
 use crate::table::{News, Table, Tell};
 
 #[cxx_qt::bridge(namespace = "hearth::boxes")]
@@ -50,6 +51,7 @@ pub mod ffi {
     #[qenum]
     #[namespace = "hearth::Boxes"]
     enum Page {
+        Nowhere,
         Folders,
         Games,
         BoxesPage,
@@ -210,6 +212,7 @@ impl Desk {
 
     pub fn page(&self) -> ffi::Page {
         match self.table.desk.page() {
+            Page::Nowhere => ffi::Page::Nowhere,
             Page::Folders => ffi::Page::Folders,
             Page::Games => ffi::Page::Games,
             Page::Boxes => ffi::Page::BoxesPage,
@@ -300,6 +303,8 @@ impl Desk {
         let (tell, tell_drawn) = (self.teller(), self.teller());
         if let Err(error) = self.as_mut().rust_mut().table.start(tell, tell_drawn) {
             error!(%error, "nothing can be read");
+            self.as_mut().rust_mut().table.desk = crate::desk::Desk::stopped(Failure::Other);
+            self.changed();
         }
     }
 

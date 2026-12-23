@@ -12,6 +12,8 @@ Screen {
     readonly property string name: Words.name(view)
     readonly property string game: Words.game(view.game ?? "")
 
+    readonly property bool isEarlier: view.question === "earlier"
+
     function answer(name: string): string {
         switch (name) {
         case "mine":
@@ -19,6 +21,8 @@ Screen {
         case "theirs":
             //: %1 is a game.
             return qsTr("Keep the one of %1").arg(game);
+        case "same":
+            return qsTr("It is the one that you sent there");
         case "another":
             return qsTr("They are two different Pokémon");
         default:
@@ -29,13 +33,17 @@ Screen {
     function consequence(name: string): string {
         switch (name) {
         case "mine":
-            if (view.isTwin)
+            if (isEarlier)
                 //: %1 is a game.
-                return qsTr("The one of %1 will be removed from this game. A copy of the save is kept.").arg(game);
+                return qsTr("The one of %1 becomes again what it was in your boxes.").arg(game);
             //: %1 is a game.
-            return qsTr("The one of %1 becomes again what it was in your boxes.").arg(game);
+            return qsTr("The one of %1 will be removed from this game. A copy of the save is kept.").arg(game);
         case "theirs":
-            return view.isTwin ? qsTr("It leaves this game and replaces the one of your boxes. A copy of the save is kept.") : qsTr("What it did since then in your boxes is lost.");
+            if (isEarlier)
+                return qsTr("What it did since then in your boxes is lost.");
+            return qsTr("It leaves this game and replaces the one of your boxes. A copy of the save is kept.");
+        case "same":
+            return qsTr("It stays in this game, and can come back to your boxes.");
         case "another":
             return qsTr("Both stay where they are.");
         default:
@@ -43,12 +51,35 @@ Screen {
         }
     }
 
+    function explanation(): string {
+        switch (view.question) {
+        case "earlier":
+            //: %1 is a creature, %2 a game.
+            return qsTr("%2 went back to a save from before. The %1 there is older than what your boxes know about it.").arg(name).arg(game);
+        case "lent":
+            //: %1 is a creature, %2 a game.
+            return qsTr("You sent a %1 to %2, and it looks like this one. The game changed too much since then to be sure.").arg(name).arg(game);
+        case "away":
+            //: %1 is a creature, %2 a game.
+            return qsTr("The %1 of %2 looks like one of yours, which you sent to a game. To keep only one, bring that one back to your boxes first.").arg(name).arg(game);
+        default:
+            //: %1 is a creature, %2 a game.
+            return qsTr("The %1 of %2 looks like one that you already have in your boxes. The game may have gone back to a save from before you moved it.").arg(name).arg(game);
+        }
+    }
+
     title: {
-        if (view.isTwin)
+        switch (view.question) {
+        case "earlier":
+            //: %1 is a creature.
+            return qsTr("%1 comes from an earlier save").arg(name);
+        case "lent":
+            //: %1 is a creature.
+            return qsTr("Is it your %1?").arg(name);
+        default:
             //: %1 is a creature.
             return qsTr("%1 may be there twice").arg(name);
-        //: %1 is a creature.
-        return qsTr("%1 comes from an earlier save").arg(name);
+        }
     }
     hints: [
         {
@@ -68,13 +99,7 @@ Screen {
         wrapMode: Text.Wrap
         metrics: root.metrics
         color: Tokens.textSecondary
-        text: {
-            if (root.view.isTwin)
-                //: %1 is a creature, %2 a game.
-                return qsTr("The %1 of %2 looks like one that you already have in your boxes. The game may have gone back to a save from before you moved it.").arg(root.name).arg(root.game);
-            //: %1 is a creature, %2 a game.
-            return qsTr("%2 went back to a save from before. The %1 there is older than what your boxes know about it.").arg(root.name).arg(root.game);
-        }
+        text: root.explanation()
     }
 
     Rectangle {
@@ -104,7 +129,6 @@ Screen {
             height: 154 * root.unit
             metrics: root.metrics
             creature: root.view
-            game: root.game
         }
     }
 

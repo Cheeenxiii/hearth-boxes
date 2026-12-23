@@ -114,8 +114,15 @@ Screen {
                     metrics: root.metrics
                     textStyle: UiText.Label
                     color: Tokens.textSecondary
-                    //: %1 is a game.
-                    text: row.trip.game ? qsTr("Goes to %1").arg(Words.game(row.trip.game)) : qsTr("Goes to your boxes")
+                    text: {
+                        if (row.trip.left)
+                            //: %1 is a game.
+                            return qsTr("Leaves %1").arg(Words.game(row.trip.left));
+                        if (row.trip.game)
+                            //: %1 is a game.
+                            return qsTr("Goes to %1").arg(Words.game(row.trip.game));
+                        return qsTr("Goes to your boxes");
+                    }
                 }
             }
         }
@@ -158,6 +165,9 @@ Screen {
                     metrics: root.metrics
                     textStyle: UiText.Heading
                     text: {
+                        if (root.one?.left)
+                            //: %1 is a creature.
+                            return qsTr("Only one %1").arg(Words.name(root.one));
                         if (root.game !== "")
                             //: %1 is a creature, %2 a game.
                             return qsTr("%1 in %2").arg(Words.name(root.one)).arg(root.game);
@@ -172,7 +182,17 @@ Screen {
                     metrics: root.metrics
                     textStyle: UiText.Label
                     color: Tokens.textSecondary
-                    text: root.game !== "" ? qsTr("When it comes back, it finds everything again.") : qsTr("It keeps everything that it has.")
+                    text: {
+                        if (root.one?.replaced)
+                            //: %1 is a game.
+                            return qsTr("The one of %1 takes the place of the one of your boxes.").arg(Words.game(root.one.left));
+                        if (root.one?.left)
+                            //: %1 is a game.
+                            return qsTr("The one of %1 is removed. Yours stays as it is.").arg(Words.game(root.one.left));
+                        if (root.game !== "")
+                            return qsTr("When it comes back, it finds everything again.");
+                        return root.one?.putsItemDown ? qsTr("Its item can't follow it: nothing like it exists in later games.") : qsTr("It keeps everything that it has.");
+                    }
                 }
             }
 
@@ -180,7 +200,7 @@ Screen {
                 spacing: root.metrics.space6
 
                 Moves {
-                    title: qsTr("Goes with it")
+                    title: root.one?.left ? qsTr("Its moves") : qsTr("Goes with it")
                     moves: root.one?.moves ?? []
                 }
 
@@ -198,14 +218,19 @@ Screen {
                 value: root.one?.waitingItem ?? ""
             }
 
-            UiText {
-                width: parent.width
-                visible: root.one?.abilityChanges ?? false
-                wrapMode: Text.Wrap
-                metrics: root.metrics
-                textStyle: UiText.Label
-                color: Tokens.textSecondary
-                text: qsTr("It has another ability there, and finds its own again when it comes back.")
+            Repeater {
+                model: [[root.one?.abilityChanges, qsTr("It has another ability there.")], [root.one?.nameStays, qsTr("The name that you gave it can't be written there.")], [root.one?.trainerChanges, qsTr("The name of its trainer can't be wholly written there.")]].filter(note => note[0])
+
+                delegate: UiText {
+                    required property var modelData
+
+                    width: details.width
+                    wrapMode: Text.Wrap
+                    metrics: root.metrics
+                    textStyle: UiText.Label
+                    color: Tokens.textSecondary
+                    text: modelData[1]
+                }
             }
         }
     }

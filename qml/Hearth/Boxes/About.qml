@@ -12,7 +12,9 @@ Item {
     required property Metrics metrics
     // What `View::about` describes.
     required property var creature
-    required property string game
+    // Of the other side, where it could go.
+    property string game
+    property bool damaged: false
 
     readonly property real unit: metrics.unit
     readonly property var passage: creature.passage ?? null
@@ -28,23 +30,25 @@ Item {
     }
 
     function verdict(): string {
+        if (damaged)
+            return qsTr("This save is damaged: it stays there");
         if (creature.twin)
             return qsTr("It looks like one of yours");
         if (!passage)
             return "";
         if (passage.refusal)
             return Words.refusal(passage.refusal, Words.name(creature), game);
-        const known = creature.moves.length - passage.moves;
-        if (passage.moves > 0) {
-            if (passage.item)
-                //: %1 is a game, and %2 how many moves go there.
-                return qsTr("Can go to %1, with %2 of its %n move(s) and without its item", "", creature.moves.length).arg(game).arg(known);
-            //: %1 is a game, and %2 how many moves go there.
-            return qsTr("Can go to %1, with %2 of its %n move(s)", "", creature.moves.length).arg(game).arg(known);
-        }
+        const count = creature.moves.length;
+        const known = count - passage.moves;
+        // The game is next to it: what stays has to be read first.
+        if (passage.moves > 0 && passage.item)
+            //: %1 is how many of its moves go there.
+            return qsTr("Can go there, with %1 of its %n move(s) and without its item", "", count).arg(known);
+        if (passage.moves > 0)
+            //: %1 is how many of its moves go there.
+            return qsTr("Can go there, with %1 of its %n move(s)", "", count).arg(known);
         if (passage.item)
-            //: %1 is a game.
-            return qsTr("Can go to %1, without its item").arg(game);
+            return qsTr("Can go there, without its item");
         //: %1 is a game.
         return qsTr("Can go to %1").arg(game);
     }
@@ -121,7 +125,7 @@ Item {
         spacing: 16 * root.unit
 
         PathShape {
-            readonly property string sign: root.creature.twin ? "warning" : root.passage?.refusal ? "prohibit" : "check"
+            readonly property string sign: root.creature.twin || root.damaged ? "warning" : root.passage?.refusal ? "prohibit" : "check"
 
             anchors.verticalCenter: parent.verticalCenter
             visible: verdict.text !== ""

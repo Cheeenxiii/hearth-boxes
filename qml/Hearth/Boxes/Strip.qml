@@ -67,6 +67,8 @@ Rectangle {
         sourceComponent: {
             if (root.view.note)
                 return stayed;
+            if (root.view.cramped)
+                return cramped;
             if (root.view.carried)
                 return carried;
             if (root.view.banner && root.view.before)
@@ -120,6 +122,18 @@ Rectangle {
                 sign: "warning"
                 text: qsTr("This save is damaged")
                 details: qsTr("You can look at it, but nothing can go in or out.")
+            }
+        }
+    }
+
+    Component {
+        id: cramped
+
+        Item {
+            Message {
+                sign: "prohibit"
+                text: qsTr("There is not enough room here")
+                details: qsTr("The last row of this box is shorter.")
             }
         }
     }
@@ -248,6 +262,7 @@ Rectangle {
             metrics: root.metrics
             creature: root.view.about
             game: root.gameName
+            damaged: root.current.damaged ?? false
         }
     }
 }

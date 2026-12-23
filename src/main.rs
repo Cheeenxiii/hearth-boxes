@@ -12,12 +12,12 @@ use cxx_qt_lib::QGuiApplication;
 use hearth_boxes::bridge::{self, window, window::Window};
 use hearth_boxes::family::Program;
 use hearth_boxes::files::Directories;
-use hearth_boxes::keeper::Keeper;
-use hearth_boxes::session::{COLLECTION, Session};
+use hearth_boxes::keeper::{Failure, Keeper};
+use hearth_boxes::session::{self, COLLECTION, Session};
 use hearth_boxes::table::Table;
-use hearth_boxes::vault::Vault;
+use hearth_boxes::vault::{self, Vault};
 use hearth_controller::buttons::Button;
-use tracing::error;
+use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 
 // `TRANSLATIONS`, every language of the interface, and `SOURCE`, that of its
@@ -80,11 +80,26 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
             .into(),
     };
     let family = || Program::new(program.clone());
-    let vault =
-        Vault::open(directories.state.clone(), COLLECTION).context("cannot open the boxes")?;
-    let session = Session::open(family(), vault, language).context("cannot read the boxes")?;
-    let keeper = Keeper::new(session, family(), language);
-    let window = Window::open(Table::new(&directories, keeper, family()))?;
+    let session = Vault::open(directories.state.clone(), COLLECTION)
+        .map_err(session::Error::from)
+        .and_then(|vault| Session::open(family(), vault, language));
+    let table = match session {
+        Ok(session) => {
+            let keeper = Keeper::new(session, family(), language);
+            Table::new(&directories, keeper, family())
+        }
+        Err(error) => {
+            error!(%error, "the boxes do not open");
+            let is_busy = matches!(error, session::Error::Vault(vault::Error::Busy));
+            Table::stopped(if is_busy {
+                Failure::Busy
+            } else {
+                Failure::Boxes
+            })
+        }
+    };
+    let window = Window::open(table)?;
+    info!("the window is open");
     let listener = window
         .listener()
         .ok_or_else(|| anyhow!("the window is gone"))?;

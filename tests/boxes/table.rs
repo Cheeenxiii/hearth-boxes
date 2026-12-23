@@ -164,7 +164,7 @@ fn description(creature: &Creature) -> Description {
         form: 0,
         species: name(creature),
         nickname: None,
-        level: 1,
+        level: experience(creature),
         types: Vec::new(),
         gender: None,
         nature: None,

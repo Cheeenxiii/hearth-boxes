@@ -7,8 +7,8 @@ use std::{fs, io};
 
 use tracing::{error, info, warn};
 
-use crate::family::{Book, Bytes, Family, Request};
-use crate::session::{self, IfEarlier, Place, Session, Stayed};
+use crate::family::{self, Book, Bytes, Family, Request};
+use crate::session::{self, IfEarlier, Place, Session, Stayed, TwinAt};
 use crate::shelf::{self, Shelf};
 use crate::shown::{Cost, Passage, Shown, Trip};
 use crate::vault;
@@ -41,8 +41,8 @@ pub struct Settle {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Question {
-    /// It is in the boxes of the player too.
-    Twin,
+    /// It looks to be one of the player, which is there.
+    Twin(TwinAt),
     /// It is from before it was seen last, and goes there.
     Earlier { to: Place },
 }
@@ -51,6 +51,8 @@ pub enum Question {
 pub enum Answer {
     KeepMine,
     KeepTheirs,
+    /// It is the one that the game was lent.
+    Same,
     /// They are two creatures.
     Another,
 }
@@ -96,6 +98,12 @@ pub enum Failure {
     Game,
     /// Another copy of this playthrough is open.
     AlreadyOpen,
+    /// A save that has to be written is not there any more. The changes are kept.
+    Absent,
+    /// The application is already open.
+    Busy,
+    /// The boxes of the player cannot be read.
+    Boxes,
     Other,
 }
 
@@ -108,7 +116,6 @@ pub struct Found {
     pub trainer: String,
     pub played_minutes: u32,
     pub seen: u32,
-    pub boxes: usize,
     pub creatures: usize,
     pub free: usize,
     /// It can be shown and not written.
@@ -136,7 +143,7 @@ impl<F: Family> Keeper<F> {
         let done = match order {
             Order::Look(folder) => self.look(&folder),
             Order::Open(path) => return self.open(&path),
-            Order::Try { from, game } => self.try_passages(&from, game),
+            Order::Try { from, game } => return self.try_passages(&from, game),
             Order::Move(moves) => self
                 .session
                 .exchange_all(&moves)
@@ -158,7 +165,10 @@ impl<F: Family> Keeper<F> {
         };
         done.unwrap_or_else(|error| {
             error!(%error, "an order failed");
-            Report::Failed(Failure::Other)
+            Report::Failed(match error {
+                session::Error::Vault(vault::Error::Absent(_)) => Failure::Absent,
+                _ => Failure::Other,
+            })
         })
     }
 
@@ -170,32 +180,41 @@ impl<F: Family> Keeper<F> {
                 return Ok(Report::Failed(Failure::Folder));
             }
         };
-        let saves = shelf.saves.into_iter();
+        let mut saves = Vec::new();
+        for path in shelf.saves {
+            saves.extend(self.summary(path)?);
+        }
         Ok(Report::Found {
-            saves: saves.filter_map(|path| self.summary(path)).collect(),
+            saves,
             games: shelf.games,
             shown: Shown::of(&mut self.session)?,
         })
     }
 
-    fn summary(&mut self, path: PathBuf) -> Option<Found> {
+    /// `None` for a file that is not a save of these games.
+    fn summary(&mut self, path: PathBuf) -> Result<Option<Found>, family::Error> {
         let read = || -> io::Result<_> {
             let modified = fs::metadata(&path)?.modified().ok();
             Ok((Bytes(fs::read(&path)?), modified))
         };
-        let (save, modified) = read()
-            .inspect_err(|error| warn!(%error, "a save cannot be read"))
-            .ok()?;
+        let (save, modified) = match read() {
+            Ok(read) => read,
+            Err(error) => {
+                warn!(%error, "a save cannot be read");
+                return Ok(None);
+            }
+        };
         let request = Request::Open {
             save: &save,
             language: &self.language,
         };
         match self.family.ask(&request) {
-            Ok(answer) => Some(Found::of(path, modified, &answer.book?)),
-            Err(error) => {
+            Ok(answer) => Ok(answer.book.map(|book| Found::of(path, modified, &book))),
+            Err(family::Error::Failed(error)) => {
                 info!(%error, save = %path.display(), "not a save of these games");
-                None
+                Ok(None)
             }
+            Err(error) => Err(error),
         }
     }
 
@@ -222,7 +241,7 @@ impl<F: Family> Keeper<F> {
         )
     }
 
-    fn try_passages(&mut self, from: &[Place], game: usize) -> Result<Report, session::Error> {
+    fn try_passages(&mut self, from: &[Place], game: usize) -> Report {
         let mut passages = Vec::new();
         for place in from {
             let passage = match self.session.try_departure(*place, game) {
@@ -231,11 +250,15 @@ impl<F: Family> Keeper<F> {
                     item_stays: departure.item_stays,
                 })),
                 Err(session::Error::Blocked(blocked)) => Err(blocked),
-                Err(error) => return Err(error),
+                Err(error) => {
+                    // It is not told, and the player can still try.
+                    warn!(%error, "whether a creature can leave is not known");
+                    continue;
+                }
             };
             passages.push((*place, passage));
         }
-        Ok(Report::Tried { game, passages })
+        Report::Tried { game, passages }
     }
 
     fn settle(&mut self, settle: Settle) -> Result<Report, session::Error> {
@@ -246,11 +269,12 @@ impl<F: Family> Keeper<F> {
         } = settle;
         let kept = match answer {
             Answer::KeepMine => IfEarlier::KeepOriginal,
-            Answer::KeepTheirs | Answer::Another => IfEarlier::TakeEarlier,
+            Answer::KeepTheirs | Answer::Same | Answer::Another => IfEarlier::TakeEarlier,
         };
         let settled = match question {
-            Question::Twin if answer == Answer::Another => self.session.tell_apart(place),
-            Question::Twin => self.session.settle_twin(place, kept),
+            Question::Twin(_) if answer == Answer::Another => self.session.tell_apart(place),
+            Question::Twin(_) if answer == Answer::Same => self.session.reconnect(place),
+            Question::Twin(_) => self.session.settle_twin(place, kept),
             Question::Earlier { to } => self.session.as_one(|session| {
                 session.settle_earlier(place, kept)?;
                 session.exchange(place, to)
@@ -260,7 +284,7 @@ impl<F: Family> Keeper<F> {
             Ok(()) => self.changed(Vec::new()),
             Err(session::Error::Blocked(why)) => {
                 let to = match question {
-                    Question::Twin => place,
+                    Question::Twin(_) => place,
                     Question::Earlier { to } => to,
                 };
                 self.changed(vec![Stayed { at: place, to, why }])
@@ -298,7 +322,6 @@ impl Found {
             trainer: book.trainer.clone(),
             played_minutes: book.played_minutes,
             seen: book.seen,
-            boxes: book.boxes.len(),
             creatures,
             free: slots.count() - creatures,
             is_damaged: !book.intact,

@@ -6,13 +6,13 @@ use std::time::UNIX_EPOCH;
 use cxx_qt_lib::QUrl;
 
 use crate::bridge::described::Described;
-use crate::desk::{Cell, Choice, Desk, Hand, Note, Over, Side};
+use crate::desk::{Act, Cell, Choice, Desk, Hand, Note, Over, Side};
 use crate::family::{Description, Refusal};
 use crate::gallery::Gallery;
 use crate::keeper::{Answer, Failure, Found, Question};
-use crate::session::{Blocked, BoxPlace, Place};
+use crate::session::{Blocked, BoxPlace, Place, TwinAt};
 use crate::shelf;
-use crate::shown::{Passage, Shown, ShownBox, ShownSlot, Trip};
+use crate::shown::{Destination, Passage, Shown, ShownBox, ShownSlot, Trip};
 
 pub struct View<'a> {
     pub desk: &'a Desk,
@@ -55,7 +55,6 @@ impl View<'_> {
         let places = (0..one.slots.len()).map(|slot| Place { within, slot });
         self.named(within)
             .number("boxes", boxes_of(within, shown).len())
-            .number("held", one.count())
             .list("slots", places.map(|place| self.slot(place)))
     }
 
@@ -85,7 +84,7 @@ impl View<'_> {
             Some(ShownSlot::Held(creature)) => self
                 .creature(&creature.description)
                 .with("held", &true)
-                .with("twin", &creature.is_twin)
+                .with("twin", &creature.twin.is_some())
                 .with("away", &self.desk.boxes().carries(place)),
         }
     }
@@ -106,8 +105,10 @@ impl View<'_> {
     }
 
     /// Where the cursor is and what it does: the `side`, whether the `banner` has the focus, the
-    /// `frame`, whether it is `framing`, what is `carried`, and what the strip tells: `about` a
-    /// creature, a `note`, or the boxes `before` and `after`.
+    /// `frame`, whether it is `framing`, what the button that
+    /// accepts does, `act`, whether the box is too short for what is carried, `cramped`, what is
+    /// `carried`, and what the strip tells: `about` a creature, a `note`, or the boxes `before` and
+    /// `after`.
     pub fn boxes(&self) -> Described {
         let (boxes, shown) = (self.desk.boxes(), self.desk.shown());
         let (corner, size) = boxes.frame();
@@ -119,6 +120,8 @@ impl View<'_> {
             .with("banner", &boxes.banner())
             .with("framing", &matches!(boxes.hand(), Hand::Framing(_)))
             .object("frame", frame)
+            .with("cramped", &!boxes.has_room(shown))
+            .text_if("act", boxes.act(shown).map(act))
             .number("changes", shown.changes)
             .number("count", shown.count);
         if let Hand::Carrying(carried) = boxes.hand() {
@@ -134,7 +137,7 @@ impl View<'_> {
         } else if let Some(creature) = shown.held(boxes.place()) {
             let about = self
                 .about(&creature.description)
-                .with("twin", &creature.is_twin);
+                .with("twin", &creature.twin.is_some());
             described = described.object(
                 "about",
                 match boxes.passage(boxes.place()) {
@@ -197,13 +200,23 @@ impl View<'_> {
     }
 
     fn trip(&self, trip: &Trip) -> Described {
-        let game = trip.to.and_then(|game| self.desk.shown().games.get(game));
+        let name = |game: usize| Some(self.desk.shown().games.get(game)?.game.as_str());
+        let (game, left, replaced) = match trip.to {
+            Destination::Home => (None, None, false),
+            Destination::Game(game) => (name(game), None, false),
+            Destination::Settled { game, replaced } => (None, name(game), replaced),
+        };
         self.creature(&trip.description)
-            .text_if("game", game.map(|game| game.game.as_str()))
+            .text_if("game", game)
+            .text_if("left", left)
+            .with("replaced", &replaced)
             .texts("moves", &trip.moves)
             .texts("waitingMoves", &trip.waiting_moves)
             .text_if("waitingItem", trip.waiting_item.as_deref())
             .with("abilityChanges", &trip.ability_changes)
+            .with("nameStays", &trip.name_stays)
+            .with("trainerChanges", &trip.trainer_changes)
+            .with("putsItemDown", &trip.puts_item_down)
     }
 
     /// The creature of the game, the `question` about it, the `answers` and the `focus`.
@@ -218,6 +231,7 @@ impl View<'_> {
                 let name = match answer {
                     Some(Answer::KeepMine) => "mine",
                     Some(Answer::KeepTheirs) => "theirs",
+                    Some(Answer::Same) => "same",
                     Some(Answer::Another) => "another",
                     None => "later",
                 };
@@ -226,7 +240,7 @@ impl View<'_> {
             .collect();
         self.about(&asking.creature)
             .text("game", &asking.game)
-            .with("isTwin", &(asking.question == Question::Twin))
+            .text("question", question(asking.question))
             .texts("answers", &answers)
             .number("focus", asking.focus)
     }
@@ -281,7 +295,6 @@ fn found(found: &Found) -> Described {
         .text("file", &found.file_name())
         .with("minutes", &found.played_minutes)
         .with("seen", &found.seen)
-        .number("boxes", found.boxes)
         .number("creatures", found.creatures)
         .number("free", found.free)
         .with("damaged", &found.is_damaged);
@@ -299,6 +312,23 @@ fn tell(passage: &Passage) -> Described {
             .number("moves", cost.moves)
             .with("item", &cost.item_stays),
         Err(blocked) => Described::default().text("refusal", reason(*blocked)),
+    }
+}
+
+fn act(act: Act) -> &'static str {
+    match act {
+        Act::Take => "take",
+        Act::Decide => "decide",
+        Act::PutDown => "putDown",
+    }
+}
+
+fn question(question: Question) -> &'static str {
+    match question {
+        Question::Twin(TwinAt::Home) => "twin",
+        Question::Twin(TwinAt::Lent) => "lent",
+        Question::Twin(TwinAt::Away) => "away",
+        Question::Earlier { .. } => "earlier",
     }
 }
 
@@ -333,6 +363,9 @@ pub fn failure(over: Option<Over>) -> &'static str {
         Failure::Folder => "folder",
         Failure::Game => "game",
         Failure::AlreadyOpen => "open",
+        Failure::Absent => "absent",
+        Failure::Busy => "busy",
+        Failure::Boxes => "boxes",
         Failure::Other => "other",
     }
 }

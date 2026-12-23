@@ -44,6 +44,13 @@ Item {
                 color: Tokens.textTertiary
                 text: root.subtitle
             }
+
+            Waiting {
+                anchors.verticalCenter: parent.verticalCenter
+                metrics: root.metrics
+                // Saving has its own dialog.
+                expected: root.desk.waiting !== Boxes.NotWaiting && root.desk.waiting !== Boxes.Saving
+            }
         }
 
         Row {

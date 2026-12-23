@@ -15,19 +15,15 @@ Screen {
     subtitle: Words.count(view.count)
     action: view.changes > 0 && !carrying && !view.framing ? qsTr("Save the changes") : ""
     hints: {
-        const accept = () => {
-            if (carrying)
-                return view.banner ? "" : qsTr("Put down");
-            if (view.framing)
-                return qsTr("Take");
-            if (view.banner || !view.about)
-                return "";
-            return view.about.twin ? qsTr("Decide") : qsTr("Take");
+        const acts = {
+            take: qsTr("Take"),
+            decide: qsTr("Decide"),
+            putDown: qsTr("Put down")
         };
         return [
             {
                 button: HintBar.LeftRight,
-                label: view.banner ? qsTr("Change box") : ""
+                label: view.banner && view.before ? qsTr("Change box") : ""
             },
             {
                 button: HintBar.Menu,
@@ -39,7 +35,7 @@ Screen {
             },
             {
                 button: HintBar.Accept,
-                label: accept()
+                label: acts[view.act] ?? ""
             }
         ];
     }

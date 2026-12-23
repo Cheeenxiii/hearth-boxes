@@ -31,6 +31,8 @@ pub enum Error {
     Busy,
     #[error("{0} changed since it was read")]
     Changed(PathBuf),
+    #[error("{0} is not there any more")]
+    Absent(PathBuf),
     #[error("{0}")]
     File(PathBuf, #[source] io::Error),
 }
@@ -175,8 +177,10 @@ impl Vault {
     pub fn write(&mut self, content: String, changes: &[Change]) -> Result<Vec<PathBuf>, Error> {
         self.finish();
         for change in changes {
-            if digest(&change.path).map_err(at(&change.path))? != Some(change.before.clone()) {
-                return Err(Error::Changed(change.path.clone()));
+            match digest(&change.path).map_err(at(&change.path))? {
+                Some(current) if current == change.before => {}
+                Some(_) => return Err(Error::Changed(change.path.clone())),
+                None => return Err(Error::Absent(change.path.clone())),
             }
         }
         let content = RawValue::from_string(content)
@@ -235,6 +239,7 @@ impl Vault {
             Ok(Progress::Done) => false,
             Ok(Progress::Waits) => true,
             Ok(Progress::GivenUp) => {
+                warn!(path = %pending.path.display(), "something else wrote this save: its change is given up");
                 self.given_up.push(pending.path.clone());
                 false
             }
