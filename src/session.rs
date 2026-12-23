@@ -58,6 +58,23 @@ pub enum BoxPlace {
     Game(usize, usize),
 }
 
+impl BoxPlace {
+    /// Its number among those of the player, or of its game.
+    pub fn index(self) -> usize {
+        match self {
+            Self::Home(index) | Self::Game(_, index) => index,
+        }
+    }
+
+    /// Another box of the player, or of the same game.
+    pub fn sibling(self, index: usize) -> Self {
+        match self {
+            Self::Home(_) => Self::Home(index),
+            Self::Game(game, _) => Self::Game(game, index),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Place {
     pub within: BoxPlace,

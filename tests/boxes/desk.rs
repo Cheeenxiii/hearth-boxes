@@ -763,6 +763,36 @@ fn the_banner_turns_the_boxes() -> Result {
 }
 
 #[test]
+fn a_box_is_chosen_among_all() -> Result {
+    let table = Table::new()?;
+    let slots = ["ana:1", "", "", ""];
+    table.put(
+        "third",
+        3,
+        &[slots, slots, slots, slots, ["bob:1", "", "", ""]],
+    )?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    // What is carried goes along.
+    player.press(&[Confirm, Up, Confirm]);
+    assert_eq!(player.desk.page(), Page::All);
+    assert_eq!(player.desk.all(), BoxPlace::Game(0, 0));
+    // The last row is short.
+    player.press(&[Right, Right, Right, Down, Right, Right]);
+    assert_eq!(player.desk.all(), BoxPlace::Game(0, 4));
+    player.press(&[Back]);
+    assert_eq!(player.desk.boxes().within(Side::Game), BoxPlace::Game(0, 0));
+    player.press(&[Confirm, Down, Right, Confirm]);
+    assert_eq!(player.desk.page(), Page::Boxes);
+    assert_eq!(player.desk.boxes().within(Side::Game), BoxPlace::Game(0, 4));
+    assert!(!player.desk.boxes().banner());
+    player.press(&[Right, Confirm]);
+    assert_eq!(player.names(Side::Game, 0..2), ["bob", "ana"]);
+    Ok(())
+}
+
+#[test]
 fn the_folder_is_chosen_among_those_of_the_player() -> Result {
     let table = Table::new()?;
     fs::create_dir(table.folder().join("saves"))?;

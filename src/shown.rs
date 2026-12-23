@@ -136,6 +136,14 @@ impl Shown {
         }
     }
 
+    /// Every box of the player, or of the game that has this one.
+    pub fn siblings(&self, within: BoxPlace) -> &[ShownBox] {
+        match within {
+            BoxPlace::Home(_) => &self.home,
+            BoxPlace::Game(game, _) => self.games.get(game).map_or(&[], |game| &game.boxes),
+        }
+    }
+
     pub fn slot(&self, place: Place) -> Option<&ShownSlot> {
         self.box_at(place.within)?.slots.get(place.slot)
     }

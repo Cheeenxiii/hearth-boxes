@@ -12,7 +12,7 @@ use crate::gallery::Gallery;
 use crate::keeper::{Answer, Failure, Found, Question};
 use crate::session::{Blocked, BoxPlace, Place, TwinAt};
 use crate::shelf;
-use crate::shown::{Destination, Passage, Shown, ShownBox, ShownGame, ShownSlot, Trip};
+use crate::shown::{Destination, Passage, ShownBox, ShownGame, ShownSlot, Trip};
 
 pub struct View<'a> {
     pub desk: &'a Desk,
@@ -55,7 +55,7 @@ impl View<'_> {
         };
         let places = (0..one.slots.len()).map(|slot| Place { within, slot });
         self.named(within)
-            .number("boxes", boxes_of(within, shown).len())
+            .number("boxes", shown.siblings(within).len())
             .list("slots", places.map(|place| self.slot(place)))
     }
 
@@ -156,11 +156,12 @@ impl View<'_> {
             described = described.object("note", note);
         }
         let within = boxes.within(boxes.side());
-        let count = boxes_of(within, shown).len();
+        let count = shown.siblings(within).len();
         if count > 1 {
+            let beside = |after| self.named(within.sibling((within.index() + after) % count));
             described = described
-                .object("before", self.named(beside(within, count - 1, count)))
-                .object("after", self.named(beside(within, 1, count)));
+                .object("before", beside(count - 1))
+                .object("after", beside(1));
         }
         described
     }
@@ -248,6 +249,24 @@ impl View<'_> {
             .number("focus", asking.focus)
     }
 
+    /// Every box of a side, as `boxes`, the `focus`, and the `slots` of the one that has it.
+    pub fn all(&self) -> Described {
+        let within = self.desk.all();
+        let count = self.desk.shown().siblings(within).len();
+        let slots = self.desk.shown().box_at(within);
+        let slots = slots.map_or(0, |one| one.slots.len());
+        Described::default()
+            .list(
+                "boxes",
+                (0..count).map(|index| self.named(within.sibling(index))),
+            )
+            .number("focus", within.index())
+            .list(
+                "slots",
+                (0..slots).map(|slot| self.slot(Place { within, slot })),
+            )
+    }
+
     /// The `creatures` that the `game` was lent and that are not in its boxes, the `focus`, and whether
     /// some of its slots are `unreadable`.
     pub fn absent(&self) -> Described {
@@ -275,21 +294,6 @@ impl View<'_> {
                 Choice::ChangeFolder => "folder",
             })
             .collect()
-    }
-}
-
-fn boxes_of(within: BoxPlace, shown: &Shown) -> &[ShownBox] {
-    match within {
-        BoxPlace::Home(_) => &shown.home,
-        BoxPlace::Game(game, _) => shown.games.get(game).map_or(&[], |game| &game.boxes),
-    }
-}
-
-/// The box that comes some boxes after this one, among `count`.
-fn beside(within: BoxPlace, after: usize, count: usize) -> BoxPlace {
-    match within {
-        BoxPlace::Home(index) => BoxPlace::Home((index + after) % count),
-        BoxPlace::Game(game, index) => BoxPlace::Game(game, (index + after) % count),
     }
 }
 
@@ -340,6 +344,7 @@ fn act(act: Act) -> &'static str {
         Act::Take => "take",
         Act::Decide => "decide",
         Act::PutDown => "putDown",
+        Act::ShowAll => "all",
     }
 }
 
