@@ -60,7 +60,7 @@ pub struct Change {
 }
 
 /// A replacement that is decided.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Pending {
     path: PathBuf,
     before: Digest,
@@ -133,30 +133,31 @@ impl Vault {
         &self.given_up
     }
 
-    /// Reads a file that [`Self::write`] can then replace. If a change waits for it, even under a
-    /// former path, the change is finished first.
+    /// Reads a file that [`Self::write`] can then replace. If its change waits next to it, even under
+    /// a new path, the change is finished first.
     pub fn read(&mut self, path: &Path) -> Result<Vec<u8>, Error> {
         self.finish();
         let content = fs::read(path).map_err(at(path))?;
-        let digest = Digest::of(&content);
+        let before = Digest::of(&content);
+        let moved = |pending: &Pending| {
+            let moved = Pending {
+                path: path.to_owned(),
+                ..pending.clone()
+            };
+            (pending.before == before && moved.staged().exists()).then_some(moved)
+        };
         let Some(kept) = &mut self.kept else {
             return Ok(content);
         };
-        let Some(index) = kept
+        let found = kept
             .pending
             .iter()
-            .position(|pending| pending.before == digest)
-        else {
+            .enumerate()
+            .find_map(|(index, one)| Some((index, moved(one)?)));
+        let Some((index, moved)) = found else {
             return Ok(content);
         };
-        let pending = Pending {
-            path: path.to_owned(),
-            ..kept.pending[index].clone()
-        };
-        match pending.finish().map_err(at(path))? {
-            Progress::Done => {}
-            Progress::Waits | Progress::GivenUp => self.given_up.push(path.to_owned()),
-        }
+        moved.finish().map_err(at(path))?;
         kept.pending.remove(index);
         self.rewrite();
         fs::read(path).map_err(at(path))
@@ -203,15 +204,20 @@ impl Vault {
             or_warn(&backup, fs::remove_dir_all(&backup));
             return Err(error);
         }
+        let decided = kept.pending[waiting..].to_vec();
         self.kept = Some(kept);
         let backups = self.root.join(BACKUPS);
         or_warn(&backups, forget_old(&backups));
         self.finish();
-        let still = self.kept.iter().flat_map(|kept| &kept.pending);
-        Ok(still
-            .filter(|pending| changes.iter().any(|change| change.path == pending.path))
-            .map(|pending| pending.path.clone())
-            .collect())
+        let still = self
+            .kept
+            .as_ref()
+            .map(|kept| &*kept.pending)
+            .unwrap_or_default();
+        let waits = decided
+            .into_iter()
+            .filter(|pending| still.contains(pending));
+        Ok(waits.map(|pending| pending.path).collect())
     }
 
     /// Finishes what is decided and within reach.
@@ -641,11 +647,16 @@ mod tests {
         files.decide(&["card/save"])?;
         fs::remove_dir_all(&card)?;
         files.reopen()?;
-        // The player puts a copy of the former save back.
+        // A copy of the former save is not the one that the change waits for.
         let one = files.path("one");
         assert_eq!(files.vault()?.read(&one)?, b"old");
+        assert_eq!(files.pending()?, 1);
+        // The save itself comes back without what was next to it.
+        fs::create_dir(&card)?;
+        fs::write(card.join("save"), "old")?;
+        assert_eq!(files.vault()?.read(&card.join("save"))?, b"old");
         assert_eq!(files.pending()?, 0);
-        assert_eq!(files.vault()?.given_up(), [one]);
+        assert_eq!(files.vault()?.given_up(), [card.join("save")]);
         Ok(())
     }
 

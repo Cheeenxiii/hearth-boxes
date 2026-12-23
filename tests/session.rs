@@ -9,7 +9,9 @@ use hearth_boxes::family::{
     Alphabet, Answer, Book, BookBox, BookSlot, Bytes, Creature, Departure, Description, Error,
     Family, Refusal, Request, Return,
 };
-use hearth_boxes::session::{self, Blocked, BoxPlace, COLLECTION, Journey, Place, Session, Slot};
+use hearth_boxes::session::{
+    self, Blocked, BoxPlace, COLLECTION, IfEarlier, Journey, Place, Session, Slot,
+};
 use hearth_boxes::vault::{self, Vault};
 use serde::{Deserialize, Serialize};
 use tempfile::TempDir;
@@ -106,13 +108,14 @@ impl Family for TestFamily {
                 if generation < 4 && name(original).chars().all(char::is_uppercase) {
                     answer.refusal = Some(Refusal::Unknown);
                 } else {
-                    let seen = if last.is_some() { "back" } else { "new" };
+                    // The game finds the creature as it left it, unless it lived something since.
+                    let bytes = match last {
+                        Some(last) if last.original == *original => last.copy.bytes.clone(),
+                        _ => original.bytes.clone(),
+                    };
                     answer.departure = Some(Departure {
-                        copy: Creature {
-                            generation,
-                            ..(*original).clone()
-                        },
-                        lost_moves: if seen == "new" { vec![1] } else { Vec::new() },
+                        copy: Creature { generation, bytes },
+                        lost_moves: Vec::new(),
                         item_stays: false,
                         ability_changes: false,
                         nickname_stays: false,
@@ -139,7 +142,8 @@ impl Family for TestFamily {
                     learned_moves: Vec::new(),
                     item_stays: false,
                     left_item: None,
-                    earlier: experience(back) < experience(left),
+                    earlier: experience(back) < experience(left)
+                        || (changed && experience(back) < experience(original)),
                 });
             }
             Request::Write { save, boxes } => {
@@ -258,6 +262,13 @@ fn original(session: &Session<TestFamily>, id: EntryId) -> String {
     text(&session.collection().entries[&id].original)
 }
 
+fn held_in(session: &Session<TestFamily>, game: usize, slot: usize) -> String {
+    match &session.games()[game].boxes[0].slots[slot] {
+        Slot::Held(resident) => text(&resident.creature),
+        Slot::Empty | Slot::Unreadable => String::new(),
+    }
+}
+
 fn blocked(result: std::result::Result<(), session::Error>) -> Option<Blocked> {
     match result {
         Err(session::Error::Blocked(blocked)) => Some(blocked),
@@ -343,6 +354,7 @@ fn moves_are_taken_back_one_by_one() -> Result {
     assert!(session.undo());
     assert!(at_home(&session, 0).is_some() && at_home(&session, 7).is_none());
     assert!(session.undo());
+    assert_eq!(session.collection().boxes.len(), 1);
     assert!(session.collection().entries.is_empty());
     assert_eq!(session.journeys().count(), 0);
     assert!(!session.undo());
@@ -604,14 +616,141 @@ fn a_former_state_does_not_replace_a_creature_by_surprise() -> Result {
         return Err("the player is not asked".into());
     };
 
-    session.keep_original(game(0, 0))?;
+    // Kept, it goes back to the game as it is.
+    session.settle_earlier(game(0, 0), IfEarlier::KeepOriginal)?;
     session.exchange(game(0, 0), home(0, 0))?;
     assert_eq!(original(&session, id), "ana:5");
-    assert!(session.undo() && session.undo());
+    session.exchange(home(0, 0), game(0, 0))?;
+    assert_eq!(held_in(&session, 0, 0), "ana:5");
+    assert!(session.undo() && session.undo() && session.undo());
 
-    session.take_earlier(game(0, 0))?;
+    session.settle_earlier(game(0, 0), IfEarlier::TakeEarlier)?;
     session.exchange(game(0, 0), home(0, 0))?;
     assert_eq!(original(&session, id), "ana:2");
+    assert!(session.undo() && session.undo());
+
+    // The answer is only kept if the creature moves.
+    session.settle_earlier(game(0, 0), IfEarlier::KeepOriginal)?;
+    session.save()?;
+    drop(session);
+    table.put("fourth", 4, &[["ana:3", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    let result = blocked(session.exchange(game(0, 0), home(0, 0)));
+    assert_eq!(result, Some(Blocked::Earlier(id)));
+    Ok(())
+}
+
+#[test]
+fn a_former_save_does_not_undo_what_a_creature_lived_elsewhere() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:5", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    session.save()?;
+    drop(session);
+    let fourth = table.put("fourth", 4, &[["", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    session.exchange(home(0, 0), game(0, 0))?;
+    session.save()?;
+    drop(session);
+    table.put("fourth", 4, &[["ana:90", "", "", ""]])?;
+
+    // A former save of the first game is played on.
+    table.put("third", 3, &[["ana:7", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    assert_eq!(blocked(session.reconnect(game(0, 0))), Some(Blocked::Lent));
+    session.open_game(&fourth)?;
+    session.exchange(game(1, 0), home(0, 0))?;
+    session.reconnect(game(0, 0))?;
+    let result = blocked(session.exchange(game(0, 0), home(0, 0)));
+    assert!(matches!(result, Some(Blocked::Earlier(_))));
+    Ok(())
+}
+
+#[test]
+fn a_creature_that_was_told_apart_is_never_taken_for_the_other() -> Result {
+    let table = Table::new()?;
+    let fourth = lend(&table)?;
+    table.put("fourth", 4, &[["ana:5", "ana:8", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    session.tell_apart(game(0, 1))?;
+    session.save()?;
+    drop(session);
+
+    // The one that was lent leaves the boxes.
+    table.put("fourth", 4, &[["ana:8", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    let [id] = session.missing(0)[..] else {
+        return Err("one creature is missing".into());
+    };
+    session.exchange(game(0, 0), home(0, 0))?;
+    assert_eq!(original(&session, id), "ana:5");
+    assert_eq!(session.collection().entries.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn the_player_says_which_of_two_was_lent() -> Result {
+    let table = Table::new()?;
+    let fourth = lend(&table)?;
+    table.put("fourth", 4, &[["ana:8", "ana:9", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    let [id] = session.missing(0)[..] else {
+        return Err("nothing says which one it is".into());
+    };
+    session.reconnect(game(0, 1))?;
+    assert!(session.missing(0).is_empty());
+    assert_eq!(blocked(session.reconnect(game(0, 0))), Some(Blocked::Lent));
+    session.exchange(game(0, 1), home(0, 0))?;
+    assert_eq!(original(&session, id), "ana:9");
+    Ok(())
+}
+
+#[test]
+fn creatures_that_both_changed_are_told_by_their_places() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:1", "ana:2", "", ""]])?;
+    let fourth = table.put("fourth", 4, &[["", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.open_game(&fourth)?;
+    session.exchange(game(0, 0), game(1, 3))?;
+    session.exchange(game(0, 1), game(1, 1))?;
+    session.save()?;
+    drop(session);
+
+    table.put("fourth", 4, &[["", "ana:12", "", "ana:11"]])?;
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    session.exchange(game(0, 3), home(0, 0))?;
+    let id = at_home(&session, 0).ok_or("the slot is empty")?;
+    assert_eq!(
+        text(&session.collection().entries[&id].visits["third"].copy),
+        "ana:1"
+    );
+    assert_eq!(original(&session, id), "ana:11");
+    Ok(())
+}
+
+#[test]
+fn a_session_goes_on_after_saving() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:1", "bob:1", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    session.save()?;
+    assert!(!session.undo());
+    session.exchange(game(0, 1), home(0, 1))?;
+    session.save()?;
+    assert_eq!(table.held("third")?, [["", "", "", ""]]);
     Ok(())
 }
 

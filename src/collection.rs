@@ -46,6 +46,13 @@ pub struct Apart {
 }
 
 impl Entry {
+    /// Whether the player said that this creature of a game is another one.
+    pub fn is_apart(&self, playthrough: &str, creature: &Creature) -> bool {
+        self.apart
+            .iter()
+            .any(|apart| apart.playthrough == playthrough && apart.creature == *creature)
+    }
+
     /// The state in which a playthrough last had the creature, and its identity there.
     pub fn known_as(&self, playthrough: &str) -> Option<(&Creature, &str)> {
         match &self.loan {

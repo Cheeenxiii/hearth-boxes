@@ -45,7 +45,7 @@ pub enum Blocked {
     /// [`Session::reconnect`] and [`Session::tell_apart`] settle it.
     Twin(EntryId),
     /// This creature is as it was before it last left a game: a former save came back.
-    /// [`Session::keep_original`] and [`Session::take_earlier`] settle it.
+    /// [`Session::settle_earlier`] says what to do.
     Earlier(EntryId),
     /// A copy of the creature is already in a game.
     Lent,
@@ -99,8 +99,18 @@ pub struct Resident {
     pub entry: Option<EntryId>,
     /// The creature of the player that this one looks to be, though it is not supposed to be here.
     pub twin: Option<EntryId>,
-    /// The player wants it back even if it is as it was before it left.
-    pub earlier_accepted: bool,
+    pub if_earlier: IfEarlier,
+}
+
+/// What to do with a creature that comes back as it was before it left.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum IfEarlier {
+    #[default]
+    Ask,
+    /// The creature of the player stays as it is.
+    KeepOriginal,
+    /// It loses what it lived since.
+    TakeEarlier,
 }
 
 /// What the player has to know about a creature that changed games.
@@ -119,8 +129,9 @@ pub enum Journey {
 }
 
 /// What a move replaced.
-#[derive(Default)]
 struct Step {
+    /// How many boxes the player had.
+    home_count: usize,
     home: BTreeMap<usize, HomeBox>,
     games: BTreeMap<(usize, usize), GameBox>,
     /// `None` when the move created the creature.
@@ -302,19 +313,25 @@ impl<F: Family> Session<F> {
         let (game, resident, id) = self.twin(place)?;
         let playthrough = &self.games[game].book.playthrough;
         let mut entry = self.collection.entries[&id].clone();
-        let Some(visit) = entry.visits.get(playthrough) else {
-            return Err(Error::Blocked(Blocked::Nowhere));
-        };
-        if entry.loan.is_some() {
-            return Err(Error::Blocked(Blocked::Lent));
+        match &entry.loan {
+            // It is the one that this game was lent, which was not certain.
+            Some(loan) if loan.playthrough == *playthrough => {
+                if !self.missing(game).contains(&id) {
+                    return Err(Error::Blocked(Blocked::Lent));
+                }
+            }
+            Some(_) => return Err(Error::Blocked(Blocked::Lent)),
+            None => {
+                let visit = &entry.visits[playthrough];
+                entry.loan = Some(Loan {
+                    playthrough: playthrough.clone(),
+                    copy: visit.copy.clone(),
+                    identity: visit.identity.clone(),
+                    item_stays: visit.item_stays,
+                    place: (0, 0),
+                });
+            }
         }
-        entry.loan = Some(Loan {
-            playthrough: playthrough.clone(),
-            copy: visit.copy.clone(),
-            identity: visit.identity.clone(),
-            item_stays: visit.item_stays,
-            place: (0, 0),
-        });
         let home = self
             .collection
             .boxes
@@ -354,31 +371,23 @@ impl<F: Family> Session<F> {
         Ok(())
     }
 
-    /// Keeps the creature of the player as it is when its copy, which is as it was before it left,
-    /// comes back.
-    pub fn keep_original(&mut self, place: Place) -> Result<(), Error> {
-        let (resident, id) = self.lent(place)?;
-        let mut entry = self.collection.entries[&id].clone();
-        if let Some(loan) = &mut entry.loan {
-            loan.copy = resident.creature.clone();
+    /// Says what to do if a creature comes back as it was before it left.
+    pub fn settle_earlier(&mut self, place: Place, if_earlier: IfEarlier) -> Result<(), Error> {
+        self.check(place)?;
+        match self.content(place) {
+            Some(Content::Game(_, resident)) if resident.entry.is_some() => {
+                self.replace(
+                    self.new_step(),
+                    place,
+                    Resident {
+                        if_earlier,
+                        ..*resident
+                    },
+                );
+                Ok(())
+            }
+            _ => Err(Error::Blocked(Blocked::Nowhere)),
         }
-        let step = self.begin(Plan::of(id, entry));
-        self.replace(step, place, resident);
-        Ok(())
-    }
-
-    /// Lets a creature come back as it was before it left: it loses what it lived since.
-    pub fn take_earlier(&mut self, place: Place) -> Result<(), Error> {
-        let (resident, _) = self.lent(place)?;
-        self.replace(
-            Step::default(),
-            place,
-            Resident {
-                earlier_accepted: true,
-                ..resident
-            },
-        );
-        Ok(())
     }
 
     /// Takes a creature back from a game that no longer has it, as it was when it left. If the game
@@ -425,7 +434,7 @@ impl<F: Family> Session<F> {
             within: BoxPlace::Home(index),
             slot: 0,
         })?;
-        let mut step = Step::default();
+        let mut step = self.new_step();
         self.keep_box(&mut step, BoxPlace::Home(index));
         self.collection.boxes[index].name = name;
         self.steps.push(step);
@@ -437,6 +446,7 @@ impl<F: Family> Session<F> {
         let Some(step) = self.steps.pop() else {
             return false;
         };
+        self.collection.boxes.truncate(step.home_count);
         for (index, former) in step.home {
             self.collection.boxes[index] = former;
         }
@@ -541,17 +551,6 @@ impl<F: Family> Session<F> {
         Err(Error::Blocked(Blocked::Nowhere))
     }
 
-    /// The copy of a creature of the player in a game, and that creature.
-    fn lent(&self, place: Place) -> Result<(Resident, EntryId), Error> {
-        self.check(place)?;
-        if let Some(Content::Game(_, resident)) = self.content(place)
-            && let Some(id) = resident.entry
-        {
-            return Ok((*resident, id));
-        }
-        Err(Error::Blocked(Blocked::Nowhere))
-    }
-
     /// Ends a step that changes what is known of a creature of a game, which stays where it is.
     fn replace(&mut self, mut step: Step, place: Place, resident: Resident) {
         if let BoxPlace::Game(game, index) = place.within {
@@ -647,7 +646,7 @@ impl<F: Family> Session<F> {
         if let Some(twin) = resident.twin {
             return Err(Error::Blocked(Blocked::Twin(twin)));
         }
-        let (id, mut entry, item_stays) = match resident.entry {
+        let (id, mut entry, copy, item_stays) = match resident.entry {
             Some(id) => {
                 let former = &self.collection.entries[&id];
                 let Some(loan) = &former.loan else {
@@ -661,23 +660,40 @@ impl<F: Family> Session<F> {
                     item_stayed: loan.item_stays,
                 };
                 let back = expect(self.family.ask(&request)?.back, "return")?;
-                if back.earlier && !resident.earlier_accepted {
-                    return Err(Error::Blocked(Blocked::Earlier(id)));
+                match resident.if_earlier {
+                    IfEarlier::Ask if back.earlier => {
+                        return Err(Error::Blocked(Blocked::Earlier(id)));
+                    }
+                    IfEarlier::KeepOriginal if back.earlier => {
+                        let loan = loan.clone();
+                        plan.journeys.push(Journey::CameBack {
+                            entry: id,
+                            learned_moves: Vec::new(),
+                            left_item: None,
+                        });
+                        let entry = Entry {
+                            loan: None,
+                            ..former.clone()
+                        };
+                        (id, entry, loan.copy, loan.item_stays)
+                    }
+                    _ => {
+                        let generation = former.original.generation;
+                        let left_item = back.left_item.map(|item| LeftItem { generation, item });
+                        let mut entry = Entry {
+                            original: back.creature,
+                            loan: None,
+                            ..former.clone()
+                        };
+                        entry.left_items.extend(left_item);
+                        plan.journeys.push(Journey::CameBack {
+                            entry: id,
+                            learned_moves: back.learned_moves,
+                            left_item,
+                        });
+                        (id, entry, resident.creature, back.item_stays)
+                    }
                 }
-                let generation = former.original.generation;
-                let left_item = back.left_item.map(|item| LeftItem { generation, item });
-                let mut entry = Entry {
-                    original: back.creature,
-                    loan: None,
-                    ..former.clone()
-                };
-                entry.left_items.extend(left_item);
-                plan.journeys.push(Journey::CameBack {
-                    entry: id,
-                    learned_moves: back.learned_moves,
-                    left_item,
-                });
-                (id, entry, back.item_stays)
             }
             None => {
                 let entry = Entry {
@@ -687,12 +703,12 @@ impl<F: Family> Session<F> {
                     left_items: Vec::new(),
                     apart: Vec::new(),
                 };
-                (self.collection.new_id(), entry, false)
+                (self.collection.new_id(), entry, resident.creature, false)
             }
         };
         let visit = Visit {
             original: entry.original.clone(),
-            copy: resident.creature,
+            copy,
             identity: resident.description.identity,
             item_stays,
         };
@@ -757,15 +773,25 @@ impl<F: Family> Session<F> {
             description,
             entry: Some(id),
             twin: None,
-            earlier_accepted: false,
+            if_earlier: IfEarlier::Ask,
         })))
+    }
+
+    fn new_step(&self) -> Step {
+        Step {
+            home_count: self.collection.boxes.len(),
+            home: BTreeMap::new(),
+            games: BTreeMap::new(),
+            entries: BTreeMap::new(),
+            journeys: Vec::new(),
+        }
     }
 
     /// Applies what a move does to the creatures.
     fn begin(&mut self, plan: Plan) -> Step {
         let mut step = Step {
             journeys: plan.journeys,
-            ..Step::default()
+            ..self.new_step()
         };
         for (id, entry) in plan.entries {
             self.descriptions.remove(&id);
@@ -844,7 +870,7 @@ impl Slot {
                 description,
                 entry: None,
                 twin: None,
-                earlier_accepted: false,
+                if_earlier: IfEarlier::Ask,
             })),
             Some(_) => Self::Unreadable,
         }
@@ -891,31 +917,55 @@ fn residents(boxes: &[GameBox]) -> impl Iterator<Item = ((usize, usize), &Reside
     })
 }
 
+fn places(boxes: &[GameBox]) -> Vec<(usize, usize)> {
+    residents(boxes).map(|(place, _)| place).collect()
+}
+
+fn resident_at(boxes: &[GameBox], (index, slot): (usize, usize)) -> Option<&Resident> {
+    match &boxes[index].slots[slot] {
+        Slot::Held(resident) => Some(resident),
+        Slot::Empty | Slot::Unreadable => None,
+    }
+}
+
 /// Finds which creatures of a game are copies of those of the player.
 fn recognise(collection: &Collection, playthrough: &str, boxes: &mut [GameBox]) {
-    let mut lent: BTreeMap<EntryId, &Loan> = collection
+    let mut lent: BTreeMap<EntryId, (&Entry, &Loan)> = collection
         .entries
         .iter()
-        .filter_map(|(id, entry)| Some((*id, entry.loan.as_ref()?)))
-        .filter(|(_, loan)| loan.playthrough == playthrough)
+        .filter_map(|(id, entry)| Some((*id, (entry, entry.loan.as_ref()?))))
+        .filter(|(_, (_, loan))| loan.playthrough == playthrough)
         .collect();
-    // Two creatures can share an identity: the closest to what was lent comes first.
+    // Creatures can share an identity: those that did not change are certain, then their place helps.
     for (same_bytes, same_place) in [(true, true), (true, false), (false, true), (false, false)] {
-        for (index, one) in boxes.iter_mut().enumerate() {
-            for (slot, held) in one.slots.iter_mut().enumerate() {
-                let Slot::Held(resident) = held else { continue };
-                if resident.entry.is_some() {
-                    continue;
-                }
-                let found = lent.iter().find(|(_, loan)| {
-                    loan.identity == resident.description.identity
-                        && (!same_bytes || loan.copy == resident.creature)
-                        && (!same_place || loan.place == (index, slot))
+        for place in places(boxes) {
+            let Some(resident) = resident_at(boxes, place).filter(|one| one.entry.is_none()) else {
+                continue;
+            };
+            let could_be = |resident: &Resident, (entry, loan): &(&Entry, &Loan)| {
+                loan.identity == resident.description.identity
+                    && !entry.is_apart(playthrough, &resident.creature)
+            };
+            let mut of_line = lent.iter().filter(|(_, lent)| could_be(resident, lent));
+            // With more creatures than were lent, the player has to say which is which.
+            let is_uncertain = !same_bytes && {
+                let alike = residents(boxes).filter(|(_, other)| {
+                    other.entry.is_none()
+                        && other.description.identity == resident.description.identity
+                        && lent.values().any(|lent| could_be(other, lent))
                 });
-                resident.entry = found.map(|(id, _)| *id);
-                if let Some(id) = resident.entry {
-                    lent.remove(&id);
-                }
+                alike.count() > of_line.clone().count()
+            };
+            let found = of_line.find(|(_, (_, loan))| {
+                (!same_bytes || loan.copy == resident.creature)
+                    && (!same_place || loan.place == place)
+            });
+            let Some(id) = found.map(|(id, _)| *id).filter(|_| !is_uncertain) else {
+                continue;
+            };
+            lent.remove(&id);
+            if let Slot::Held(resident) = &mut boxes[place.0].slots[place.1] {
+                resident.entry = Some(id);
             }
         }
     }
@@ -932,12 +982,9 @@ fn recognise(collection: &Collection, playthrough: &str, boxes: &mut [GameBox]) 
 fn twin_of(collection: &Collection, playthrough: &str, resident: &Resident) -> Option<EntryId> {
     let twins = collection.entries.iter().filter_map(|(id, entry)| {
         let (state, identity) = entry.known_as(playthrough)?;
-        let is_apart = entry
-            .apart
-            .iter()
-            .any(|apart| apart.playthrough == playthrough && apart.creature == resident.creature);
-        (identity == resident.description.identity && !is_apart)
-            .then_some((*state != resident.creature, *id))
+        (identity == resident.description.identity
+            && !entry.is_apart(playthrough, &resident.creature))
+        .then_some((*state != resident.creature, *id))
     });
     twins.min().map(|(_, id)| id)
 }

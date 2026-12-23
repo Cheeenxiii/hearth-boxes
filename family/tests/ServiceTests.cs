@@ -110,8 +110,19 @@ public class ServiceTests
         Assert.False(IsEarlier(original, original));
         Assert.True(IsEarlier(trained, original));
 
-        static bool IsEarlier(PKM left, PKM back) =>
-            (bool)Ask(new { @do = "carry", original = Entry(left), left = Entry(left), back = Entry(back), itemStayed = false })
+        var evolved = original.Clone();
+        Travel.Evolve(evolved, (ushort)Species.Raichu, 0);
+        evolved.RefreshChecksum();
+        Assert.False(IsEarlier(original, evolved));
+        Assert.True(IsEarlier(evolved, original));
+
+        var ahead = original.Clone();
+        ahead.EXP += 5000;
+        ahead.RefreshChecksum();
+        Assert.True(IsEarlier(original, trained, ahead));
+
+        static bool IsEarlier(PKM left, PKM back, PKM? home = null) =>
+            (bool)Ask(new { @do = "carry", original = Entry(home ?? left), left = Entry(left), back = Entry(back), itemStayed = false })
                 ["return"]!["earlier"]!;
     }
 

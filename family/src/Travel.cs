@@ -52,8 +52,8 @@ internal sealed record Departure(
 /// The object that the creature had to put down to go up to a new generation, under its number in the former one, or 0.
 /// </param>
 /// <param name="Earlier">
-/// The copy that came back is from before the one that left: a former save was put back, and the creature loses what it
-/// lived since.
+/// The copy that came back is from before the one that left, or from before what the original lived elsewhere: a former
+/// save was put back, and the creature loses what it lived since.
 /// </param>
 internal sealed record Return(PKM Creature, ushort[] LearnedMoves, bool ItemStays, int LeftItem, bool Earlier);
 
@@ -162,7 +162,9 @@ internal static class Travel
         result.RefreshChecksum();
         var known = MovesOf(before);
         // No game takes experience away.
-        var earlier = after.EXP < before.EXP || (after.IsEgg && !before.IsEgg);
+        var earlier = after.EXP < before.EXP || result.EXP < onto.EXP || (after.IsEgg && !before.IsEgg)
+            || EvolutionTree.GetEvolutionTree(before.Context).Reverse.GetPreEvolutions(before.Species, before.Form)
+                .Any(former => former.Species == after.Species);
         return new Return(result, [.. MovesOf(after).Where(move => !known.Contains(move))], itemStays, leftItem, earlier);
     }
 
