@@ -1211,3 +1211,83 @@ fn sorting_loses_nobody() -> Result {
     assert_eq!(held_in(&session, 0, 1), "ana:1");
     Ok(())
 }
+
+#[test]
+fn a_copy_that_is_released_takes_the_one_of_the_player_with_it() -> Result {
+    let table = Table::new()?;
+    let old = table.put("old", 2, &[["ana:1", "bob:1", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&old)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    session.save()?;
+    // It goes back behind the other one, and leaves no hole in the list.
+    session.exchange(home(0, 0), game(0, 1))?;
+    session.release(game(0, 1))?;
+    assert_eq!(held_in(&session, 0, 0), "bob:1");
+    assert!(session.collection().entries.is_empty());
+    assert!(session.missing(0).is_empty());
+    session.undo();
+    assert_eq!(held_in(&session, 0, 1), "ana:1");
+    assert_eq!(session.collection().entries.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn what_looked_like_a_creature_that_is_gone_is_on_its_own() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    session.save()?;
+    drop(session);
+
+    // A former save comes back.
+    table.put("third", 3, &[["ana:1", "ana:2", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    let twins = |session: &Session<TestFamily>| {
+        [0, 1].map(|slot| match &session.games()[0].boxes[0].slots[slot] {
+            Slot::Held(resident) => resident.twin.is_some(),
+            _ => false,
+        })
+    };
+    assert_eq!(twins(&session), [true, true]);
+    session.release(home(0, 0))?;
+    assert_eq!(twins(&session), [false, false]);
+    Shown::of(&mut session)?;
+    session.undo();
+    assert_eq!(twins(&session), [true, true]);
+
+    session.release(home(0, 0))?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    session.save()?;
+    assert_eq!(session.collection().entries.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn what_happened_to_a_creature_that_is_gone_is_not_told() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["larva:1", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    session.evolve(home(0, 0))?;
+    let edit = Edit::Change {
+        changed: Trait::Gene(1),
+        by: 3,
+    };
+    for edited in [false, true] {
+        if edited {
+            session.edit(home(0, 0), edit, false)?;
+        }
+        session.release(home(0, 0))?;
+        let trips = Shown::of(&mut session)?.trips;
+        let last = trips.last().map(|trip| trip.to);
+        assert_eq!(last, Some(Destination::Released));
+        assert_eq!(trips.len(), 1);
+        session.undo();
+    }
+    Ok(())
+}

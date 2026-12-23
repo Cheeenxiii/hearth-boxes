@@ -24,7 +24,7 @@ use crate::family::{Description, Evolution};
 use crate::keeper::{Answer, Failure, Found, Order, Question, Report, Settle};
 use crate::session::{BoxPlace, Place, TwinAt};
 use crate::shelf;
-use crate::shown::{Absent, Shown, Trip};
+use crate::shown::{Absent, Shown, ShownCreature, Trip};
 
 /// The folders among which the player finds that of their saves.
 #[derive(Debug, Default)]
@@ -106,18 +106,27 @@ pub enum Choice {
     TakeSeveral,
     /// Shows [`Page::Sort`].
     Sort,
-    /// Makes it evolve as a trade would, once [`Over::Evolving`] is answered.
+    /// Makes it evolve as a trade would, once the player confirmed it.
     Evolve,
     /// Shows [`Page::Edit`].
     Edit,
     /// Makes another one that is the same in everything.
     Duplicate,
+    /// Lets it go, once the player confirmed it.
+    Release,
     Undo,
     /// Shows [`Page::Absent`].
     Find,
     ChangeFolder,
     /// Shows [`Page::Settings`].
     Settings,
+}
+
+/// What can't be undone once it is saved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lasting {
+    Evolve,
+    Release,
 }
 
 /// What stands over the page, and takes the buttons.
@@ -130,8 +139,9 @@ pub enum Over {
     Leaving {
         focus: usize,
     },
-    /// The creature that has the focus would evolve: leave it, or go on.
-    Evolving {
+    /// What would happen to the creature that has the focus: leave it, or go on.
+    Confirming {
+        change: Lasting,
         focus: usize,
     },
     /// What was changed is given up: a game was played in the meantime.
@@ -351,6 +361,9 @@ impl Desk {
                 if self.editable().is_some() {
                     choices.extend([Choice::Edit, Choice::Duplicate]);
                 }
+                if self.changeable().is_some() {
+                    choices.push(Choice::Release);
+                }
                 if self.boxes.can_sort(&self.shown) {
                     choices.push(Choice::Sort);
                 }
@@ -390,12 +403,17 @@ impl Desk {
         (!is_egg).then_some(place)
     }
 
-    /// The creature that has the focus in the boxes, and what a trade would make of it.
-    pub fn evolution(&self) -> Option<(&Description, &Evolution)> {
+    /// The creature that has the focus in the boxes, if it can become something else or leave them.
+    pub fn changeable(&self) -> Option<&ShownCreature> {
         if self.page != Page::Boxes || !self.boxes.can_change(&self.shown) {
             return None;
         }
-        let one = &self.shown.held(self.boxes.place())?.description;
+        self.shown.held(self.boxes.place())
+    }
+
+    /// The creature that has the focus in the boxes, and what a trade would make of it.
+    pub fn evolution(&self) -> Option<(&Description, &Evolution)> {
+        let one = &self.changeable()?.description;
         Some((one, one.evolution.as_ref()?))
     }
 
@@ -515,9 +533,8 @@ impl Desk {
                             Some(Choice::Sheet) => self.open_sheet(),
                             Some(Choice::TakeSeveral) => self.boxes.start_frame(),
                             Some(Choice::Sort) => self.open_sorter(),
-                            Some(Choice::Evolve) => {
-                                self.over = Some(Over::Evolving { focus: 0 });
-                            }
+                            Some(Choice::Evolve) => self.confirm(Lasting::Evolve),
+                            Some(Choice::Release) => self.confirm(Lasting::Release),
                             Some(Choice::Edit) => {
                                 if let Some(place) = self.editable() {
                                     self.editor = Some(Editor::of(place, self.shown.changes));
@@ -543,16 +560,21 @@ impl Desk {
                     _ => {}
                 }
             }
-            Over::Evolving { focus } => match button {
+            Over::Confirming { change, focus } => match button {
                 Button::Left | Button::Right => {
                     let focus = step(focus, 2, button == Button::Right);
-                    self.over = Some(Over::Evolving { focus });
+                    self.over = Some(Over::Confirming { change, focus });
                 }
                 Button::Back => self.over = None,
                 Button::Confirm => {
                     self.over = None;
                     if focus == 1 {
-                        self.give(Order::Evolve(self.boxes.place()), Waiting::Changing);
+                        let place = self.boxes.place();
+                        let order = match change {
+                            Lasting::Evolve => Order::Evolve(place),
+                            Lasting::Release => Order::Release(place),
+                        };
+                        self.give(order, Waiting::Changing);
                     }
                 }
                 _ => {}
@@ -574,6 +596,11 @@ impl Desk {
                 _ => {}
             },
         }
+    }
+
+    /// Asks before what can't be undone once it is saved.
+    fn confirm(&mut self, change: Lasting) {
+        self.over = Some(Over::Confirming { change, focus: 0 });
     }
 
     fn change_folder(&mut self) {

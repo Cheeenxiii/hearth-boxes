@@ -51,6 +51,8 @@ pub enum Order {
     ListMoves(Place),
     /// Makes another creature that is the same in everything.
     Duplicate(Place),
+    /// Lets a creature go.
+    Release(Place),
     Undo,
     Save,
 }
@@ -206,6 +208,10 @@ impl<F: Family> Keeper<F> {
                 .and_then(|()| self.changed(Vec::new())),
             Order::ListMoves(place) => self.session.moves_for(place).map(Report::Moves),
             Order::Duplicate(place) => self.duplicate(place),
+            Order::Release(place) => self
+                .session
+                .release(place)
+                .and_then(|()| self.changed(Vec::new())),
             Order::Undo => {
                 self.session.undo();
                 self.changed(Vec::new())

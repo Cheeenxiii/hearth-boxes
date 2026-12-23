@@ -120,6 +120,8 @@ pub enum Destination {
     Edited,
     /// It has nothing that no game gave it any more.
     Restored,
+    /// Nothing has it any more.
+    Released,
     Home,
     Game(usize),
     /// The one of this game leaves it, and took the place of the one at home, or not.
@@ -304,6 +306,7 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
     let mut arrivals = Vec::new();
     let mut edited = BTreeSet::new();
     let mut evolved = Vec::new();
+    let mut released = Vec::new();
     for journey in session.journeys() {
         match journey {
             Journey::Left {
@@ -318,7 +321,7 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
                 given_up,
             } => {
                 if let Some((game, creature)) = given_up {
-                    let same = |one: &(_, _, _)| (one.0, one.1) == (&Some(*game), creature);
+                    let same = |one: &(_, _, _, _)| (one.0, one.2) == (&Some(*game), creature);
                     evolved
                         .iter()
                         .position(same)
@@ -349,14 +352,27 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
             Journey::Edited(entry) => {
                 edited.insert(*entry);
             }
+            Journey::Released {
+                creature,
+                description,
+            } => {
+                let same = |one: &(_, _, _, _)| one.2 == creature;
+                evolved
+                    .iter()
+                    .position(same)
+                    .map(|index| evolved.remove(index));
+                released.push(Trip::on_the_spot(Destination::Released, description));
+            }
             Journey::Evolved {
                 game,
+                entry,
                 to,
                 former,
                 now,
                 ..
             } => evolved.push((
                 game,
+                *entry,
                 to,
                 Trip {
                     former: Some((**former).clone()),
@@ -365,7 +381,13 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
             )),
         }
     }
-    let mut trips: Vec<_> = evolved.into_iter().map(|(_, _, trip)| trip).collect();
+    // What happened before to one that is gone is not told.
+    let is_there = |id: &EntryId| session.collection().entries.contains_key(id);
+    edited.retain(is_there);
+    arrivals.retain(|(id, _, _)| is_there(id));
+    evolved.retain(|(_, entry, _, _)| entry.as_ref().is_none_or(is_there));
+    let mut trips: Vec<_> = evolved.into_iter().map(|(_, _, _, trip)| trip).collect();
+    trips.extend(released);
     for id in edited {
         let to = if is_edited(session, id) {
             Destination::Edited

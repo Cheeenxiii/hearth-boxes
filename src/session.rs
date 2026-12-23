@@ -171,10 +171,17 @@ pub enum Journey {
     },
     /// The player changed what no game lets them change, or gave it back.
     Edited(EntryId),
+    /// The player let it go: nothing has it any more.
+    Released {
+        creature: Creature,
+        description: Box<Description>,
+    },
     /// It evolved where it is, as if it had been traded.
     Evolved {
         /// `None` for the boxes of the player.
         game: Option<usize>,
+        /// `None` for one that has never been there.
+        entry: Option<EntryId>,
         from: Creature,
         to: Creature,
         former: Box<Description>,
@@ -601,6 +608,7 @@ impl<F: Family> Session<F> {
             | Journey::Recalled { .. }
             | Journey::Settled { .. }
             | Journey::Edited(_)
+            | Journey::Released { .. }
             | Journey::Evolved { .. } => None,
         }))
     }
@@ -725,13 +733,15 @@ impl<F: Family> Session<F> {
         self.check(place)?;
         let nowhere = Error::Blocked(Blocked::Nowhere);
         let content = self.content(place).ok_or(nowhere)?;
-        let (game, creature, former) = match &content {
+        let (game, entry, creature, former) = match &content {
             Content::Home(id) => {
                 let former = self.describe(*id)?.clone();
-                (None, self.collection.entries[id].original.clone(), former)
+                let creature = self.collection.entries[id].original.clone();
+                (None, Some(*id), creature, former)
             }
             Content::Game(game, resident) => (
                 Some(*game),
+                resident.entry,
                 resident.creature.clone(),
                 resident.description.clone(),
             ),
@@ -743,6 +753,7 @@ impl<F: Family> Session<F> {
         let now = describe(&mut self.family, &self.language, &evolved)?;
         let journey = Journey::Evolved {
             game,
+            entry,
             from: creature,
             to: evolved.clone(),
             former: Box::new(former),
@@ -859,6 +870,57 @@ impl<F: Family> Session<F> {
         self.settle(to.within);
         self.steps.push(step);
         Ok(to)
+    }
+
+    /// Lets a creature go. The one of the player goes with its copy in a game.
+    pub fn release(&mut self, place: Place) -> Result<(), Error> {
+        self.check(place)?;
+        let nowhere = Error::Blocked(Blocked::Nowhere);
+        let (id, creature, description) = match self.content(place).ok_or(nowhere)? {
+            Content::Home(id) => {
+                let description = self.describe(id)?.clone();
+                let creature = self.collection.entries[&id].original.clone();
+                (Some(id), creature, description)
+            }
+            Content::Game(_, resident) => (resident.entry, resident.creature, resident.description),
+        };
+        let mut step = self.new_step();
+        step.journeys.push(Journey::Released {
+            creature,
+            description: Box::new(description),
+        });
+        self.keep_box(&mut step, place.within);
+        self.put(Filling::none(place));
+        if let Some(id) = id {
+            self.descriptions.remove(&id);
+            step.entries.insert(id, self.collection.entries.remove(&id));
+            self.forget_twin(&mut step, id);
+        }
+        self.settle(place.within);
+        self.steps.push(step);
+        Ok(())
+    }
+
+    /// Finds again which creature those that looked to be this one can be, now that it is gone.
+    fn forget_twin(&mut self, step: &mut Step, id: EntryId) {
+        for game in 0..self.games.len() {
+            let playthrough = &self.games[game].book.playthrough;
+            let boxes = &self.games[game].boxes;
+            let present = present(boxes);
+            let twins: Vec<_> = residents(boxes)
+                .filter(|(_, resident)| resident.twin == Some(id))
+                .map(|(at, resident)| {
+                    let twin = twin_of(&self.collection, playthrough, &present, resident);
+                    (at, twin)
+                })
+                .collect();
+            for ((index, slot), twin) in twins {
+                self.keep_box(step, BoxPlace::Game(game, index));
+                if let Slot::Held(resident) = &mut self.games[game].boxes[index].slots[slot] {
+                    resident.twin = twin;
+                }
+            }
+        }
     }
 
     fn at_home(&self, place: Place) -> Result<EntryId, Error> {
@@ -1415,16 +1477,18 @@ impl<F: Family> Session<F> {
         step
     }
 
-    /// Notes how a box is before a move.
+    /// Notes how a box is before a change.
     fn keep_box(&self, step: &mut Step, within: BoxPlace) {
         match within {
             BoxPlace::Home(index) => {
                 step.home
-                    .insert(index, self.collection.boxes[index].clone());
+                    .entry(index)
+                    .or_insert_with(|| self.collection.boxes[index].clone());
             }
             BoxPlace::Game(game, index) => {
                 step.games
-                    .insert((game, index), self.games[game].boxes[index].clone());
+                    .entry((game, index))
+                    .or_insert_with(|| self.games[game].boxes[index].clone());
             }
         }
     }
