@@ -23,6 +23,8 @@ Screen {
             return qsTr("Comes from");
         case "type":
             return qsTr("Type");
+        case "check":
+            return qsTr("Check");
         default:
             return qsTr("Shiny");
         }
@@ -39,6 +41,8 @@ Screen {
             return value ? Words.game(value) : qsTr("Any");
         case "type":
             return value ? Words.type(value) : qsTr("Any");
+        case "check":
+            return value === "possible" ? qsTr("Possible") : value === "other" ? qsTr("To look at") : qsTr("Any");
         default:
             return value ? qsTr("Only") : qsTr("Any");
         }
@@ -50,6 +54,10 @@ Screen {
         {
             button: HintBar.LeftRight,
             label: sorting ? qsTr("Change") : ""
+        },
+        {
+            button: HintBar.Menu,
+            label: desk.choices.length > 0 ? qsTr("Options") : ""
         },
         {
             button: HintBar.Action,

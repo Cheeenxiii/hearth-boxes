@@ -6,9 +6,9 @@ use std::path::PathBuf;
 
 use hearth_boxes::desk::{Act, Choice, Desk, Hand, Note, Over, Page, Side, Waiting};
 use hearth_boxes::family::Refusal;
-use hearth_boxes::keeper::{Answer, Failure, Keeper, Question, Report};
-use hearth_boxes::session::{Blocked, BoxPlace, Place, TwinAt};
-use hearth_boxes::shown::{Destination, ShownSlot};
+use hearth_boxes::keeper::{Answer, Failure, Keeper, Order, Question, Report};
+use hearth_boxes::session::{Blocked, BoxPlace, Elsewhere, Place, TwinAt};
+use hearth_boxes::shown::{Destination, ShownCreature, ShownSlot, Truth};
 use hearth_boxes::vault::Digest;
 use hearth_controller::buttons::Button::{self, *};
 
@@ -53,6 +53,15 @@ impl Player {
             self.desk.press(*button);
             self.settle();
         }
+    }
+
+    fn choose(&mut self, choice: Choice) {
+        let choices = self.desk.choices();
+        let place = choices.iter().position(|one| *one == choice);
+        assert!(place.is_some(), "{choice:?} is not in {choices:?}");
+        self.press(&[Menu]);
+        self.press(&vec![Down; place.unwrap_or_default()]);
+        self.press(&[Confirm]);
     }
 
     /// The name of what is in a slot of the first box of a side.
@@ -141,9 +150,9 @@ fn a_group_is_framed_and_keeps_its_shape() -> Result {
     let mut player = Player::at(&table)?;
     player.press(&[Confirm]);
     player.press(&TO_THE_GAME);
-    player.press(&[Menu]);
-    assert_eq!(player.desk.choices(), [Choice::TakeSeveral]);
-    player.press(&[Confirm, Right, Right, Confirm]);
+    assert_eq!(player.desk.choices(), [Choice::Sheet, Choice::TakeSeveral]);
+    player.choose(Choice::TakeSeveral);
+    player.press(&[Right, Right, Confirm]);
     assert!(
         matches!(player.desk.boxes().hand(), Hand::Carrying(carried) if carried.each().count() == 2)
     );
@@ -154,7 +163,7 @@ fn a_group_is_framed_and_keeps_its_shape() -> Result {
         ["", "", "", "ana", "", "bob"]
     );
 
-    player.press(&[Menu, Down, Confirm]);
+    player.choose(Choice::Undo);
     assert_eq!(player.desk.shown().changes, 0);
     assert_eq!(player.names(Side::Game, 0..4), ["ana", "", "bob", "cat"]);
     Ok(())
@@ -168,7 +177,8 @@ fn what_a_game_does_not_have_stays_and_the_others_go() -> Result {
     let mut player = Player::at(&table)?;
     player.press(&[Confirm]);
     player.press(&TO_THE_GAME);
-    player.press(&[Menu, Confirm, Right, Confirm, Left, Confirm]);
+    player.choose(Choice::TakeSeveral);
+    player.press(&[Right, Confirm, Left, Confirm]);
     assert_eq!(player.names(Side::Home, 4..6), ["ANA", "bob"]);
 
     player.press(&[Back, Right, Confirm]);
@@ -186,7 +196,8 @@ fn what_a_game_does_not_have_stays_and_the_others_go() -> Result {
     player.press(&[Back]);
     assert_eq!(player.desk.boxes().place(), at_home(4));
 
-    player.press(&[Menu, Confirm, Right, Confirm, Right, Confirm]);
+    player.choose(Choice::TakeSeveral);
+    player.press(&[Right, Confirm, Right, Confirm]);
     assert_eq!(player.names(Side::Home, 4..6), ["ANA", ""]);
     assert_eq!(player.names(Side::Game, 0..2), ["", "bob"]);
     Ok(())
@@ -353,14 +364,15 @@ fn the_review_tells_what_each_answer_does() -> Result {
             .collect()
     };
     assert_eq!(trips(&player), [(9, Destination::Home)]);
-    player.press(&[Menu, Down, Confirm, Menu, Down, Confirm]);
+    player.choose(Choice::Undo);
+    player.choose(Choice::Undo);
     assert_eq!(player.desk.shown().changes, 0);
 
     // A second one that looks the same stays, and the first is still told.
     player.press(&[Right, Right, Confirm, Down, Confirm]);
     let settled = |replaced| Destination::Settled { game: 0, replaced };
     assert_eq!(trips(&player), [(9, settled(true))]);
-    player.press(&[Menu, Down, Confirm]);
+    player.choose(Choice::Undo);
     player.press(&[Confirm, Confirm]);
     assert_eq!(trips(&player), [(1, settled(false))]);
     Ok(())
@@ -392,10 +404,12 @@ fn the_review_tells_what_a_creature_loses() -> Result {
     let mut player = Player::at(&table)?;
     player.press(&[Confirm]);
     player.press(&TO_THE_GAME);
-    player.press(&[Menu, Confirm, Right, Right, Confirm, Left, Confirm]);
+    player.choose(Choice::TakeSeveral);
+    player.press(&[Right, Right, Confirm, Left, Confirm]);
     player.press(&[Action, Confirm, Confirm]);
     // The group is under the cursor, at home.
-    player.press(&[Menu, Confirm, Right, Right, Confirm, Right, Confirm]);
+    player.choose(Choice::TakeSeveral);
+    player.press(&[Right, Right, Confirm, Right, Confirm]);
     let told = |player: &Player| -> Vec<_> {
         let trips = &player.desk.shown().trips;
         trips
@@ -409,7 +423,8 @@ fn the_review_tells_what_a_creature_loses() -> Result {
     table.put("third", 3, &[["nick:1", "item:2", "learner:2", ""]])?;
     player.press(&[Confirm]);
     player.press(&TO_THE_GAME);
-    player.press(&[Menu, Confirm, Right, Right, Confirm, Left, Confirm]);
+    player.choose(Choice::TakeSeveral);
+    player.press(&[Right, Right, Confirm, Left, Confirm]);
     assert_eq!(
         told(&player),
         [(false, false, 0), (false, true, 0), (false, false, 1)]
@@ -466,6 +481,90 @@ fn leaving_a_folder_that_is_gone_goes_to_the_nearest_one() -> Result {
     Ok(())
 }
 
+#[test]
+fn a_copy_is_judged_with_the_one_it_was_made_from() -> Result {
+    let table = Table::new()?;
+    let creatures = ["cop:1", "odd:1", "gift:1", "egg:1"];
+    table.put("third", 3, &[creatures])?;
+    table.put("zoo", 4, &[["", "", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.choose(Choice::TakeSeveral);
+    player.press(&[Right, Right, Right, Confirm, Left, Confirm]);
+    player.press(&[Back, Right, Confirm, Right, Right]);
+    player.choose(Choice::TakeSeveral);
+    player.press(&[Right, Right, Right, Confirm, Right, Confirm]);
+    let truths: Vec<_> = (0..4)
+        .map(|slot| {
+            let within = player.desk.boxes().within(Side::Game);
+            let held = player.desk.shown().held(Place { within, slot });
+            held.map(ShownCreature::truth)
+        })
+        .collect();
+    let expected = [
+        Truth::Copy,
+        Truth::Impossible,
+        Truth::Unsure,
+        Truth::Possible,
+    ];
+    assert_eq!(truths, expected.map(Some));
+    Ok(())
+}
+
+#[test]
+fn what_is_not_known_elsewhere_does_not_close_the_sheet() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    let place = Place {
+        within: BoxPlace::Home(0),
+        slot: 29,
+    };
+    let report = player.keeper.obey(Order::Tell(place));
+    assert!(matches!(report, Report::Told { elsewhere, .. } if elsewhere.is_empty()));
+    Ok(())
+}
+
+#[test]
+fn what_is_told_late_is_about_the_right_creature() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "bob:1", "cat:1", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.choose(Choice::TakeSeveral);
+    player.press(&[Right, Right, Confirm, Left, Confirm]);
+    // By name, from the last to the first.
+    player.press(&[Up, Confirm, Up, Confirm, Action]);
+    player.press(&[Right, Down, Right, Down]);
+    // The sheet is opened before all is found.
+    for button in [Right, Back, Menu, Confirm, Next, Previous] {
+        player.desk.press(button);
+    }
+    assert_eq!(player.desk.page(), Page::Sheet);
+    assert_eq!(player.desk.sheet().map(|sheet| sheet.places.len()), Some(1));
+    // What was asked about another one comes late too.
+    let other = Place {
+        within: BoxPlace::Home(0),
+        slot: 29,
+    };
+    player.desk.take(Report::Told {
+        place: other,
+        elsewhere: vec![Elsewhere {
+            game: None,
+            moves: Vec::new(),
+        }],
+    });
+    let sheet = player.desk.sheet().ok_or("there is no sheet")?;
+    assert!(sheet.elsewhere.is_empty());
+    player.settle();
+    player.press(&[Back]);
+    assert_eq!(player.found(), ["cat", "bob", "ana"]);
+    assert_eq!(player.desk.search().focus, 2);
+    Ok(())
+}
+
 /// A creature that the third game was lent, and the player in front of the boxes.
 fn lent(table: &Table) -> Result<Player> {
     table.put("third", 3, &[["ana:1", "", "", ""]])?;
@@ -481,7 +580,7 @@ fn lent(table: &Table) -> Result<Player> {
 fn one_that_is_not_in_the_boxes_of_its_game_is_found_again() -> Result {
     let table = Table::new()?;
     let mut player = lent(&table)?;
-    assert_eq!(player.desk.choices(), [Choice::TakeSeveral]);
+    assert!(!player.desk.choices().contains(&Choice::Find));
     player.press(&[Back]);
     table.put("third", 3, &[["bob:1", "", "", ""]])?;
     player.press(&[Confirm, Menu]);
@@ -493,7 +592,8 @@ fn one_that_is_not_in_the_boxes_of_its_game_is_found_again() -> Result {
     assert_eq!(player.desk.page(), Page::Boxes);
     assert_eq!(player.desk.shown().changes, 0);
 
-    player.press(&[Menu, Confirm, Confirm]);
+    player.choose(Choice::Find);
+    player.press(&[Confirm]);
     assert_eq!(player.desk.page(), Page::Boxes);
     assert_eq!(player.name(Side::Home, 0), "ana");
     assert!(player.desk.absent().is_empty());
@@ -533,10 +633,13 @@ fn those_that_are_absent_are_taken_back_one_by_one() -> Result {
     let mut player = Player::at(&table)?;
     player.press(&[Confirm]);
     player.press(&TO_THE_GAME);
-    let take_both = [Menu, Confirm, Right, Confirm];
-    player.press(&take_both);
+    let take_both = |player: &mut Player| {
+        player.choose(Choice::TakeSeveral);
+        player.press(&[Right, Confirm]);
+    };
+    take_both(&mut player);
     player.press(&[Left, Confirm, Action, Confirm, Confirm]);
-    player.press(&take_both);
+    take_both(&mut player);
     player.press(&[Right, Confirm, Action, Confirm, Confirm, Back]);
     // One slot is not readable, and another game is open behind.
     table.put("third", 3, &[["?", "", "", ""]])?;
@@ -554,7 +657,8 @@ fn those_that_are_absent_are_taken_back_one_by_one() -> Result {
     assert_eq!(names(&player), ["bob", "ana"]);
     assert!(player.desk.shown().games[0].has_unreadable());
 
-    player.press(&[Menu, Confirm, Down, Down]);
+    player.choose(Choice::Find);
+    player.press(&[Down, Down]);
     assert_eq!(player.desk.absent_focus(), 1);
     player.press(&[Confirm]);
     assert_eq!(names(&player), ["bob"]);
@@ -568,7 +672,7 @@ fn those_that_are_absent_are_taken_back_one_by_one() -> Result {
         }
     );
     assert_eq!(player.name(Side::Home, 0), "ana");
-    player.press(&[Menu, Down, Down, Confirm]);
+    player.choose(Choice::Find);
     assert_eq!(
         (player.desk.page(), player.desk.absent_focus()),
         (Page::Absent, 0)
@@ -584,7 +688,9 @@ fn one_that_came_back_meanwhile_is_not_taken_back() -> Result {
     let mut player = lent(&table)?;
     player.press(&[Back]);
     table.put("third", 3, &[["", "", "", ""]])?;
-    player.press(&[Confirm, Menu, Confirm, Confirm]);
+    player.press(&[Confirm]);
+    player.choose(Choice::Find);
+    player.press(&[Confirm]);
     assert_eq!(player.desk.shown().changes, 1);
     table.put("third", 3, &[["ana:9", "", "", ""]])?;
     player.press(&[Action, Confirm]);
@@ -622,7 +728,9 @@ fn one_that_was_taken_back_and_then_replaced_is_told_once() -> Result {
     player.press(&[Confirm, Right, Confirm, Action, Confirm, Confirm, Back]);
     table.put("a third", 3, &[["ana:9", "", "", ""]])?;
     table.put("fourth", 4, &[["", "", "", ""]])?;
-    player.press(&[Confirm, Menu, Confirm, Confirm]);
+    player.press(&[Confirm]);
+    player.choose(Choice::Find);
+    player.press(&[Confirm]);
     let trips = |player: &Player| -> Vec<_> {
         let trips = &player.desk.shown().trips;
         trips
@@ -680,7 +788,7 @@ fn a_box_that_is_gone_is_not_shown() -> Result {
     // The second box is there since the first one is used.
     player.press(&[Next]);
     assert_eq!(player.desk.boxes().within(Side::Home), BoxPlace::Home(1));
-    player.press(&[Menu, Down, Confirm]);
+    player.choose(Choice::Undo);
     let boxes = player.desk.shown().home.len();
     let BoxPlace::Home(shown) = player.desk.boxes().within(Side::Home) else {
         return Err("it is not at home".into());
@@ -825,7 +933,8 @@ fn creatures_are_looked_for_in_every_box() -> Result {
     let mut player = Player::at(&table)?;
     player.press(&[Confirm]);
     player.press(&TO_THE_GAME);
-    player.press(&[Menu, Confirm, Right, Confirm, Left, Confirm]);
+    player.choose(Choice::TakeSeveral);
+    player.press(&[Right, Confirm, Left, Confirm]);
     player.press(&[Back, Right, Confirm]);
     player.press(&[Up, Confirm, Up]);
     assert!(player.desk.all().at_search);
@@ -866,13 +975,84 @@ fn creatures_are_looked_for_in_every_box() -> Result {
 }
 
 #[test]
+fn the_sheet_goes_from_one_creature_to_the_next() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "", "odd:1", "cat:1"]])?;
+    table.put("zoo", 4, &[["", "", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Menu]);
+    assert_eq!(player.desk.choices()[0], Choice::Sheet);
+    player.press(&[Confirm]);
+    assert_eq!(player.desk.page(), Page::Sheet);
+    // From one that is held to the next, and no further than the last.
+    player.press(&[Previous, Next, Right, Next]);
+    let sheet = |player: &Player| {
+        let sheet = player.desk.sheet().ok_or("there is no sheet")?;
+        Ok::<_, Box<dyn StdError>>((sheet.place().slot, sheet.places.len()))
+    };
+    assert_eq!(sheet(&player)?, (3, 3));
+    player.press(&[Previous, Confirm]);
+    assert_eq!(player.desk.page(), Page::Check);
+    player.press(&[Back, Back]);
+    assert_eq!(player.desk.page(), Page::Boxes);
+    assert_eq!(player.desk.boxes().place().slot, 2);
+
+    // From the search, they follow the order in which they are found.
+    player.press(&[Up, Confirm, Up, Confirm, Action, Up]);
+    player.press(&[Down, Down, Down, Down, Down, Down, Left]);
+    assert_eq!(player.found(), ["odd"]);
+    player.press(&[Left]);
+    assert_eq!(player.found(), ["ana", "cat"]);
+    player.press(&[Back]);
+    player.choose(Choice::Sheet);
+    player.press(&[Next, Back]);
+    assert_eq!(player.desk.page(), Page::Search);
+    assert_eq!(player.desk.search().focus, 1);
+    Ok(())
+}
+
+#[test]
+fn the_sheet_tells_what_a_creature_knows_elsewhere() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "cop:1", "", ""]])?;
+    table.put("zoo", 4, &[["", "", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.choose(Choice::TakeSeveral);
+    player.press(&[Right, Confirm, Left, Confirm]);
+    player.press(&[Back, Right, Confirm, Right, Right, Right, Right]);
+    player.choose(Choice::Sheet);
+    let elsewhere = |player: &Player| -> Vec<_> {
+        let sheet = player
+            .desk
+            .sheet()
+            .into_iter()
+            .flat_map(|sheet| &sheet.elsewhere);
+        sheet.map(|one| one.game.clone()).collect()
+    };
+    assert_eq!(elsewhere(&player), [Some("third".to_owned())]);
+    // The copy that is in a game says what waits at home, and is worth what the other is.
+    player.press(&[Back, Right, Confirm, Right, Confirm]);
+    player.choose(Choice::Sheet);
+    assert_eq!(elsewhere(&player), [None, Some("third".to_owned())]);
+    let sheet = player.desk.sheet().ok_or("there is no sheet")?;
+    let held = player.desk.shown().held(sheet.place());
+    assert_eq!(held.map(ShownCreature::truth), Some(Truth::Copy));
+    Ok(())
+}
+
+#[test]
 fn what_is_found_late_leaves_the_focus_where_it_is() -> Result {
     let table = Table::new()?;
     table.put("third", 3, &[["ana:1", "bob:1", "cat:1", "dan:1"]])?;
     let mut player = Player::at(&table)?;
     player.press(&[Confirm]);
     player.press(&TO_THE_GAME);
-    player.press(&[Menu, Confirm, Right, Right, Right, Confirm, Left, Confirm]);
+    player.choose(Choice::TakeSeveral);
+    player.press(&[Right, Right, Right, Confirm, Left, Confirm]);
     // Those that the cursor was on are known, and the others are not yet.
     player.press(&[Right, Up, Confirm, Up, Confirm, Action, Right, Down, Down]);
     player.desk.press(Right);
@@ -898,11 +1078,11 @@ fn a_group_that_is_carried_stays_inside_the_box_that_is_looked_for() -> Result {
     let mut player = Player::at(&table)?;
     player.press(&[Confirm]);
     player.press(&TO_THE_GAME);
-    player.press(&[Menu, Confirm, Right, Right, Confirm, Left, Confirm]);
+    player.choose(Choice::TakeSeveral);
+    player.press(&[Right, Right, Confirm, Left, Confirm]);
     // Three wide, over the last of the three.
-    player.press(&[
-        Menu, Confirm, Right, Right, Confirm, Up, Confirm, Up, Confirm,
-    ]);
+    player.choose(Choice::TakeSeveral);
+    player.press(&[Right, Right, Confirm, Up, Confirm, Up, Confirm]);
     player.press(&[Right, Right, Confirm]);
     assert_eq!(player.desk.boxes().cursor().column, 3);
     player.press(&[Back]);

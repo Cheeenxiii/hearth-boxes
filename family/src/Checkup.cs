@@ -10,7 +10,11 @@ internal enum Point
     Moves,
     Ability,
     Genes,
+    Training,
     Trainer,
+
+    /// <summary>What it holds and wears, its ball and its form.</summary>
+    Belongings,
 }
 
 internal enum Verdict
@@ -43,12 +47,15 @@ internal sealed record Checkup(Verdict Verdict, Point[] Wrong)
     private static Point PointOf(CheckIdentifier identifier) => identifier switch
     {
         CheckIdentifier.CurrentMove or CheckIdentifier.RelearnMove => Point.Moves,
-        CheckIdentifier.Level or CheckIdentifier.Evolution or CheckIdentifier.EVs or CheckIdentifier.Form => Point.Level,
+        CheckIdentifier.Level or CheckIdentifier.Evolution => Point.Level,
+        CheckIdentifier.EVs => Point.Training,
         CheckIdentifier.Ability => Point.Ability,
         CheckIdentifier.IVs or CheckIdentifier.PID or CheckIdentifier.EC or CheckIdentifier.Shiny
             or CheckIdentifier.Gender or CheckIdentifier.Nature => Point.Genes,
         CheckIdentifier.Trainer or CheckIdentifier.Nickname or CheckIdentifier.Language
             or CheckIdentifier.TrashBytes or CheckIdentifier.Handler => Point.Trainer,
+        CheckIdentifier.HeldItem or CheckIdentifier.Ball or CheckIdentifier.Ribbon or CheckIdentifier.RibbonMark
+            or CheckIdentifier.Marking or CheckIdentifier.Form => Point.Belongings,
         _ => Point.Encounter,
     };
 }

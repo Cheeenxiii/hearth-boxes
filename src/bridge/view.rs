@@ -7,17 +7,20 @@ use cxx_qt_lib::QUrl;
 
 use crate::bridge::described::Described;
 use crate::desk::{Act, AllFocus, Cell, Choice, Desk, Hand, Note, Over, Row, SEARCH_COLUMNS, Side};
-use crate::family::{Description, Refusal};
+use crate::family::{Description, Point, Refusal};
 use crate::gallery::Gallery;
 use crate::keeper::{Answer, Failure, Found, Question};
 use crate::session::{Blocked, BoxPlace, Place, TwinAt};
 use crate::shelf;
-use crate::shown::{Destination, Passage, ShownBox, ShownGame, ShownSlot, Trip};
+use crate::shown::{Destination, Passage, ShownBox, ShownGame, ShownSlot, Trip, Truth};
 use crate::sorting::{By, Sorting};
 
 /// How many creatures are described on each side of the one that has the focus, among those that
 /// are found: more than the page can show, and there can be hundreds.
 const AROUND: usize = 64;
+
+/// How many of the places that know a creature its sheet has room for.
+const VISITS: usize = 3;
 
 pub struct View<'a> {
     pub desk: &'a Desk,
@@ -296,6 +299,14 @@ impl View<'_> {
                 Row::Passage => ("passage", if search.can_go { game } else { "" }),
                 Row::Origin => ("origin", search.origin.unwrap_or_default()),
                 Row::Type => ("type", search.kind.unwrap_or_default()),
+                Row::Check => (
+                    "check",
+                    match search.sound {
+                        None => "",
+                        Some(true) => "possible",
+                        Some(false) => "other",
+                    },
+                ),
                 Row::Shiny => ("shiny", if search.shiny { "only" } else { "" }),
             };
             let part = match row {
@@ -327,6 +338,63 @@ impl View<'_> {
         }
     }
 
+    /// What [`Self::about`] tells about a creature and all the rest: what the check says, `truth`,
+    /// and its `points`, each one `wrong` or not; the moves that it has `elsewhere`, by `game`, or
+    /// in the boxes of the player without one, and how many `more` places there are; and its
+    /// `index` among the `total` that the player goes through.
+    pub fn sheet(&self) -> Described {
+        let sheet = self.desk.sheet();
+        let creature = sheet.and_then(|sheet| self.desk.shown().held(sheet.place()));
+        let (Some(sheet), Some(creature)) = (sheet, creature) else {
+            return Described::default()
+                .list("points", [])
+                .list("elsewhere", []);
+        };
+        let one = &creature.description;
+        // The first two generations have neither abilities nor most of the belongings.
+        let has_all = one.ability.is_some();
+        let points = [
+            (Point::Encounter, "encounter", true),
+            (Point::Level, "level", true),
+            (Point::Moves, "moves", true),
+            (Point::Ability, "ability", has_all),
+            (Point::Genes, "genes", true),
+            (Point::Training, "training", true),
+            (Point::Trainer, "trainer", true),
+            (Point::Belongings, "belongings", has_all),
+        ];
+        let points = points.into_iter().filter_map(|(point, name, is_there)| {
+            let is_wrong = one.checkup.wrong.contains(&point);
+            let line = Described::default().text("name", name);
+            (is_there || is_wrong).then(|| line.with("wrong", &is_wrong))
+        });
+        let elsewhere = sheet.elsewhere.iter().take(VISITS).map(|one| {
+            Described::default()
+                .text_if("game", one.game.as_deref())
+                .texts("moves", &one.moves)
+        });
+        let described = self
+            .about(one)
+            .number("number", one.number as usize)
+            .texts("moveTypes", &one.move_types)
+            .text("trainer", &one.trainer)
+            .text_if("gender", one.gender.as_deref())
+            .text_if("item", one.item.as_deref())
+            .text_if("origin", one.origin.as_deref())
+            .text("truth", truth(creature.truth()))
+            .list("points", points)
+            .list("elsewhere", elsewhere)
+            .number("more", sheet.elsewhere.len().saturating_sub(VISITS))
+            .number("index", sheet.index)
+            .number("total", sheet.places.len());
+        match &one.met {
+            Some(met) => described
+                .text("metPlace", &met.place)
+                .with("metLevel", &met.level),
+            None => described,
+        }
+    }
+
     /// The `creatures` that the `game` was lent and that are not in its boxes, the `focus`, and whether
     /// some of its slots are `unreadable`.
     pub fn absent(&self) -> Described {
@@ -348,6 +416,7 @@ impl View<'_> {
         let choices = self.desk.choices().into_iter();
         choices
             .map(|choice| match choice {
+                Choice::Sheet => "sheet",
                 Choice::TakeSeveral => "several",
                 Choice::Undo => "undo",
                 Choice::Find => "find",
@@ -396,6 +465,15 @@ fn tell(passage: &Passage) -> Described {
             .number("moves", cost.moves)
             .with("item", &cost.item_stays),
         Err(blocked) => Described::default().text("refusal", reason(*blocked)),
+    }
+}
+
+fn truth(truth: Truth) -> &'static str {
+    match truth {
+        Truth::Possible => "possible",
+        Truth::Impossible => "impossible",
+        Truth::Unsure => "unsure",
+        Truth::Copy => "copy",
     }
 }
 

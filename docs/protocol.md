@@ -11,7 +11,6 @@ An answer has a single field, named after what it holds. When the request fails 
 | `describe` | `creature`, `language` | `description` |
 | `depart` | `original`, `game`, `alphabet`, `last` | `departure`, or `refusal` |
 | `carry` | `original`, `left`, `back`, `itemStayed` | `return` |
-| `check` | `creature` | `checkup` |
 | `evolve` | `creature`, `game` | `evolved`, or nothing when a trade would not start an evolution |
 | `write` | `save`, `boxes` | `save`: the bytes of the new one |
 | `pictures` | `game`, `folder` | `pictures`: how many were written |
@@ -27,6 +26,8 @@ An answer has a single field, named after what it holds. When the request fails 
 - **`departure`** has the `copy`, the `lostMoves` that it does not take along, and whether the name stays home, the ability changes, or the name of the trainer loses characters that the game does not have. `itemStays` is true when the original holds an object that is not the one of the copy.
 - **`carry`** compares `left`, the copy that went, with `back`, the one that returns. `return` has the new original, the `learnedMoves` and the `leftItem` that the original had to put down to go up to a new generation, under its number in the former one. `itemStays` is true when the copy holds an object that is not the one of the original, and `earlier` when `back` is from before `left`, or `original` is ahead of both: a former save was put back, and the new original loses what the creature lived since.
 - **`itemStays`** goes back with the next request, as `itemStayed` in `carry` and in `last` for `depart`: two objects of the same kind look the same, so only this tells that there are two.
-- **`checkup.verdict`** is `Possible`, `Impossible` or `Unsure`, and `wrong` lists the points that fail.
+- **`description.met`** is the `place` where the creature was found or hatched, and its `level` then. It is absent when its game does not write it, and for an egg.
+- **`description.moveTypes`** has the type of each of `moves`, in the same order.
+- **`description.checkup`** tells whether a real game could have made the creature. Its `verdict` is `Possible`, `Impossible` or `Unsure`, and `wrong` lists the points that fail.
 - **`boxes`** are given whole: `{"box": 0, "slots": [creature or null, …]}`. Generations 1 and 2 keep a box without holes, so its creatures move up. The program reads the new save again and fails if a creature would not come out as it went in.
 - **`pictures`** takes the path of a game of the player, of generation 3 or 4, and writes two PNG for each creature that it shows, `number-form.png` and `number-form-shiny.png`, without the margin around the creature and four times as large, so that a screen can scale it and keep it sharp. No picture comes with the program. The creatures of generation 4 that have several forms are only read from Platinum.

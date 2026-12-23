@@ -4,6 +4,7 @@
 mod boxes;
 mod review;
 mod search;
+mod sheet;
 
 use std::path::{Path, PathBuf};
 
@@ -13,6 +14,7 @@ pub use boxes::{Act, Boxes, COLUMNS, Cell, Hand, Note, Side};
 pub use review::Review;
 use search::Candidate;
 pub use search::{COLUMNS as SEARCH_COLUMNS, Row, Search};
+pub use sheet::Sheet;
 
 use crate::family::Description;
 use crate::keeper::{Answer, Failure, Found, Order, Question, Report, Settle};
@@ -70,11 +72,17 @@ pub enum Page {
     All,
     /// Every creature of both sides.
     Search,
+    /// All about a creature.
+    Sheet,
+    /// Whether a real game could have made it.
+    Check,
 }
 
 /// An entry of the options.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
+    /// Shows [`Page::Sheet`].
+    Sheet,
     TakeSeveral,
     Undo,
     /// Shows [`Page::Absent`].
@@ -119,6 +127,8 @@ pub struct Desk {
     /// The box that has the focus among all of them.
     all: AllFocus,
     search: Search,
+    /// The last one, which the page still shows as it goes.
+    sheet: Option<Sheet>,
     /// How many questions about passages have no answer yet.
     trying: usize,
     /// How many of the saves that were given up the player knows of.
@@ -163,6 +173,7 @@ impl Desk {
             absent: 0,
             all: AllFocus::default(),
             search: Search::default(),
+            sheet: None,
             trying: 0,
             told: 0,
             folder,
@@ -240,6 +251,10 @@ impl Desk {
         &self.search
     }
 
+    pub fn sheet(&self) -> Option<&Sheet> {
+        self.sheet.as_ref()
+    }
+
     /// Whether what can go to the game is still being looked for.
     pub fn is_trying(&self) -> bool {
         self.trying > 0
@@ -277,6 +292,9 @@ impl Desk {
             Page::Games => vec![Choice::ChangeFolder],
             Page::Boxes => {
                 let mut choices = Vec::new();
+                if self.creature_at_hand().is_some() {
+                    choices.push(Choice::Sheet);
+                }
                 if self.boxes.can_take_several(&self.shown) {
                     choices.push(Choice::TakeSeveral);
                 }
@@ -288,8 +306,21 @@ impl Desk {
                 }
                 choices
             }
+            Page::Search if self.creature_at_hand().is_some() => vec![Choice::Sheet],
             _ => Vec::new(),
         }
+    }
+
+    /// The creature that has the focus. In the boxes, there is none while the hand is busy.
+    fn creature_at_hand(&self) -> Option<Place> {
+        let place = match self.page {
+            Page::Boxes if self.boxes.is_free() => self.boxes.place(),
+            Page::Search if self.search.row.is_none() => {
+                *self.search.found.get(self.search.focus)?
+            }
+            _ => return None,
+        };
+        self.shown.held(place).map(|_| place)
     }
 
     fn give(&mut self, order: Order, waiting: Waiting) {
@@ -350,6 +381,12 @@ impl Desk {
             Page::Absent => self.press_absent(button),
             Page::All => self.press_all(button),
             Page::Search => self.press_search(button),
+            Page::Sheet => self.press_sheet(button),
+            Page::Check => {
+                if button == Button::Back {
+                    self.page = Page::Sheet;
+                }
+            }
         }
     }
 
@@ -392,6 +429,7 @@ impl Desk {
                     Button::Confirm => {
                         self.over = None;
                         match choices.get(focus) {
+                            Some(Choice::Sheet) => self.open_sheet(),
                             Some(Choice::TakeSeveral) => self.boxes.start_frame(),
                             Some(Choice::Undo) => self.give(Order::Undo, Waiting::Changing),
                             Some(Choice::Find) => {
@@ -613,9 +651,56 @@ impl Desk {
         }
     }
 
+    fn open_sheet(&mut self) {
+        let Some(place) = self.creature_at_hand() else {
+            return;
+        };
+        let places = match self.page {
+            Page::Search => self.search.found.clone(),
+            _ => {
+                let is_there = |one: &Place| one.within == place.within;
+                let all = self.shown.places(place.within).filter(is_there);
+                all.filter(|one| self.shown.held(*one).is_some()).collect()
+            }
+        };
+        self.sheet = Sheet::of(place, places, self.page);
+        if self.sheet.is_some() {
+            self.page = Page::Sheet;
+            self.orders.push(Order::Tell(place));
+        }
+    }
+
+    fn press_sheet(&mut self, button: Button) {
+        let Some(sheet) = &mut self.sheet else {
+            return;
+        };
+        match sheet.press(button) {
+            None => {}
+            Some(sheet::Wish::Check) => self.page = Page::Check,
+            Some(sheet::Wish::Turn) => self.orders.push(Order::Tell(sheet.place())),
+            Some(sheet::Wish::Leave) => {
+                self.page = sheet.from;
+                if self.page == Page::Search {
+                    // More may have been found meanwhile.
+                    let place = sheet.place();
+                    self.search.look(&candidates(&self.boxes, &self.shown));
+                    self.search.go_to(place);
+                } else {
+                    self.boxes.look_at(sheet.place(), &self.shown);
+                }
+                self.try_passages();
+            }
+        }
+    }
+
     fn press_search(&mut self, button: Button) {
         match self.search.press(button) {
             None => {}
+            Some(search::Wish::Options) => {
+                if !self.choices().is_empty() {
+                    self.over = Some(Over::Options { focus: 0 });
+                }
+            }
             Some(search::Wish::Leave) => self.page = Page::All,
             Some(search::Wish::Show(place)) => {
                 self.boxes.look_at(place, &self.shown);
@@ -682,7 +767,7 @@ impl Desk {
     }
 
     pub fn take(&mut self, report: Report) {
-        if !matches!(report, Report::Tried { .. }) {
+        if !matches!(report, Report::Tried { .. } | Report::Told { .. }) {
             self.waiting = None;
         }
         match report {
@@ -725,6 +810,13 @@ impl Desk {
                     self.search.refresh(&candidates(&self.boxes, &self.shown));
                 }
             }
+            Report::Told { place, elsewhere } => {
+                if let Some(sheet) = &mut self.sheet
+                    && sheet.place() == place
+                {
+                    sheet.elsewhere = elsewhere;
+                }
+            }
             Report::Saved {
                 shown,
                 trips,
@@ -758,7 +850,7 @@ fn candidates<'a>(boxes: &Boxes, shown: &'a Shown) -> Vec<Candidate<'a>> {
         .filter_map(|place| {
             Some(Candidate {
                 place,
-                description: &shown.held(place)?.description,
+                creature: shown.held(place)?,
                 can_go: matches!(boxes.passage(place), Some(Ok(_))),
             })
         })

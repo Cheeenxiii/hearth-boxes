@@ -11,7 +11,6 @@ namespace Hearth.Boxes.Family;
 [JsonDerivedType(typeof(DescribeRequest), "describe")]
 [JsonDerivedType(typeof(DepartRequest), "depart")]
 [JsonDerivedType(typeof(CarryRequest), "carry")]
-[JsonDerivedType(typeof(CheckRequest), "check")]
 [JsonDerivedType(typeof(EvolveRequest), "evolve")]
 [JsonDerivedType(typeof(WriteRequest), "write")]
 [JsonDerivedType(typeof(PicturesRequest), "pictures")]
@@ -37,8 +36,6 @@ internal sealed record Visit(Creature Original, Creature Copy, bool ItemStays);
 /// <summary>Carries what changed between the copy that left and the one that comes back onto the original.</summary>
 internal sealed record CarryRequest(Creature Original, Creature Left, Creature Back, bool ItemStayed) : Request;
 
-internal sealed record CheckRequest(Creature Creature) : Request;
-
 internal sealed record EvolveRequest(Creature Creature, string Game) : Request;
 
 internal sealed record WriteRequest(byte[] Save, BoxContent[] Boxes) : Request;
@@ -63,8 +60,6 @@ internal sealed record Answer
     public Refusal? Refusal { get; init; }
 
     public ReturnEntry? Return { get; init; }
-
-    public Checkup? Checkup { get; init; }
 
     /// <summary>Absent when a trade would not start any evolution.</summary>
     public Creature? Evolved { get; init; }
@@ -120,11 +115,17 @@ internal sealed record Description(
     bool Shiny,
     bool Egg,
     string? Origin,
+    Meeting? Met,
     string Trainer,
     string[] Moves,
+    string[] MoveTypes,
     int[] Stats,
     int[] Genes,
-    int[] Training);
+    int[] Training,
+    Checkup Checkup);
+
+/// <summary>Where a creature was found or hatched, and at which level.</summary>
+internal sealed record Meeting(string Place, int Level);
 
 [JsonSourceGenerationOptions(
     JsonSerializerDefaults.Web,

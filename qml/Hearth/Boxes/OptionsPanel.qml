@@ -16,6 +16,8 @@ Item {
 
     function choice(name: string): var {
         switch (name) {
+        case "sheet":
+            return ["eye", qsTr("See all about it")];
         case "several":
             return ["selection-plus", qsTr("Take several")];
         case "undo":
@@ -95,10 +97,13 @@ Item {
                     leadingWidth: metrics.iconRow
                     focused: root.shown && index === root.desk.overFocus
 
-                    BoxIcon {
+                    PathShape {
+                        readonly property string sign: root.choice(row.modelData)[0]
+
                         x: root.metrics.rowPadding
                         anchors.verticalCenter: parent.verticalCenter
-                        name: root.choice(row.modelData)[0]
+                        path: Icons.path(sign) || BoxIcons.path(sign)
+                        drawingSize: Icons.viewBoxSize
                         size: root.metrics.iconRow
                         color: Tokens.textPrimary
                     }

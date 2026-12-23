@@ -94,6 +94,23 @@ QtObject {
         }
     }
 
+    // Whether a real game could have made a creature, in a few words.
+    function truth(truth: string): string {
+        switch (truth) {
+        case "possible":
+            return qsTr("Possible in a real game");
+        case "unsure":
+            return qsTr("Can't be confirmed");
+        case "copy":
+            return qsTr("Copy made for this game");
+        default:
+            return qsTr("Impossible in a real game");
+        }
+    }
+
+    // Those of its values, in the order in which `src/bridge/view.rs` gives them.
+    readonly property list<string> stats: [qsTr("HP"), qsTr("Attack"), qsTr("Defense"), qsTr("Sp. Atk"), qsTr("Sp. Def"), qsTr("Speed")]
+
     // What creatures are sorted by.
     function sorting(by: string): string {
         switch (by) {

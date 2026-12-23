@@ -34,7 +34,6 @@ internal static class Service
         DescribeRequest describe => new Answer { Description = Describe.Of(Read(describe.Creature), describe.Language) },
         DepartRequest depart => Depart(depart),
         CarryRequest carry => Carry(carry),
-        CheckRequest check => new Answer { Checkup = Checkup.Of(Read(check.Creature)) },
         EvolveRequest evolve => Evolve(evolve),
         WriteRequest write => Write(write),
         PicturesRequest pictures => new Answer { Pictures = Gallery.Extract(pictures.Game, pictures.Folder) },

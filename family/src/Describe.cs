@@ -18,6 +18,7 @@ internal static class Describe
     {
         var names = GameInfo.GetStrings(Languages.Contains(language) ? language : "en");
         var (first, second) = Types(creature);
+        var moves = creature.Moves.Where(move => move != 0).ToArray();
         return new Description(
             Identity(creature),
             creature.Species,
@@ -33,11 +34,14 @@ internal static class Describe
             creature.IsShiny,
             creature.IsEgg,
             Origin(creature),
+            Met(creature, names),
             creature.OriginalTrainerName,
-            [.. creature.Moves.Where(move => move != 0).Select(move => Name(names.Move, move))],
+            [.. moves.Select(move => Name(names.Move, move))],
+            [.. moves.Select(move => TypeNames[MoveInfo.GetType(move, creature.Context)])],
             Stats(creature),
             [.. StatOrder.Select(creature.GetIV)],
-            [.. StatOrder.Select(creature.GetEV)]);
+            [.. StatOrder.Select(creature.GetEV)],
+            Checkup.Of(creature));
     }
 
     /// <summary>The game that a creature comes from. The first two generations do not write it.</summary>
@@ -46,6 +50,15 @@ internal static class Describe
         GameVersion.CXD => "colosseum-xd",
         var version => Game.Of(version)?.Id,
     };
+
+    /// <summary>Red, Blue and Yellow do not write it, and among the games of generation 2 only Crystal does.</summary>
+    private static Meeting? Met(PKM creature, GameStrings names)
+    {
+        if (creature.IsEgg || creature.MetLocation == 0)
+            return null;
+        var place = names.GetLocationName(false, creature.MetLocation, creature.Format, creature.Generation, creature.Version);
+        return place.Length == 0 ? null : new Meeting(place, creature.MetLevel);
+    }
 
     /// <summary>Glitches and cheating devices leave numbers that name nothing.</summary>
     private static string Name(IReadOnlyList<string> names, int number) => number < names.Count ? names[number] : "???";
