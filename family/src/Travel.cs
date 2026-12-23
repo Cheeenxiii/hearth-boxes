@@ -165,10 +165,13 @@ internal static class Travel
         var known = MovesOf(before);
         // No game takes experience away.
         var earlier = after.EXP < before.EXP || result.EXP < onto.EXP || (after.IsEgg && !before.IsEgg)
-            || EvolutionTree.GetEvolutionTree(before.Context).Reverse.GetPreEvolutions(before.Species, before.Form)
-                .Any(former => former.Species == after.Species);
+            || CameBefore(after, before) || CameBefore(result, onto);
         return new Return(result, [.. MovesOf(after).Where(move => !known.Contains(move))], itemStays, leftItem, earlier);
     }
+
+    private static bool CameBefore(PKM one, PKM other) =>
+        EvolutionTree.GetEvolutionTree(one.Context).Reverse.GetPreEvolutions(other.Species, other.Form)
+            .Any(former => former.Species == one.Species);
 
     /// <summary>Turns a creature into its evolution, as the games do.</summary>
     public static void Evolve(PKM creature, ushort species, byte form)

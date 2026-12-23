@@ -38,7 +38,8 @@ pub struct Entry {
     /// The creatures of games that look to be this one and are not: the player said so, or they were
     /// there when it arrived.
     pub apart: Vec<Apart>,
-    /// How it left each playthrough before the player edited it: a former save can still have it so.
+    /// Other states in which each playthrough had the creature, before or after the player edited it: a
+    /// former save can still have it so.
     #[serde(default)]
     pub former_visits: BTreeMap<String, Vec<Visit>>,
     /// How it was before the player changed what no game lets them change.
@@ -82,10 +83,9 @@ impl Entry {
             .any(|state| state.identity == identity)
     }
 
-    /// Whether this is the last state in which a playthrough had the creature.
-    pub fn is_last_state(&self, playthrough: &str, creature: &Creature) -> bool {
-        let last = self.states(playthrough).next();
-        last.is_some_and(|state| state.copy == *creature)
+    /// The state in which a playthrough last had the creature.
+    pub fn last_state(&self, playthrough: &str) -> Option<&Visit> {
+        self.states(playthrough).next()
     }
 
     /// Keeps a state that is not the last one any more. One with the same identity takes its place.

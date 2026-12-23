@@ -249,4 +249,16 @@ public class EditingTests
             return Travel.Carry(copy, after, creature, itemsApart: false).Creature;
         }
     }
+
+    [Fact]
+    public void AFormerCopyThatEvolvedLessIsEarlier()
+    {
+        var left = Specimen.Of(Game.Of("platinum"), (ushort)Species.Abra);
+        var (back, home) = (left.Clone(), left.Clone());
+        Travel.Evolve(back, (ushort)Species.Kadabra, 0);
+        Travel.Evolve(home, (ushort)Species.Alakazam, 0);
+        Assert.True(Travel.Carry(left, back, home, itemsApart: false).Earlier);
+        Assert.False(Travel.Carry(left, home, back, itemsApart: false).Earlier);
+        Assert.False(Travel.Carry(left, home, home, itemsApart: false).Earlier);
+    }
 }

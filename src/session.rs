@@ -1162,16 +1162,16 @@ impl<F: Family> Session<F> {
                     let state = former
                         .state_behind(&loan.playthrough, &resident.creature, &identity)
                         .unwrap_or(&loan.visit);
-                    let mut carry = |original| {
+                    let mut carry = |original, from: &Visit| {
                         let request = Request::Carry {
                             original,
-                            left: &state.copy,
+                            left: &from.copy,
                             back: &resident.creature,
-                            item_stayed: state.item_stays,
+                            item_stayed: from.item_stays,
                         };
                         expect(self.family.ask(&request)?.back, "return")
                     };
-                    let back = carry(&former.original)?;
+                    let mut back = carry(&former.original, state)?;
                     if back.earlier && resident.if_earlier == IfEarlier::Ask {
                         return Err(Error::Blocked(Blocked::Earlier(id)));
                     }
@@ -1179,9 +1179,13 @@ impl<F: Family> Session<F> {
                     let (original, item_stays) = if former.original == state.original {
                         (back.creature.clone(), back.item_stays)
                     } else {
-                        let seen = carry(&state.original)?;
+                        let seen = carry(&state.original, state)?;
                         (seen.creature, seen.item_stays)
                     };
+                    if back.earlier {
+                        // The player chose it: what it lived since is lost too.
+                        back = carry(&former.original, &loan.visit)?;
+                    }
                     let visit = Visit {
                         game: state.game.clone(),
                         original,
@@ -1550,13 +1554,18 @@ fn recognise(collection: &Collection, playthrough: &str, boxes: &mut [GameBox]) 
     });
     // One that changed is known by its identity if no other creature is known to have it. Otherwise it
     // is a twin, and the player says which one it is.
-    let alone = |identity: &str| {
+    let is_known = |entry: &Entry, identity: &str, or_was: bool| {
+        let last = entry.last_state(playthrough);
+        last.is_some_and(|state| state.identity == identity)
+            || (or_was && entry.was_known_as(playthrough, identity))
+    };
+    let alone = |identity: &str, or_was: bool, present: &BTreeSet<EntryId>| {
         let mut same = collection
             .entries
             .iter()
-            .filter(|(_, entry)| entry.was_known_as(playthrough, identity));
+            .filter(|(_, entry)| is_known(entry, identity, or_was));
         let (id, entry) = same.next().filter(|_| same.next().is_none())?;
-        let is_lent = lent.iter().any(|(lent, _)| lent == id);
+        let is_lent = lent.iter().any(|(lent, _)| lent == id) && !present.contains(id);
         let has_twin = entry
             .apart
             .iter()
@@ -1566,10 +1575,17 @@ fn recognise(collection: &Collection, playthrough: &str, boxes: &mut [GameBox]) 
     let identities: Vec<_> = unknown(boxes)
         .map(|resident| resident.description.identity.clone())
         .collect();
-    for resident in unknown(boxes) {
-        let identity = &resident.description.identity;
-        if identities.iter().filter(|other| *other == identity).count() == 1 {
-            resident.entry = alone(identity);
+    let is_single = |identity: &String| identities.iter().filter(|it| *it == identity).count() == 1;
+    // A former save can have it as it was before the player edited it.
+    for or_was in [false, true] {
+        let present = present(boxes);
+        let found: Vec<_> = unknown(boxes)
+            .map(|resident| &resident.description.identity)
+            .map(|identity| is_single(identity).then(|| alone(identity, or_was, &present))?)
+            .collect();
+        for (resident, id) in unknown(boxes).zip(&found) {
+            let is_only = found.iter().filter(|other| *other == id).count() == 1;
+            resident.entry = id.filter(|_| is_only);
         }
     }
     let present = present(boxes);
@@ -1602,7 +1618,9 @@ fn twin_of(
             .loan
             .as_ref()
             .is_some_and(|loan| loan.playthrough == playthrough && !present.contains(id));
-        let is_as_known = entry.is_last_state(playthrough, &resident.creature);
+        let is_as_known = entry
+            .last_state(playthrough)
+            .is_some_and(|state| state.copy == resident.creature);
         (!is_missing, !is_as_known, **id)
     });
     closest.map(|(id, _)| *id)

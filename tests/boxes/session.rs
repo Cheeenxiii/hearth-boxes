@@ -1130,6 +1130,57 @@ fn the_one_that_a_game_was_lent_is_asked_about_before_one_that_is_the_same() -> 
     Ok(())
 }
 
+#[test]
+fn only_one_creature_of_a_save_is_the_one_that_was_edited() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    session.save()?;
+    session.edit(home(0, 0), GENE, false)?;
+    session.exchange(home(0, 0), game(0, 0))?;
+    session.save()?;
+    drop(session);
+
+    // It was played, next to one that is as it was before.
+    table.put("third", 3, &[["ana:2", "ana:4:::3", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    assert!(matches!(
+        session.exchange(game(0, 0), home(0, 4)),
+        Err(session::Error::Blocked(Blocked::Twin(_)))
+    ));
+    session.exchange(game(0, 1), home(0, 0))?;
+    let id = at_home(&session, 0).ok_or("it did not come home")?;
+    assert_eq!(original(&session, id), "ana:4:::3");
+    assert_eq!(session.collection().entries.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn one_that_is_the_same_as_an_edited_one_was_is_known() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    let second = session.duplicate(home(0, 0))?;
+    session.edit(home(0, 0), GENE, false)?;
+    session.exchange(home(0, 0), game(0, 0))?;
+    session.exchange(second, game(0, 1))?;
+    session.save()?;
+    drop(session);
+
+    table.put("third", 3, &[["ana:4:::3", "ana:5", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    session.exchange(game(0, 1), home(0, 1))?;
+    assert_eq!(session.collection().entries.len(), 2);
+    Ok(())
+}
+
 const GENE: Edit = Edit::Change {
     changed: Trait::Gene(1),
     by: 3,
