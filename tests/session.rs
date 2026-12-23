@@ -948,3 +948,93 @@ fn one_that_is_at_home_is_not_taken_for_the_lent_one() -> Result {
     );
     Ok(())
 }
+
+#[test]
+fn a_group_keeps_its_shape_and_is_one_change() -> Result {
+    let table = Table::new()?;
+    let old = table.put("old", 2, &[["ana:1", "bob:1", "eve:1", "zoe:1"]])?;
+    let third = table.put("third", 3, &[["", "tom:1", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&old)?;
+    session.open_game(&third)?;
+    // The first one leaves a hole, which only closes once the others have left.
+    let moves = [
+        (game(0, 0), home(0, 0)),
+        (game(0, 1), home(0, 1)),
+        (game(0, 2), home(0, 2)),
+    ];
+    assert_eq!(session.exchange_all(&moves)?, []);
+    assert_eq!(held_in(&session, 0, 0), "zoe:1");
+    let ids: Vec<_> = (0..3).filter_map(|slot| at_home(&session, slot)).collect();
+    let names: Vec<_> = ids.iter().map(|id| original(&session, *id)).collect();
+    assert_eq!(names, ["ana:1", "bob:1", "eve:1"]);
+
+    // Moved by one slot onto itself, from the last one: what was there takes the free place.
+    let moves = [2, 1, 0].map(|slot| (home(0, slot), home(0, slot + 1)));
+    session.exchange(game(1, 1), home(0, 3))?;
+    session.exchange_all(&moves)?;
+    let ids: Vec<_> = (0..4).filter_map(|slot| at_home(&session, slot)).collect();
+    let names: Vec<_> = ids.iter().map(|id| original(&session, *id)).collect();
+    assert_eq!(names, ["tom:1", "ana:1", "bob:1", "eve:1"]);
+
+    assert_eq!(session.changes(), 3);
+    assert!(session.undo() && session.undo() && session.undo());
+    assert!(!session.undo());
+    assert_eq!(held_in(&session, 0, 0), "ana:1");
+    assert_eq!(held_in(&session, 0, 3), "zoe:1");
+    assert!(session.collection().entries.is_empty());
+    Ok(())
+}
+
+#[test]
+fn those_of_a_group_that_cannot_go_stay() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["", "", "", ""]])?;
+    let fourth = table.put("fourth", 4, &[["ana:1", "BOB:1", "eve:1", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.open_game(&fourth)?;
+    assert!(session.try_departure(game(1, 0), 0)?.is_some());
+    assert!(session.try_departure(game(1, 0), 1)?.is_none());
+    assert_eq!(
+        blocked(session.try_departure(game(1, 1), 0).map(drop)),
+        Some(Blocked::Refused(Refusal::Unknown))
+    );
+    assert_eq!(session.changes(), 0);
+
+    let moves = [0, 1, 2].map(|slot| (game(1, slot), game(0, slot)));
+    assert_eq!(
+        session.exchange_all(&moves)?,
+        [(game(1, 1), Blocked::Refused(Refusal::Unknown))]
+    );
+    assert_eq!(held_in(&session, 0, 2), "eve:1");
+    assert_eq!(held_in(&session, 1, 1), "BOB:1");
+    assert_eq!(session.changes(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_twin_takes_the_place_of_the_one_at_home_as_the_player_says() -> Result {
+    for (kept, expected) in [
+        (IfEarlier::KeepOriginal, "ana:1"),
+        (IfEarlier::TakeEarlier, "ana:9"),
+    ] {
+        let table = Table::new()?;
+        let third = table.put("third", 3, &[["ana:1", "", "", ""]])?;
+        let mut session = table.session()?;
+        session.open_game(&third)?;
+        session.exchange(game(0, 0), home(0, 4))?;
+        session.save()?;
+        drop(session);
+        table.put("third", 3, &[["ana:9", "", "", ""]])?;
+        let mut session = table.session()?;
+        session.open_game(&third)?;
+        session.settle_twin(game(0, 0), kept)?;
+        let id = at_home(&session, 4).ok_or("the slot is empty")?;
+        assert_eq!(original(&session, id), expected);
+        assert_eq!(held_in(&session, 0, 0), "");
+        assert_eq!(session.collection().entries.len(), 1);
+        assert_eq!(session.changes(), 1);
+    }
+    Ok(())
+}
