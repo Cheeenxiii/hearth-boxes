@@ -83,8 +83,8 @@ internal sealed class SaveBook
             }
         }
         var written = changed.Write().ToArray();
-        if (Game.Generation == 4)
-            written = WithoutSideEffects(written);
+        if (changed is SAV4 twice)
+            SecondCopy.KeepChecksums(twice, bytes, written);
         var read = Open(written);
         foreach (var (box, slots) in boxes)
         {
@@ -110,21 +110,6 @@ internal sealed class SaveBook
         3 => creature.Data[..creature.SIZE_STORED].ContainsAnyExcept((byte)0),
         _ => EntityDetection.IsPresent(creature.Data),
     };
-
-    /// <summary>
-    /// PKHeX.Core also signs the second copy of the game that a save of generation 4 keeps, without looking at what is
-    /// in it. A damaged one has to stay recognisable: what a write alone changes gets its former value back.
-    /// </summary>
-    private byte[] WithoutSideEffects(byte[] written)
-    {
-        var untouched = Read(bytes).Write().Span;
-        for (var at = 0; at < written.Length; at++)
-        {
-            if (written[at] == untouched[at])
-                written[at] = bytes[at];
-        }
-        return written;
-    }
 
     /// <summary>The game notes the creature in its encyclopaedia, and nothing is touched on the creature itself.</summary>
     private static EntityImportSettings Entering(PKM? creature) =>

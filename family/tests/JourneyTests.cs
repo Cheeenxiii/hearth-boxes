@@ -206,6 +206,22 @@ public class JourneyTests
     }
 
     [Fact]
+    public void AJourneyNeverMakesAnObject()
+    {
+        // Generation 2 reads an object from this number of generation 1.
+        var original = (PK1)Specimen.Of(Game.Of("red-blue"), (ushort)Species.Golbat);
+        original.CatchRate = 90;
+        Assert.NotEqual(0, original.ConvertToPK2().HeldItem);
+        var departure = Travel.Depart(original, Game.Of("crystal"));
+        Assert.Equal(0, departure.Copy.HeldItem);
+
+        var after = departure.Copy.Clone();
+        Travel.Evolve(after, (ushort)Species.Crobat, 0);
+        var back = Travel.Carry(departure.Copy, after, original, departure.ItemStays);
+        Assert.Equal((2, 0), (back.Creature.Format, back.Creature.HeldItem));
+    }
+
+    [Fact]
     public void AFormFollowsTheObjectThatIsHeld()
     {
         var giratina = Specimen.Of(Platinum, (ushort)Species.Giratina);

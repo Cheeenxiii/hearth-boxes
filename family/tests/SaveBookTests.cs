@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using PKHeX.Core;
 
 namespace Hearth.Boxes.Family.Tests;
@@ -161,21 +162,31 @@ public class SaveBookTests
     public void ADamagedSecondCopyOfTheGameStaysRecognisable(string id)
     {
         var bytes = EmptySave.Of(id);
-        var reference = bytes.ToArray();
-        // Whichever copy the game reads, the other one is damaged.
-        var other = Enumerable.Range(0, 2).Select(copy => (copy * 0x40000) + 0x100).First(at =>
-        {
-            var tried = reference.ToArray();
-            tried[at] ^= 0xFF;
-            return SaveBook.Open(tried).Intact;
-        });
-        bytes[other] ^= 0xFF;
-        Assert.Equal(bytes, SaveBook.Open(bytes).With([]));
+        // Both copies are of the same age, so the game reads the first.
+        const int other = 0x40000;
+        var storage = id == "platinum" ? 0xCF2C : id == "diamond-pearl" ? 0xC100 : 0xF700;
+        bytes[other + 0x100] ^= 0xFF;
+        bytes[other + storage + 0x100] ^= 0xFF;
         var box = new PKM?[30];
         box[0] = Specimen.Of(Game.Of(id), 25);
         var written = SaveBook.Open(bytes).With([(0, box)]);
-        var partition = other / 0x40000 * 0x40000;
-        Assert.Equal(bytes.AsSpan(partition, 0xC000), written.AsSpan(partition, 0xC000));
+        Assert.Equal(bytes.AsSpan(other), written.AsSpan(other));
+    }
+
+    [Fact]
+    public void ASaveOfTheGameItselfCanBeWritten()
+    {
+        // The game notes which boxes changed since it last saved, where PKHeX.Core notes all of them.
+        const int storage = 0xF700, length = 0x12310, changedBoxes = 0x12004;
+        var bytes = EmptySave.Of("heartgold-soulsilver");
+        var block = bytes.AsSpan(storage, length);
+        block.Slice(changedBoxes, 4).Clear();
+        BinaryPrimitives.WriteUInt16LittleEndian(block[^2..], Checksums.CRC16_CCITT(block[..^0x10]));
+        var save = SaveBook.Open(bytes);
+        Assert.True(save.Intact);
+        var box = new PKM?[30];
+        box[0] = Specimen.Of(save.Game, 25);
+        Assert.Equal(Bytes(box[0]), Bytes(SaveBook.Open(save.With([(0, box)])).At(0, 0)));
     }
 
     [Theory]

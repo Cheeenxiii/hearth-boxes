@@ -229,9 +229,9 @@ internal static class Travel
         };
         var converted = EntityConverter.ConvertToType(creature, format, out var result)
             ?? throw new RequestException($"the creature cannot reach generation {generation}: {result}");
-        // The games take the object away on the way up. Here it only stays when the new generation does not have it.
-        if (creature.Format >= 3)
-            converted.HeldItem = ItemIn(converted, creature.HeldItem, creature);
+        // From generation 3 on, the games take the object away on the way up. Here it only stays when the new generation
+        // does not have it. Generation 2 makes one up for the creatures of generation 1: each journey would add another.
+        converted.HeldItem = ItemIn(converted, creature.HeldItem, creature);
         return converted;
     }
 
