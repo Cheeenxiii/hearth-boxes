@@ -3,10 +3,11 @@
 
 use std::env;
 use std::error::Error;
-use std::fs;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt;
 
 use hearth_boxes::family::{BoxContent, Bytes, Creature, Family, Program, Request};
-use hearth_boxes::session::{BoxPlace, Place, Session, Slot};
+use hearth_boxes::session::{BoxPlace, COLLECTION, Place, Session, Slot};
 use hearth_boxes::vault::Vault;
 use tempfile::TempDir;
 
@@ -77,7 +78,7 @@ fn a_creature_goes_from_one_save_to_another_and_back() -> Result<(), Box<dyn Err
     fs::write(&emerald, save.0)?;
     fs::write(&ruby, empty_save(0, 0).0)?;
 
-    let vault = Vault::open(directory.path().join("state"))?;
+    let vault = Vault::open(directory.path().join("state"), COLLECTION)?;
     let mut session = Session::open(Program::new(&program), vault, "en")?;
     session.open_game(&emerald)?;
     session.open_game(&ruby)?;
@@ -93,7 +94,7 @@ fn a_creature_goes_from_one_save_to_another_and_back() -> Result<(), Box<dyn Err
     session.save()?;
     drop(session);
 
-    let vault = Vault::open(directory.path().join("state"))?;
+    let vault = Vault::open(directory.path().join("state"), COLLECTION)?;
     let mut session = Session::open(Program::new(&program), vault, "en")?;
     session.open_game(&emerald)?;
     session.open_game(&ruby)?;
@@ -106,5 +107,25 @@ fn a_creature_goes_from_one_save_to_another_and_back() -> Result<(), Box<dyn Err
     assert_eq!(resident.description.species, "Pikachu");
     session.save()?;
     assert_eq!(session.collection().entries.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_program_that_stopped_starts_again() -> Result<(), Box<dyn Error>> {
+    let directory = TempDir::new()?;
+    let path = directory.path().join("program");
+    // It answers one request.
+    fs::write(&path, "#!/bin/sh\nread -r _\necho '{}'\n")?;
+    fs::set_permissions(&path, Permissions::from_mode(0o755))?;
+    let mut program = Program::new(&path);
+    let request = Request::Write {
+        save: &Bytes(Vec::new()),
+        boxes: Vec::new(),
+    };
+    for _ in 0..3 {
+        program.ask(&request)?;
+    }
+    fs::write(&path, "#!/bin/sh\n")?;
+    assert!(program.ask(&request).is_err());
     Ok(())
 }

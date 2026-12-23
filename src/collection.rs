@@ -35,6 +35,27 @@ pub struct Entry {
     /// The objects that it had to put down to go up to a new generation, under their number in the
     /// former one.
     pub left_items: Vec<LeftItem>,
+    /// The creatures of games that look to be this one, and that the player said are not.
+    pub apart: Vec<Apart>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Apart {
+    pub playthrough: String,
+    pub creature: Creature,
+}
+
+impl Entry {
+    /// The state in which a playthrough last had the creature, and its identity there.
+    pub fn known_as(&self, playthrough: &str) -> Option<(&Creature, &str)> {
+        match &self.loan {
+            Some(loan) if loan.playthrough == playthrough => Some((&loan.copy, &loan.identity)),
+            _ => self
+                .visits
+                .get(playthrough)
+                .map(|visit| (&visit.copy, visit.identity.as_str())),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,22 +124,22 @@ impl Default for Collection {
 }
 
 impl Collection {
-    pub fn read(content: &[u8]) -> Result<Self, Error> {
+    pub fn read(content: &str) -> Result<Self, Error> {
         #[derive(Deserialize)]
         struct Header {
             version: u32,
         }
-        if serde_json::from_slice::<Header>(content)?.version > VERSION {
+        if serde_json::from_str::<Header>(content)?.version > VERSION {
             return Err(Error::Newer);
         }
-        let collection: Self = serde_json::from_slice(content)?;
+        let collection: Self = serde_json::from_str(content)?;
         collection.check()?;
         Ok(collection)
     }
 
-    pub fn write(&self) -> Result<Vec<u8>, Error> {
+    pub fn write(&self) -> Result<String, Error> {
         self.check()?;
-        Ok(serde_json::to_vec(self)?)
+        Ok(serde_json::to_string(self)?)
     }
 
     pub fn new_id(&mut self) -> EntryId {

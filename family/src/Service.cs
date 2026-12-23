@@ -68,7 +68,8 @@ internal static class Service
                 Write(back.Creature),
                 back.LearnedMoves,
                 back.ItemStays,
-                back.LeftItem == 0 ? null : back.LeftItem),
+                back.LeftItem == 0 ? null : back.LeftItem,
+                back.Earlier),
         };
     }
 

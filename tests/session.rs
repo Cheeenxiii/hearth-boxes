@@ -9,7 +9,7 @@ use hearth_boxes::family::{
     Alphabet, Answer, Book, BookBox, BookSlot, Bytes, Creature, Departure, Description, Error,
     Family, Refusal, Request, Return,
 };
-use hearth_boxes::session::{self, Blocked, BoxPlace, Journey, Place, Session, Slot};
+use hearth_boxes::session::{self, Blocked, BoxPlace, COLLECTION, Journey, Place, Session, Slot};
 use hearth_boxes::vault::{self, Vault};
 use serde::{Deserialize, Serialize};
 use tempfile::TempDir;
@@ -34,6 +34,14 @@ fn name(creature: &Creature) -> String {
         .next()
         .unwrap_or_default()
         .to_owned()
+}
+
+fn experience(creature: &Creature) -> u32 {
+    text(creature)
+        .split(':')
+        .nth(1)
+        .and_then(|number| number.parse().ok())
+        .unwrap_or_default()
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -88,7 +96,7 @@ impl Family for TestFamily {
                 last,
                 ..
             } => {
-                let generation = if *game == "old" {
+                let generation = if ["old", "other"].contains(game) {
                     2
                 } else if *game == "third" {
                     3
@@ -131,6 +139,7 @@ impl Family for TestFamily {
                     learned_moves: Vec::new(),
                     item_stays: false,
                     left_item: None,
+                    earlier: experience(back) < experience(left),
                 });
             }
             Request::Write { save, boxes } => {
@@ -163,7 +172,7 @@ fn description(creature: &Creature) -> Description {
         ability: None,
         item: None,
         shiny: false,
-        egg: false,
+        egg: name(creature).starts_with("egg"),
         trainer: String::new(),
         moves: Vec::new(),
         stats: Vec::new(),
@@ -223,7 +232,7 @@ impl Table {
     }
 
     fn session(&self) -> std::result::Result<Session<TestFamily>, session::Error> {
-        Session::open(TestFamily, Vault::open(self.state())?, "en")
+        Session::open(TestFamily, Vault::open(self.state(), COLLECTION)?, "en")
     }
 }
 
@@ -512,7 +521,111 @@ fn a_playthrough_is_open_once() -> Result {
     ));
     assert!(matches!(
         session.open_game(Path::new("/none")),
-        Err(session::Error::File(..))
+        Err(session::Error::Vault(vault::Error::File(..)))
     ));
+    Ok(())
+}
+
+/// Lends a creature of the third game to the fourth one, and closes.
+fn lend(table: &Table) -> std::result::Result<PathBuf, Box<dyn StdError>> {
+    let third = table.put("third", 3, &[["ana:5", "", "", ""]])?;
+    let fourth = table.put("fourth", 4, &[["", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.open_game(&fourth)?;
+    session.exchange(game(0, 0), game(1, 0))?;
+    session.save()?;
+    Ok(fourth)
+}
+
+#[test]
+fn a_recalled_creature_that_shows_up_again_is_not_taken_for_a_new_one() -> Result {
+    let table = Table::new()?;
+    let fourth = lend(&table)?;
+    table.put("fourth", 4, &[["", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    let [id] = session.missing(0)[..] else {
+        return Err("one creature is missing".into());
+    };
+    session.recall(id, home(0, 0))?;
+    session.save()?;
+    drop(session);
+
+    table.put("fourth", 4, &[["ana:7", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    assert_eq!(
+        blocked(session.exchange(game(0, 0), home(0, 1))),
+        Some(Blocked::Twin(id))
+    );
+    assert_eq!(
+        blocked(session.exchange(home(0, 0), game(0, 1))),
+        Some(Blocked::Twin(id))
+    );
+    session.reconnect(game(0, 0))?;
+    session.exchange(game(0, 0), home(0, 1))?;
+    assert_eq!(original(&session, id), "ana:7");
+    assert_eq!(session.collection().entries.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_creature_that_was_told_apart_stays_so() -> Result {
+    let table = Table::new()?;
+    let fourth = lend(&table)?;
+    table.put("fourth", 4, &[["ana:5", "ana:3", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    assert!(matches!(
+        blocked(session.exchange(game(0, 1), home(0, 0))),
+        Some(Blocked::Twin(_))
+    ));
+    session.tell_apart(game(0, 1))?;
+    session.save()?;
+    drop(session);
+
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    session.exchange(game(0, 1), home(0, 0))?;
+    assert_eq!(session.collection().entries.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn a_former_state_does_not_replace_a_creature_by_surprise() -> Result {
+    let table = Table::new()?;
+    let fourth = lend(&table)?;
+    table.put("fourth", 4, &[["ana:2", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&fourth)?;
+    let result = blocked(session.exchange(game(0, 0), home(0, 0)));
+    let Some(Blocked::Earlier(id)) = result else {
+        return Err("the player is not asked".into());
+    };
+
+    session.keep_original(game(0, 0))?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    assert_eq!(original(&session, id), "ana:5");
+    assert!(session.undo() && session.undo());
+
+    session.take_earlier(game(0, 0))?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    assert_eq!(original(&session, id), "ana:2");
+    Ok(())
+}
+
+#[test]
+fn an_old_egg_only_goes_back_where_it_was_laid() -> Result {
+    let table = Table::new()?;
+    let old = table.put("old", 2, &[["egg:1", "", "", ""]])?;
+    let other = table.put("other", 2, &[["", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&old)?;
+    session.open_game(&other)?;
+    let result = blocked(session.exchange(game(0, 0), game(1, 0)));
+    assert_eq!(result, Some(Blocked::Refused(Refusal::Egg)));
+    session.exchange(game(0, 0), home(0, 0))?;
+    session.exchange(home(0, 0), game(0, 0))?;
     Ok(())
 }

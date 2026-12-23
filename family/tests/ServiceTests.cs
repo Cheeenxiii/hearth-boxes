@@ -81,6 +81,40 @@ public class ServiceTests
             (string)Ask(new { @do = "describe", creature = Entry(creature), language = "en" })["description"]!["identity"]!;
     }
 
+    [Theory]
+    [InlineData("emerald")]
+    [InlineData("platinum")]
+    [InlineData("black-white")]
+    public void AnEggKeepsItsIdentityWhenAnotherPlayerHatchesIt(string game)
+    {
+        var egg = Specimen.Of(Game.Of(game), (ushort)Species.Togepi);
+        egg.IsEgg = true;
+        egg.RefreshChecksum();
+        var hatched = egg.Clone();
+        hatched.IsEgg = false;
+        (hatched.TID16, hatched.SID16, hatched.OriginalTrainerName) = (1, 2, "Bob");
+        hatched.RefreshChecksum();
+        var identities = new[] { egg, hatched }.Select(creature =>
+            (string)Ask(new { @do = "describe", creature = Entry(creature), language = "en" })["description"]!["identity"]!);
+        Assert.Single(identities.Distinct());
+    }
+
+    [Fact]
+    public void AFormerStateIsToldFromProgress()
+    {
+        var original = Specimen.Of(Game.Of("emerald"), (ushort)Species.Pikachu);
+        var trained = original.Clone();
+        trained.EXP += 100;
+        trained.RefreshChecksum();
+        Assert.False(IsEarlier(original, trained));
+        Assert.False(IsEarlier(original, original));
+        Assert.True(IsEarlier(trained, original));
+
+        static bool IsEarlier(PKM left, PKM back) =>
+            (bool)Ask(new { @do = "carry", original = Entry(left), left = Entry(left), back = Entry(back), itemStayed = false })
+                ["return"]!["earlier"]!;
+    }
+
     [Fact]
     public void APlaythroughHasANameOfItsOwn()
     {

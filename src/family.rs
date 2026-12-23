@@ -2,7 +2,10 @@
 
 use std::ffi::{OsStr, OsString};
 use std::io::{self, BufRead, BufReader, Write};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::thread;
+use std::time::Duration;
 
 use base64::prelude::{BASE64_STANDARD, Engine as _};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
@@ -188,6 +191,8 @@ pub struct Return {
     pub learned_moves: Vec<u16>,
     pub item_stays: bool,
     pub left_item: Option<u32>,
+    /// The copy is from before the one that left: a former save was put back.
+    pub earlier: bool,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -207,6 +212,9 @@ pub trait Family {
     fn ask(&mut self, request: &Request<'_>) -> Result<Answer, Error>;
 }
 
+/// How long a request can take. The longest write a save in a few hundredths of a second.
+const PATIENCE: Duration = Duration::from_secs(20);
+
 /// The program, started when it is first needed and again after it stopped: it keeps nothing.
 pub struct Program {
     path: OsString,
@@ -222,11 +230,23 @@ impl Program {
     }
 
     fn exchange(&mut self, line: &str) -> io::Result<String> {
-        let running = match self.running.take() {
-            Some(running) => running,
-            None => Running::start(&self.path)?,
-        };
-        self.running.insert(running).exchange(line)
+        if let Some(mut running) = self.running.take() {
+            match running.exchange(line) {
+                // It stopped since the last request, and a request can be made again.
+                Err(error) if error.kind() != io::ErrorKind::TimedOut => {
+                    warn!(%error, "the program of the family starts again");
+                }
+                Err(error) => return Err(error),
+                Ok(answer) => {
+                    self.running = Some(running);
+                    return Ok(answer);
+                }
+            }
+        }
+        let mut running = Running::start(&self.path)?;
+        let answer = running.exchange(line)?;
+        self.running = Some(running);
+        Ok(answer)
     }
 }
 
@@ -235,7 +255,7 @@ impl Family for Program {
         let mut line =
             serde_json::to_string(request).map_err(|error| Error::Unexpected(error.to_string()))?;
         line.push('\n');
-        let answer = self.exchange(&line).inspect_err(|_| self.running = None)?;
+        let answer = self.exchange(&line)?;
         let answer: Answer =
             serde_json::from_str(&answer).map_err(|error| Error::Unexpected(error.to_string()))?;
         match answer.error {
@@ -248,7 +268,8 @@ impl Family for Program {
 struct Running {
     child: Child,
     requests: ChildStdin,
-    answers: BufReader<ChildStdout>,
+    /// One line each, from a thread that ends with the program.
+    answers: Receiver<io::Result<String>>,
 }
 
 impl Running {
@@ -257,24 +278,35 @@ impl Running {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?;
-        match (child.stdin.take(), child.stdout.take()) {
-            (Some(requests), Some(answers)) => Ok(Self {
-                child,
-                requests,
-                answers: BufReader::new(answers),
-            }),
-            _ => Err(io::Error::other("the program has no input or output")),
-        }
+        let (Some(requests), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
+            return Err(io::Error::other("the program has no input or output"));
+        };
+        let (answer, answers) = mpsc::channel();
+        thread::Builder::new()
+            .name("family".to_owned())
+            .spawn(move || {
+                for line in BufReader::new(output).lines() {
+                    if answer.send(line).is_err() {
+                        break;
+                    }
+                }
+            })?;
+        Ok(Self {
+            child,
+            requests,
+            answers,
+        })
     }
 
     fn exchange(&mut self, line: &str) -> io::Result<String> {
         self.requests.write_all(line.as_bytes())?;
         self.requests.flush()?;
-        let mut answer = String::new();
-        if self.answers.read_line(&mut answer)? == 0 {
-            return Err(io::ErrorKind::UnexpectedEof.into());
-        }
-        Ok(answer)
+        self.answers
+            .recv_timeout(PATIENCE)
+            .map_err(|error| match error {
+                RecvTimeoutError::Timeout => io::ErrorKind::TimedOut,
+                RecvTimeoutError::Disconnected => io::ErrorKind::UnexpectedEof,
+            })?
     }
 }
 

@@ -51,7 +51,11 @@ internal sealed record Departure(
 /// <param name="LeftItem">
 /// The object that the creature had to put down to go up to a new generation, under its number in the former one, or 0.
 /// </param>
-internal sealed record Return(PKM Creature, ushort[] LearnedMoves, bool ItemStays, int LeftItem);
+/// <param name="Earlier">
+/// The copy that came back is from before the one that left: a former save was put back, and the creature loses what it
+/// lived since.
+/// </param>
+internal sealed record Return(PKM Creature, ushort[] LearnedMoves, bool ItemStays, int LeftItem, bool Earlier);
 
 /// <summary>
 /// Takes creatures from one generation to another. The original stays as it was: a game gets a copy, and what changes
@@ -123,7 +127,7 @@ internal static class Travel
             throw new RequestException("the second state of the creature is of an older generation");
         // Nothing is known of what is in an egg. Once hatched, it is the creature that the game made of it.
         if (before.IsEgg && !after.IsEgg)
-            return new Return(after.Clone(), [], false, 0);
+            return new Return(after.Clone(), [], false, 0, false);
         var (result, leftItem) = (onto.Clone(), 0);
         if (after.Species != before.Species)
         {
@@ -157,7 +161,9 @@ internal static class Travel
             FollowItem(result);
         result.RefreshChecksum();
         var known = MovesOf(before);
-        return new Return(result, [.. MovesOf(after).Where(move => !known.Contains(move))], itemStays, leftItem);
+        // No game takes experience away.
+        var earlier = after.EXP < before.EXP || (after.IsEgg && !before.IsEgg);
+        return new Return(result, [.. MovesOf(after).Where(move => !known.Contains(move))], itemStays, leftItem, earlier);
     }
 
     /// <summary>Turns a creature into its evolution, as the games do.</summary>
