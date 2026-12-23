@@ -422,15 +422,16 @@ impl View<'_> {
             return Described::default();
         };
         let then = Description {
-            species: evolution.species.clone(),
             number: evolution.number,
             form: evolution.form,
-            nickname: None,
             ..one.clone()
         };
         Described::default()
             .object("now", self.creature(one).text("species", &one.species))
-            .object("then", self.creature(&then))
+            .object(
+                "then",
+                self.creature(&then).text("species", &evolution.species),
+            )
             .text_if("item", evolution.item.as_deref())
     }
 

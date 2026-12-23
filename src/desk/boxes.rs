@@ -6,7 +6,7 @@ use hearth_controller::buttons::Button;
 
 use crate::keeper::{Order, Question};
 use crate::session::{Blocked, BoxPlace, Place, Stayed};
-use crate::shown::{Passage, Shown, ShownSlot};
+use crate::shown::{Passage, Shown};
 
 /// Every box is drawn with this many slots side by side.
 pub const COLUMNS: usize = 6;
@@ -238,12 +238,11 @@ impl Boxes {
 
     /// Whether what has the focus can become something else where it is.
     pub(super) fn can_change(&self, shown: &Shown) -> bool {
-        let is_unreadable = |slot: &ShownSlot| matches!(slot, ShownSlot::Unreadable);
         self.is_free()
             && !self.is_closed(shown)
             && shown
                 .box_at(self.within(self.side))
-                .is_some_and(|one| !one.slots.iter().any(is_unreadable))
+                .is_some_and(|one| !one.has_unreadable())
     }
 
     pub(super) fn start_frame(&mut self) {

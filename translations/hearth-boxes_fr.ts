@@ -446,16 +446,12 @@
     <message>
         <source>Make %1 evolve?</source>
         <extracomment>%1 is a creature.</extracomment>
-        <translation>Faire évoluer %1 ?</translation>
-    </message>
-    <message>
-        <source>In the games, it only evolves in a trade. It keeps its level, its moves and its trainer.</source>
-        <translation>Dans les jeux, il n’évolue que lors d’un échange. Il garde son niveau, ses capacités et son dresseur.</translation>
+        <translation>Faire évoluer %1&#xa0;?</translation>
     </message>
     <message>
         <source>Its item is used: %1.</source>
         <extracomment>%1 is an object that a creature holds.</extracomment>
-        <translation>Son objet est utilisé : %1.</translation>
+        <translation>Son objet est utilisé&#xa0;: %1.</translation>
     </message>
     <message>
         <source>Once the changes are saved, an evolution can&apos;t be undone.</source>
@@ -464,6 +460,10 @@
     <message>
         <source>Evolve</source>
         <translation>Faire évoluer</translation>
+    </message>
+    <message>
+        <source>In the games, this evolution takes a trade. It keeps its level, its moves and its trainer.</source>
+        <translation>Dans les jeux, cette évolution demande un échange. Il garde son niveau, ses capacités et son dresseur.</translation>
     </message>
 </context>
 <context>

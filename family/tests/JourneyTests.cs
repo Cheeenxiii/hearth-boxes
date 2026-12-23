@@ -75,6 +75,30 @@ public class JourneyTests
         Assert.Equal(original.PID, back.PID);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnEvolutionUsesTheItemOnce(bool atHome)
+    {
+        const int metalCoat = 233;
+        var original = Specimen.Of(Platinum, (ushort)Species.Scyther);
+        original.HeldItem = metalCoat;
+        var copy = Travel.Depart(original, Black).Copy;
+        Assert.Equal(metalCoat, copy.HeldItem);
+        PKM evolved, other;
+        if (atHome)
+        {
+            evolved = TradeEvolution.Of(original)!.Apply(original);
+            other = Travel.Depart(evolved, Black, new Stay(original, copy, ItemStays: false)).Copy;
+        }
+        else
+        {
+            evolved = TradeEvolution.Of(copy)!.Apply(copy);
+            other = Travel.Carry(copy, evolved, original, itemsApart: false).Creature;
+        }
+        Assert.All([evolved, other], one => Assert.Equal(((ushort)Species.Scizor, 0), (one.Species, one.HeldItem)));
+    }
+
     [Fact]
     public void ACreatureThatOutgrowsItsGenerationGoesOnInTheNewOne()
     {

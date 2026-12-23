@@ -142,6 +142,8 @@ pub enum Journey {
         entry: EntryId,
         learned_moves: Vec<u16>,
         left_item: Option<LeftItem>,
+        /// What the game had, when the creature of the player stayed as it was instead.
+        given_up: Option<Creature>,
     },
     /// Its game does not have it any more: it is again as it was when it left.
     Recalled { entry: EntryId, game: usize },
@@ -154,6 +156,8 @@ pub enum Journey {
     },
     /// It evolved where it is, as if it had been traded.
     Evolved {
+        from: Creature,
+        to: Creature,
         former: Box<Description>,
         now: Box<Description>,
     },
@@ -647,6 +651,8 @@ impl<F: Family> Session<F> {
         let evolved = expect(self.family.ask(&request)?.evolved, "evolution")?;
         let now = describe(&mut self.family, &self.language, &evolved)?;
         let journey = Journey::Evolved {
+            from: creature,
+            to: evolved.clone(),
             former: Box::new(former),
             now: Box::new(now.clone()),
         };
@@ -659,8 +665,16 @@ impl<F: Family> Session<F> {
                 self.steps.push(step);
             }
             Content::Game(_, resident) => {
-                let mut step = self.new_step();
-                step.journeys.push(journey);
+                let mut plan = Plan::default();
+                if let Some(id) = resident.entry {
+                    let mut entry = self.collection.entries[&id].clone();
+                    if let Some(loan) = &mut entry.loan {
+                        loan.recognised = Some(evolved.clone());
+                    }
+                    plan.entries.insert(id, entry);
+                }
+                plan.journeys.push(journey);
+                let step = self.begin(plan);
                 let resident = Resident {
                     creature: evolved,
                     description: now,
@@ -793,8 +807,9 @@ impl<F: Family> Session<F> {
             .collect();
         for (index, game) in self.games.iter().enumerate() {
             for (_, resident) in residents(&game.boxes) {
+                let creature = self.before_evolving(&resident.creature);
                 let was_there = residents(&game.written).any(|(_, former)| {
-                    former.creature == resident.creature || former.entry == resident.entry
+                    former.creature == *creature || former.entry == resident.entry
                 });
                 if let Some(entry) = resident.entry.filter(|_| !was_there) {
                     arrivals.push(Arrival {
@@ -805,6 +820,15 @@ impl<F: Family> Session<F> {
             }
         }
         arrivals
+    }
+
+    /// What a creature was in the files, if all that happened to it is that it evolved.
+    fn before_evolving<'a>(&'a self, creature: &'a Creature) -> &'a Creature {
+        let from = self.journeys().find_map(|journey| match journey {
+            Journey::Evolved { from, to, .. } if to == creature => Some(from),
+            _ => None,
+        });
+        from.unwrap_or(creature)
     }
 
     /// Whether a game has the copy of a creature of the player.
@@ -1022,6 +1046,7 @@ impl<F: Family> Session<F> {
                         entry: id,
                         learned_moves: Vec::new(),
                         left_item: None,
+                        given_up: Some(resident.creature),
                     });
                     (
                         id,
@@ -1071,6 +1096,7 @@ impl<F: Family> Session<F> {
                         entry: id,
                         learned_moves: back.learned_moves,
                         left_item,
+                        given_up: None,
                     });
                     (id, entry, visit)
                 }
@@ -1346,19 +1372,26 @@ fn recognise(collection: &Collection, playthrough: &str, boxes: &mut [GameBox]) 
         .filter_map(|(id, entry)| Some((*id, entry.loan.as_ref()?)))
         .filter(|(_, loan)| loan.playthrough == playthrough)
         .collect();
-    // Which one it is does not matter when they are the same in everything.
-    for resident in unknown(boxes) {
-        let same = lent
-            .iter()
-            .position(|(_, loan)| loan.copy == resident.creature);
-        resident.entry = same.map(|index| lent.swap_remove(index).0);
-    }
-    for resident in unknown(boxes) {
-        let same = lent
-            .iter()
-            .position(|(_, loan)| loan.recognised.as_ref() == Some(&resident.creature));
-        resident.entry = same.map(|index| lent.swap_remove(index).0);
-    }
+    // Which one it is does not matter when they are the same in everything. What a copy is known to
+    // have become comes first, since another creature can still be as it was, unless it can be another
+    // copy as it left.
+    let is_recognised =
+        |loan: &Loan, creature: &Creature| loan.recognised.as_ref() == Some(creature);
+    let is_unchanged = |loan: &Loan, creature: &Creature| loan.copy == *creature;
+    let copies: Vec<_> = lent.iter().map(|&(_, loan)| &loan.copy).collect();
+    let mut know = |boxes: &mut [GameBox], is_it: &dyn Fn(&Loan, &Creature) -> bool| {
+        for resident in unknown(boxes) {
+            let same = lent
+                .iter()
+                .position(|(_, loan)| is_it(loan, &resident.creature));
+            resident.entry = same.map(|index| lent.swap_remove(index).0);
+        }
+    };
+    know(boxes, &|loan, creature| {
+        is_recognised(loan, creature) && !copies.contains(&creature)
+    });
+    know(boxes, &is_unchanged);
+    know(boxes, &is_recognised);
     // One that changed is known by its identity if no other creature is known to have it. Otherwise it
     // is a twin, and the player says which one it is.
     let alone = |identity: &str| {

@@ -50,7 +50,7 @@ DialogLayer {
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             metrics: root.metrics
-            text: Words.name(state.creature)
+            text: state.creature?.species ?? ""
         }
     }
 
@@ -93,7 +93,7 @@ DialogLayer {
         metrics: root.metrics
         color: Tokens.textSecondary
         text: {
-            const told = [qsTr("In the games, it only evolves in a trade. It keeps its level, its moves and its trainer.")];
+            const told = [qsTr("In the games, this evolution takes a trade. It keeps its level, its moves and its trainer.")];
             if (root.evolution.item)
                 //: %1 is an object that a creature holds.
                 told.push(qsTr("Its item is used: %1.").arg(root.evolution.item));

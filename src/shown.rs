@@ -261,12 +261,16 @@ impl ShownGame {
 impl ShownGame {
     /// Whether some of what it holds is not known.
     pub fn has_unreadable(&self) -> bool {
-        let mut slots = self.boxes.iter().flat_map(|one| &one.slots);
-        slots.any(|slot| matches!(slot, ShownSlot::Unreadable))
+        self.boxes.iter().any(ShownBox::has_unreadable)
     }
 }
 
 impl ShownBox {
+    pub fn has_unreadable(&self) -> bool {
+        let mut slots = self.slots.iter();
+        slots.any(|slot| matches!(slot, ShownSlot::Unreadable))
+    }
+
     pub fn count(&self) -> usize {
         let is_held = |slot: &&ShownSlot| !matches!(slot, ShownSlot::Empty);
         self.slots.iter().filter(is_held).count()
@@ -281,7 +285,7 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
     // Those of a game that took the place of the ones of the player: they are not told twice.
     let mut taken = BTreeSet::new();
     let mut arrivals = Vec::new();
-    let mut trips = Vec::new();
+    let mut evolved = Vec::new();
     for journey in session.journeys() {
         match journey {
             Journey::Left {
@@ -293,7 +297,9 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
                 entry,
                 learned_moves,
                 left_item,
+                given_up,
             } => {
+                evolved.retain(|(creature, _)| given_up.as_ref() != Some(*creature));
                 put_down.extend(left_item.map(|_| *entry));
                 learned.entry(*entry).or_default().extend(learned_moves);
             }
@@ -316,9 +322,12 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
                     arrivals.push((*entry, Destination::Settled { game, replaced }, None));
                 }
             }
-            Journey::Evolved { former, now } => trips.push(Trip::evolution(former, now)),
+            Journey::Evolved {
+                to, former, now, ..
+            } => evolved.push((to, Trip::evolution(former, now))),
         }
     }
+    let mut trips: Vec<_> = evolved.into_iter().map(|(_, trip)| trip).collect();
     arrivals.extend(
         session
             .arrivals()
