@@ -144,6 +144,15 @@ impl Shown {
         }
     }
 
+    /// Every place of the player, or of the game that has this box.
+    pub fn places(&self, within: BoxPlace) -> impl Iterator<Item = Place> {
+        let boxes = self.siblings(within).iter().enumerate();
+        boxes.flat_map(move |(index, one)| {
+            let within = within.sibling(index);
+            (0..one.slots.len()).map(move |slot| Place { within, slot })
+        })
+    }
+
     pub fn slot(&self, place: Place) -> Option<&ShownSlot> {
         self.box_at(place.within)?.slots.get(place.slot)
     }

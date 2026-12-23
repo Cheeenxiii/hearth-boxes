@@ -162,6 +162,8 @@ pub struct Description {
     pub item: Option<String>,
     pub shiny: bool,
     pub egg: bool,
+    /// The game that it comes from, when it is known.
+    pub origin: Option<String>,
     pub trainer: String,
     pub moves: Vec<String>,
     pub stats: Vec<u32>,

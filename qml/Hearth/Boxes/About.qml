@@ -15,6 +15,8 @@ Item {
     // Of the other side, where it could go.
     property string game
     property bool damaged: false
+    // Where it is, told instead of where it can go.
+    property string place
 
     readonly property real unit: metrics.unit
     readonly property var passage: creature.passage ?? null
@@ -30,6 +32,8 @@ Item {
     }
 
     function verdict(): string {
+        if (place !== "")
+            return place;
         if (damaged)
             return qsTr("This save is damaged: it stays there");
         if (creature.twin)
@@ -128,7 +132,7 @@ Item {
             readonly property string sign: root.creature.twin || root.damaged ? "warning" : root.passage?.refusal ? "prohibit" : "check"
 
             anchors.verticalCenter: parent.verticalCenter
-            visible: verdict.text !== ""
+            visible: verdict.text !== "" && root.place === ""
             path: Icons.path(sign) || BoxIcons.path(sign)
             drawingSize: Icons.viewBoxSize
             size: root.metrics.chevronSize

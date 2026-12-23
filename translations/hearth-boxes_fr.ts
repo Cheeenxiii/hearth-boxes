@@ -138,6 +138,14 @@
         <extracomment>%1 is how many places of a box are taken, %2 how many there are.</extracomment>
         <translation>%1 sur %2</translation>
     </message>
+    <message>
+        <source>Search</source>
+        <translation>Chercher</translation>
+    </message>
+    <message>
+        <source>Search all the boxes</source>
+        <translation>Chercher dans toutes les boîtes</translation>
+    </message>
 </context>
 <context>
     <name>AskingView</name>
@@ -696,6 +704,82 @@
     </message>
 </context>
 <context>
+    <name>SearchView</name>
+    <message>
+        <source>By</source>
+        <translation>Par</translation>
+    </message>
+    <message>
+        <source>Order</source>
+        <translation>Ordre</translation>
+    </message>
+    <message>
+        <source>Can go to</source>
+        <translation>Peut aller dans</translation>
+    </message>
+    <message>
+        <source>Comes from</source>
+        <translation>Vient de</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Type</translation>
+    </message>
+    <message>
+        <source>Shiny</source>
+        <translation>Couleur rare</translation>
+    </message>
+    <message>
+        <source>Any game</source>
+        <translation>Tous les jeux</translation>
+    </message>
+    <message>
+        <source>Any</source>
+        <translation>Peu importe</translation>
+    </message>
+    <message>
+        <source>Only</source>
+        <translation>Seulement</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Chercher</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Changer</translation>
+    </message>
+    <message>
+        <source>Sort and filter</source>
+        <translation>Trier et filtrer</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Go to its box</source>
+        <translation>Aller à sa boîte</translation>
+    </message>
+    <message>
+        <source>%1 of %2 Pokémon</source>
+        <extracomment>%1 is how many are found, %2 how many there are.</extracomment>
+        <translation>%1 Pokémon sur %2</translation>
+    </message>
+    <message>
+        <source>No Pokémon matches</source>
+        <translation>Aucun Pokémon ne correspond</translation>
+    </message>
+    <message>
+        <source>Sort</source>
+        <translation>Trier</translation>
+    </message>
+    <message>
+        <source>Filter</source>
+        <translation>Filtrer</translation>
+    </message>
+</context>
+<context>
     <name>Strip</name>
     <message numerus="yes">
         <source>%n Pokémon stayed where they were</source>
@@ -988,6 +1072,47 @@
     <message>
         <source>This box holds a Pokémon that can&apos;t be read, so it stays closed</source>
         <translation>Cette boîte contient un Pokémon illisible, elle reste donc fermée</translation>
+    </message>
+    <message>
+        <source>Colosseum or XD</source>
+        <translation>Colosseum ou XD</translation>
+    </message>
+    <message>
+        <source>Number</source>
+        <translation>Numéro</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nom</translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation>Niveau</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Type</translation>
+    </message>
+    <message>
+        <source>Z to A</source>
+        <translation>De Z à A</translation>
+    </message>
+    <message>
+        <source>A to Z</source>
+        <translation>De A à Z</translation>
+    </message>
+    <message>
+        <source>%1 first</source>
+        <extracomment>%1 is the type that comes first.</extracomment>
+        <translation>%1 en premier</translation>
+    </message>
+    <message>
+        <source>Highest first</source>
+        <translation>Décroissant</translation>
+    </message>
+    <message>
+        <source>Lowest first</source>
+        <translation>Croissant</translation>
     </message>
 </context>
 </TS>

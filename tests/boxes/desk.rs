@@ -4,7 +4,7 @@ use std::error::Error as StdError;
 use std::fs;
 use std::path::PathBuf;
 
-use hearth_boxes::desk::{Act, Choice, Desk, Hand, Note, Over, Page, Side, Waiting};
+use hearth_boxes::desk::{Act, AllFocus, Choice, Desk, Hand, Note, Over, Page, Side, Waiting};
 use hearth_boxes::family::Refusal;
 use hearth_boxes::keeper::{Answer, Failure, Keeper, Question, Report};
 use hearth_boxes::session::{Blocked, BoxPlace, Place, TwinAt};
@@ -777,10 +777,10 @@ fn a_box_is_chosen_among_all() -> Result {
     // What is carried goes along.
     player.press(&[Confirm, Up, Confirm]);
     assert_eq!(player.desk.page(), Page::All);
-    assert_eq!(player.desk.all(), BoxPlace::Game(0, 0));
+    assert_eq!(player.desk.all(), AllFocus::Box(0));
     // The last row is short.
     player.press(&[Right, Right, Right, Down, Right, Right]);
-    assert_eq!(player.desk.all(), BoxPlace::Game(0, 4));
+    assert_eq!(player.desk.all(), AllFocus::Box(4));
     player.press(&[Back]);
     assert_eq!(player.desk.boxes().within(Side::Game), BoxPlace::Game(0, 0));
     player.press(&[Confirm, Down, Right, Confirm]);
@@ -789,6 +789,94 @@ fn a_box_is_chosen_among_all() -> Result {
     assert!(!player.desk.boxes().banner());
     player.press(&[Right, Confirm]);
     assert_eq!(player.names(Side::Game, 0..2), ["bob", "ana"]);
+    Ok(())
+}
+
+impl Player {
+    /// The names of those that are found, in their order.
+    fn found(&self) -> Vec<String> {
+        let held = |place| self.desk.shown().held(place);
+        let found = self.desk.search().found.iter();
+        let found = found.filter_map(|place| held(*place));
+        found.map(|one| one.description.name().to_owned()).collect()
+    }
+}
+
+#[test]
+fn creatures_are_looked_for_in_every_box() -> Result {
+    let table = Table::new()?;
+    table.put(
+        "a fourth",
+        4,
+        &[["ANA:7:fire", "Éric:3:water:emerald", "", ""]],
+    )?;
+    table.put(
+        "third",
+        3,
+        &[
+            ["zoe:9:fire", "", "", ""],
+            ["starfred:5:water", "egg:1:fire", "", ""],
+        ],
+    )?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Menu, Confirm, Right, Confirm, Left, Confirm]);
+    player.press(&[Back, Right, Confirm]);
+    player.press(&[Up, Confirm, Up]);
+    assert_eq!(player.desk.all(), AllFocus::Search);
+    player.press(&[Confirm]);
+    assert_eq!(player.desk.page(), Page::Search);
+    assert_eq!(player.desk.search().total, 5);
+
+    // By name, an accent counts for nothing; what is in an egg is not told.
+    player.press(&[Action, Right]);
+    let by_name = ["ANA", "Éric", "starfred", "zoe", "egg"];
+    assert_eq!(player.found(), by_name);
+    // By level, the highest first.
+    player.press(&[Right]);
+    let by_level = ["zoe", "ANA", "starfred", "Éric", "egg"];
+    assert_eq!(player.found(), by_level);
+
+    // Only those of the player that the game takes.
+    player.press(&[Down, Down, Right]);
+    assert_eq!(player.found(), ["Éric"]);
+    assert!(!player.desk.is_trying());
+    player.press(&[Left, Down, Right]);
+    assert_eq!(player.desk.search().origin, Some("emerald"));
+    assert_eq!(player.found(), ["Éric"]);
+    player.press(&[Right, Down, Right]);
+    assert_eq!(player.found(), ["zoe", "ANA"]);
+    player.press(&[Left, Down, Right]);
+    assert_eq!(player.found(), ["starfred"]);
+
+    // It is shown where it is.
+    player.press(&[Back, Confirm]);
+    assert_eq!(player.desk.page(), Page::Boxes);
+    let place = Place {
+        within: BoxPlace::Game(1, 1),
+        slot: 0,
+    };
+    assert_eq!(player.desk.boxes().place(), place);
+    Ok(())
+}
+
+#[test]
+fn a_group_that_is_carried_stays_inside_the_box_that_is_looked_for() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "bob:1", "cat:1", ""], [""; 4]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Menu, Confirm, Right, Right, Confirm, Left, Confirm]);
+    // Three wide, over the last of the three.
+    player.press(&[
+        Menu, Confirm, Right, Right, Confirm, Up, Confirm, Up, Confirm,
+    ]);
+    player.press(&[Right, Right, Confirm]);
+    assert_eq!(player.desk.boxes().cursor().column, 3);
+    player.press(&[Back]);
+    assert_eq!(player.names(Side::Home, 3..6), ["ana", "bob", "cat"]);
     Ok(())
 }
 

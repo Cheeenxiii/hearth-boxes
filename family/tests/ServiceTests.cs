@@ -26,6 +26,7 @@ public class ServiceTests
         var slot = book["boxes"]![0]!["slots"]![0]!;
         Assert.Equal("Pikachu", (string)slot["description"]!["species"]!);
         Assert.Equal("electric", (string)slot["description"]!["types"]![0]!);
+        Assert.Equal("platinum", (string)slot["description"]!["origin"]!);
         var original = slot["creature"]!;
 
         var departure = Ask(new { @do = "depart", original, game = "emerald", alphabet = "Western" })["departure"]!;

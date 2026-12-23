@@ -3,6 +3,7 @@
 
 mod boxes;
 mod review;
+mod search;
 
 use std::path::{Path, PathBuf};
 
@@ -10,6 +11,8 @@ use hearth_controller::buttons::Button;
 
 pub use boxes::{Act, Boxes, COLUMNS, Cell, Hand, Note, Side};
 pub use review::Review;
+use search::Candidate;
+pub use search::{Row, Search};
 
 use crate::family::Description;
 use crate::keeper::{Answer, Failure, Found, Order, Question, Report, Settle};
@@ -65,6 +68,8 @@ pub enum Page {
     Absent,
     /// Every box of the side of the cursor.
     All,
+    /// Every creature of both sides.
+    Search,
 }
 
 /// An entry of the options.
@@ -112,7 +117,10 @@ pub struct Desk {
     /// The one that has the focus among those that are absent.
     absent: usize,
     /// The box that has the focus among all of them.
-    all: usize,
+    all: AllFocus,
+    search: Search,
+    /// How many questions about passages have no answer yet.
+    trying: usize,
     /// How many of the saves that were given up the player knows of.
     told: usize,
     /// The folder of the saves, once the player chose it.
@@ -121,6 +129,14 @@ pub struct Desk {
     waiting: Option<Waiting>,
     orders: Vec<Order>,
     has_left: bool,
+}
+
+/// What has the focus on [`Page::All`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AllFocus {
+    /// The way to [`Page::Search`], above the boxes.
+    Search,
+    Box(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,7 +161,9 @@ impl Desk {
             done: Done::default(),
             asking: None,
             absent: 0,
-            all: 0,
+            all: AllFocus::Box(0),
+            search: Search::default(),
+            trying: 0,
             told: 0,
             folder,
             waiting: None,
@@ -214,9 +232,17 @@ impl Desk {
         game.map_or(&[], |game| &game.absent)
     }
 
-    /// The box that has the focus among all those of its side.
-    pub fn all(&self) -> BoxPlace {
-        self.boxes.within(self.boxes.side()).sibling(self.all)
+    pub fn all(&self) -> AllFocus {
+        self.all
+    }
+
+    pub fn search(&self) -> &Search {
+        &self.search
+    }
+
+    /// Whether what can go to the game is still being looked for.
+    pub fn is_trying(&self) -> bool {
+        self.trying > 0
     }
 
     /// The saves that a former change did not reach, and that the player was not told of.
@@ -323,6 +349,7 @@ impl Desk {
             Page::Asking => self.press_asking(button),
             Page::Absent => self.press_absent(button),
             Page::All => self.press_all(button),
+            Page::Search => self.press_search(button),
         }
     }
 
@@ -450,7 +477,7 @@ impl Desk {
         let (focus, count) = (self.games.focus, self.games.found.len());
         match button {
             Button::Up | Button::Down | Button::Left | Button::Right => {
-                self.games.focus = tile(focus, count, button);
+                self.games.focus = tile(focus, count, TILES, button);
             }
             Button::Confirm => match self.games.found.get(focus) {
                 Some(found) => self.give(Order::Open(found.path.clone()), Waiting::Opening),
@@ -485,7 +512,7 @@ impl Desk {
             Some(boxes::Wish::Move(moves)) => self.give(Order::Move(moves), Waiting::Changing),
             Some(boxes::Wish::Ask(place)) => self.ask_about(place),
             Some(boxes::Wish::ShowAll) => {
-                self.all = self.boxes.within(self.boxes.side()).index();
+                self.all = AllFocus::Box(self.boxes.within(self.boxes.side()).index());
                 self.page = Page::All;
             }
         }
@@ -559,19 +586,42 @@ impl Desk {
     }
 
     fn press_all(&mut self, button: Button) {
-        match button {
-            Button::Up | Button::Down | Button::Left | Button::Right => {
-                let count = self.shown.siblings(self.all()).len();
-                self.all = tile(self.all, count, button);
+        match (button, self.all) {
+            (Button::Back, _) => self.page = Page::Boxes,
+            (Button::Down, AllFocus::Search) => self.all = AllFocus::Box(0),
+            (Button::Confirm, AllFocus::Search) => {
+                self.page = Page::Search;
+                self.search.open(&candidates(&self.boxes, &self.shown));
+                self.try_passages();
             }
-            Button::Back => self.page = Page::Boxes,
-            Button::Confirm => {
-                self.boxes.show(self.all, &self.shown);
+            (Button::Up, AllFocus::Box(index)) if index < TILES => self.all = AllFocus::Search,
+            (Button::Up | Button::Down | Button::Left | Button::Right, AllFocus::Box(index)) => {
+                let within = self.boxes.within(self.boxes.side());
+                let count = self.shown.siblings(within).len();
+                self.all = AllFocus::Box(tile(index, count, TILES, button));
+            }
+            (Button::Confirm, AllFocus::Box(index)) => {
+                self.boxes.show(index, &self.shown);
                 self.page = Page::Boxes;
                 self.try_passages();
             }
             _ => {}
         }
+    }
+
+    fn press_search(&mut self, button: Button) {
+        match self.search.press(button) {
+            None => {}
+            Some(search::Wish::Leave) => self.page = Page::All,
+            Some(search::Wish::Show(place)) => {
+                self.boxes.look_at(place, &self.shown);
+                self.page = Page::Boxes;
+            }
+            Some(search::Wish::Look) => {
+                self.search.look(&candidates(&self.boxes, &self.shown));
+            }
+        }
+        self.try_passages();
     }
 
     fn press_absent(&mut self, button: Button) {
@@ -611,13 +661,19 @@ impl Desk {
         }
     }
 
-    /// Asks whether what the player looks at, or carries, can go to the game.
+    /// Asks whether what the player looks at, carries, or looks for, can go to the game.
     fn try_passages(&mut self) {
-        if self.waiting.is_none()
-            && self.page == Page::Boxes
-            && let Some(order) = self.boxes.unknown_passages(&self.shown)
-        {
+        if self.waiting.is_some() {
+            return;
+        }
+        let from = match self.page {
+            Page::Boxes => self.boxes.looked_at(),
+            Page::Search if self.search.can_go => self.shown.places(BoxPlace::Home(0)).collect(),
+            _ => return,
+        };
+        if let Some(order) = self.boxes.unknown_passages(from, &self.shown) {
             self.orders.push(order);
+            self.trying += 1;
         }
     }
 
@@ -654,10 +710,17 @@ impl Desk {
             }
             Report::Recalled { shown, to } => {
                 self.shown = shown;
-                self.boxes.go_to(to, &self.shown);
+                self.boxes.settle(&[], &self.shown);
+                self.boxes.look_at(to, &self.shown);
                 self.page = Page::Boxes;
             }
-            Report::Tried { game, passages } => self.boxes.learn(game, passages),
+            Report::Tried { game, passages } => {
+                self.trying = self.trying.saturating_sub(1);
+                self.boxes.learn(game, passages);
+                if self.page == Page::Search && self.search.can_go {
+                    self.search.look(&candidates(&self.boxes, &self.shown));
+                }
+            }
             Report::Saved {
                 shown,
                 trips,
@@ -683,14 +746,29 @@ impl Desk {
     }
 }
 
-/// The next tile in the direction of a button. The last row can be short.
-fn tile(focus: usize, count: usize, button: Button) -> usize {
+/// The creatures of both sides.
+fn candidates<'a>(boxes: &Boxes, shown: &'a Shown) -> Vec<Candidate<'a>> {
+    [Side::Home, Side::Game]
+        .into_iter()
+        .flat_map(|side| shown.places(boxes.within(side)))
+        .filter_map(|place| {
+            Some(Candidate {
+                place,
+                description: &shown.held(place)?.description,
+                can_go: matches!(boxes.passage(place), Some(Ok(_))),
+            })
+        })
+        .collect()
+}
+
+/// The next tile in the direction of a button, with so many `columns`. The last row can be short.
+fn tile(focus: usize, count: usize, columns: usize, button: Button) -> usize {
     let last = count.saturating_sub(1);
     match button {
-        Button::Left if !focus.is_multiple_of(TILES) => focus - 1,
-        Button::Right if focus % TILES < TILES - 1 && focus < last => focus + 1,
-        Button::Up if focus >= TILES => focus - TILES,
-        Button::Down if focus / TILES < last / TILES => (focus + TILES).min(last),
+        Button::Left if !focus.is_multiple_of(columns) => focus - 1,
+        Button::Right if focus % columns < columns - 1 && focus < last => focus + 1,
+        Button::Up if focus >= columns => focus - columns,
+        Button::Down if focus / columns < last / columns => (focus + columns).min(last),
         _ => focus,
     }
 }

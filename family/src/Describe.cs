@@ -32,12 +32,20 @@ internal static class Describe
             creature.HeldItem == 0 ? null : Name(names.GetItemStrings(creature.Context), creature.HeldItem),
             creature.IsShiny,
             creature.IsEgg,
+            Origin(creature),
             creature.OriginalTrainerName,
             [.. creature.Moves.Where(move => move != 0).Select(move => Name(names.Move, move))],
             Stats(creature),
             [.. StatOrder.Select(creature.GetIV)],
             [.. StatOrder.Select(creature.GetEV)]);
     }
+
+    /// <summary>The game that a creature comes from. The first two generations do not write it.</summary>
+    private static string? Origin(PKM creature) => creature.Format <= 2 ? null : creature.Version switch
+    {
+        GameVersion.CXD => "colosseum-xd",
+        var version => Game.Of(version)?.Id,
+    };
 
     /// <summary>Glitches and cheating devices leave numbers that name nothing.</summary>
     private static string Name(IReadOnlyList<string> names, int number) => number < names.Count ? names[number] : "???";

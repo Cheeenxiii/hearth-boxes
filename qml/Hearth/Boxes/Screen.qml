@@ -16,6 +16,8 @@ Item {
     // What the action button does; empty for nothing.
     property string action
     property var hints: []
+    // Something is still being looked for, though the buttons already act.
+    property bool busy: false
     readonly property real unit: metrics.unit
     default property alias content: stage.data
 
@@ -49,7 +51,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 metrics: root.metrics
                 // Saving has its own dialog.
-                expected: root.desk.waiting !== Boxes.NotWaiting && root.desk.waiting !== Boxes.Saving
+                expected: root.busy || root.desk.waiting !== Boxes.NotWaiting && root.desk.waiting !== Boxes.Saving
             }
         }
 

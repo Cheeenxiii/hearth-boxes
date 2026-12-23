@@ -46,6 +46,8 @@ QtObject {
             return qsTr("Black or White");
         case "black-2-white-2":
             return qsTr("Black 2 or White 2");
+        case "colosseum-xd":
+            return qsTr("Colosseum or XD");
         default:
             return "";
         }
@@ -89,6 +91,32 @@ QtObject {
             return qsTr("Dark");
         default:
             return "";
+        }
+    }
+
+    // What creatures are sorted by.
+    function sorting(by: string): string {
+        switch (by) {
+        case "number":
+            return qsTr("Number");
+        case "name":
+            return qsTr("Name");
+        case "level":
+            return qsTr("Level");
+        default:
+            return qsTr("Type");
+        }
+    }
+
+    function order(by: string, descending: bool): string {
+        switch (by) {
+        case "name":
+            return descending ? qsTr("Z to A") : qsTr("A to Z");
+        case "type":
+            //: %1 is the type that comes first.
+            return qsTr("%1 first").arg(type(descending ? "dark" : "normal"));
+        default:
+            return descending ? qsTr("Highest first") : qsTr("Lowest first");
         }
     }
 
