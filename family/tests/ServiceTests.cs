@@ -1,0 +1,151 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using PKHeX.Core;
+
+namespace Hearth.Boxes.Family.Tests;
+
+/// <summary>The program as the application sees it: a line in, a line out.</summary>
+public class ServiceTests
+{
+    [Fact]
+    public void ItTellsItsGames()
+    {
+        var games = Ask(new { @do = "games" })["games"]!.AsArray();
+        Assert.Equal(12, games.Count);
+        Assert.Equal("red-blue", (string)games[0]!["id"]!);
+    }
+
+    [Fact]
+    public void ACreatureGoesFromOneSaveToAnotherAndBack()
+    {
+        var pikachu = Specimen.Of(Game.Of("platinum"), (ushort)Species.Pikachu);
+        var platinum = SaveBook.Open(EmptySave.Of("platinum")).With([(0, Alone(pikachu, 30))]);
+
+        var book = Ask(new { @do = "open", save = platinum, language = "fr" })["book"]!;
+        Assert.Equal("platinum", (string)book["game"]!);
+        var slot = book["boxes"]![0]!["slots"]![0]!;
+        Assert.Equal("Pikachu", (string)slot["description"]!["species"]!);
+        Assert.Equal("electric", (string)slot["description"]!["types"]![0]!);
+        var original = slot["creature"]!;
+
+        var departure = Ask(new { @do = "depart", original, game = "emerald", alphabet = "Western" })["departure"]!;
+        var left = departure["copy"]!;
+        var slots = new JsonNode?[30];
+        slots[4] = left.DeepClone();
+        var emerald = Ask(new { @do = "write", save = EmptySave.Of("emerald"), boxes = new[] { new { box = 2, slots } } })["save"]!;
+
+        var found = Ask(new { @do = "open", save = emerald, language = "fr" })["book"]!["boxes"]![2]!["slots"]![4]!["creature"]!;
+        Assert.True(JsonNode.DeepEquals(left, found));
+        var home = Ask(new { @do = "carry", original, left, back = found, itemStayed = departure["itemStays"] })["return"]!;
+        Assert.True(JsonNode.DeepEquals(original, home["creature"]));
+        Assert.False((bool)home["itemStays"]!);
+    }
+
+    [Fact]
+    public void AGameFindsTheCreatureAsItLeftIt()
+    {
+        var original = Specimen.Of(Game.Of("black-white"), (ushort)Species.Pikachu);
+        var last = Travel.Depart(original, Game.Of("emerald")).Copy;
+        last.SetMoves([(ushort)Move.Surf]);
+        last.RefreshChecksum();
+        var now = original.Clone();
+        now.CurrentLevel++;
+        now.RefreshChecksum();
+        var departure = Ask(new
+        {
+            @do = "depart",
+            original = Entry(now),
+            game = "emerald",
+            alphabet = "Western",
+            last = new { original = Entry(original), copy = Entry(last), itemStays = false },
+        })["departure"]!;
+        var copy = Format.Read(3, departure["copy"]!["bytes"]!.GetValue<JsonElement>().GetBytesFromBase64());
+        Assert.Equal((ushort)Move.Surf, copy.Move1);
+        Assert.Equal(now.CurrentLevel, copy.CurrentLevel);
+    }
+
+    [Fact]
+    public void ARefusalSaysWhy() =>
+        Assert.Equal("Unknown", (string)Ask(new
+        {
+            @do = "depart",
+            original = Entry(Specimen.Of(Game.Of("black-white"), (ushort)Species.Snivy)),
+            game = "emerald",
+            alphabet = "Western",
+        })["refusal"]!);
+
+    [Fact]
+    public void AGlitchDoesNotPreventTheRestFromBeingRead()
+    {
+        var creature = Specimen.Of(Game.Of("platinum"), (ushort)Species.Pikachu);
+        creature.HeldItem = 60000;
+        creature.Move1 = 60000;
+        var description = Describe.Of(creature, "fr");
+        Assert.Equal("???", description.Item);
+        Assert.Equal("???", description.Moves[0]);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("{}")]
+    [InlineData("null")]
+    [InlineData("""{"do":"dance"}""")]
+    [InlineData("""{"do":"open","save":"AAAA","language":"fr"}""")]
+    [InlineData("""{"do":"check","creature":{"generation":9,"bytes":"AAAA"}}""")]
+    [InlineData("""{"do":"check","creature":{"generation":3,"bytes":"AAAA"}}""")]
+    [InlineData("""{"do":"write","save":"AAAA"}""")]
+    public void AWrongRequestIsAnError(string line)
+    {
+        var answer = JsonNode.Parse(Service.Answer(line))!.AsObject();
+        Assert.Equal(["error"], answer.Select(entry => entry.Key));
+    }
+
+    [Theory]
+    [InlineData("emerald")]
+    [InlineData("platinum")]
+    [InlineData("black-white")]
+    public void ADamagedCreatureIsRefused(string game)
+    {
+        var creature = Specimen.Of(Game.Of(game), (ushort)Species.Pikachu);
+        var bytes = Format.Write(creature);
+        bytes[0x24] ^= 1;
+        Assert.Throws<RequestException>(() => Format.Read(creature.Format, bytes));
+    }
+
+    [Theory]
+    [InlineData("red-blue", Species.Gengar, "ghost", "poison")]
+    [InlineData("crystal", Species.Umbreon, "dark", null)]
+    [InlineData("crystal", Species.Steelix, "steel", "ground")]
+    [InlineData("emerald", Species.Charizard, "fire", "flying")]
+    [InlineData("black-white", Species.Haxorus, "dragon", null)]
+    public void TheTypesAreThoseOfTheGame(string game, Species species, string first, string? second)
+    {
+        var description = Describe.Of(Specimen.Of(Game.Of(game), (ushort)species), "en");
+        Assert.Equal(second is null ? [first] : [first, second], description.Types);
+        Assert.Equal(species.ToString(), description.Species);
+    }
+
+    [Fact]
+    public void AMadeUpCreatureIsNotPossible()
+    {
+        var checkup = Checkup.Of(Specimen.Of(Game.Of("emerald"), (ushort)Species.Mewtwo));
+        Assert.Equal(Verdict.Impossible, checkup.Verdict);
+        Assert.NotEmpty(checkup.Wrong);
+    }
+
+    private static object Entry(PKM creature) => new { generation = creature.Format, bytes = Format.Write(creature) };
+
+    private static PKM?[] Alone(PKM creature, int size)
+    {
+        var box = new PKM?[size];
+        box[0] = creature;
+        return box;
+    }
+
+    private static JsonNode Ask(object request)
+    {
+        var answer = JsonNode.Parse(Service.Answer(JsonSerializer.Serialize(request)))!;
+        Assert.Null(answer["error"]);
+        return answer;
+    }
+}

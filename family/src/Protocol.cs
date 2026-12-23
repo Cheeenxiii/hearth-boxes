@@ -1,0 +1,127 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Hearth.Boxes.Family;
+
+// The messages of docs/protocol.md. Each line of the input is a request, and each line of the output its answer.
+
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "do")]
+[JsonDerivedType(typeof(GamesRequest), "games")]
+[JsonDerivedType(typeof(OpenRequest), "open")]
+[JsonDerivedType(typeof(DescribeRequest), "describe")]
+[JsonDerivedType(typeof(DepartRequest), "depart")]
+[JsonDerivedType(typeof(CarryRequest), "carry")]
+[JsonDerivedType(typeof(CheckRequest), "check")]
+[JsonDerivedType(typeof(EvolveRequest), "evolve")]
+[JsonDerivedType(typeof(WriteRequest), "write")]
+internal abstract record Request;
+
+/// <summary>A creature, as the games of its generation write it.</summary>
+internal sealed record Creature(int Generation, byte[] Bytes);
+
+internal sealed record GamesRequest : Request;
+
+internal sealed record OpenRequest(byte[] Save, string Language) : Request;
+
+internal sealed record DescribeRequest(Creature Creature, string Language) : Request;
+
+/// <summary>
+/// Makes the copy of <paramref name="Original"/> that goes to a game. If it was there before, <paramref name="Last"/>
+/// tells how both were when it came back, so that the game finds it as it left it.
+/// </summary>
+internal sealed record DepartRequest(Creature Original, string Game, Alphabet Alphabet, Visit? Last = null) : Request;
+
+internal sealed record Visit(Creature Original, Creature Copy, bool ItemStays);
+
+/// <summary>Carries what changed between the copy that left and the one that comes back onto the original.</summary>
+internal sealed record CarryRequest(Creature Original, Creature Left, Creature Back, bool ItemStayed) : Request;
+
+internal sealed record CheckRequest(Creature Creature) : Request;
+
+internal sealed record EvolveRequest(Creature Creature, string Game) : Request;
+
+internal sealed record WriteRequest(byte[] Save, BoxContent[] Boxes) : Request;
+
+internal sealed record BoxContent(int Box, Creature?[] Slots);
+
+internal sealed record Answer
+{
+    public string? Error { get; init; }
+
+    public GameEntry[]? Games { get; init; }
+
+    public Book? Book { get; init; }
+
+    public Description? Description { get; init; }
+
+    public DepartureEntry? Departure { get; init; }
+
+    public Refusal? Refusal { get; init; }
+
+    public ReturnEntry? Return { get; init; }
+
+    public Checkup? Checkup { get; init; }
+
+    /// <summary>Absent when a trade would not start any evolution.</summary>
+    public Creature? Evolved { get; init; }
+
+    public byte[]? Save { get; init; }
+}
+
+internal sealed record GameEntry(string Id, int Generation);
+
+internal sealed record Book(
+    string Game,
+    Alphabet Alphabet,
+    bool Intact,
+    string Trainer,
+    int PlayedMinutes,
+    int Seen,
+    int BoxSize,
+    BoxEntry[] Boxes);
+
+internal sealed record BoxEntry(string Name, Slot?[] Slots);
+
+/// <summary>A slot that is not empty. It has neither field when what it holds is not readable.</summary>
+internal sealed record Slot(Creature? Creature = null, Description? Description = null);
+
+internal sealed record DepartureEntry(
+    Creature Copy,
+    ushort[] LostMoves,
+    bool ItemStays,
+    bool AbilityChanges,
+    bool NicknameStays,
+    bool TrainerChanges);
+
+internal sealed record ReturnEntry(Creature Creature, ushort[] LearnedMoves, bool ItemStays, int? LeftItem);
+
+/// <summary>What the player reads about a creature, in their language.</summary>
+internal sealed record Description(
+    string Identity,
+    int Number,
+    int Form,
+    string Species,
+    string? Nickname,
+    int Level,
+    string[] Types,
+    string? Gender,
+    string? Nature,
+    string? Ability,
+    string? Item,
+    bool Shiny,
+    bool Egg,
+    string Trainer,
+    string[] Moves,
+    int[] Stats,
+    int[] Genes,
+    int[] Training);
+
+[JsonSourceGenerationOptions(
+    JsonSerializerDefaults.Web,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    UseStringEnumConverter = true,
+    RespectNullableAnnotations = true,
+    RespectRequiredConstructorParameters = true)]
+[JsonSerializable(typeof(Request))]
+[JsonSerializable(typeof(Answer))]
+internal sealed partial class ProtocolContext : JsonSerializerContext;

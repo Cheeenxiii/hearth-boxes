@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  reuse:
+    name: REUSE compliance and session links
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: No link to an agent's session
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          pattern='claude\.ai/code/[[:alnum:]]|^[[:space:]]*Claude-Session:'
+          found=0
+          commits=$(git log --format='%h %s' --regexp-ignore-case --extended-regexp --grep="$pattern" "$BASE..$HEAD")
+          if [ -n "$commits" ]; then
+            printf 'These commit messages link to a session:\n%s\n' "$commits"
+            found=1
+          fi
+          if printf '%s\n' "$TITLE" "$BODY" | grep --quiet --ignore-case --extended-regexp "$pattern"; then
+            echo 'The text of the pull request links to a session. Once corrected, it is read at the next push.'
+            found=1
+          fi
+          exit "$found"
+      - uses: fsfe/reuse-action@bb774aa972c2a89ff34781233d275075cbddf542 # v5.0.0
+
+  family:
+    name: Format, test and publish the family program
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+      DOTNET_NOLOGO: "true"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+      - run: dotnet restore family/tests --locked-mode
+      - run: dotnet format family/src --verify-no-changes --no-restore
+      - run: dotnet format family/tests --verify-no-changes --no-restore
+      - run: dotnet test family/tests --no-restore
+      - run: dotnet publish family/src -r linux-x64 -o out
+      - name: The published program answers
+        run: echo '{"do":"games"}' | out/hearth-boxes-family | grep --quiet '"id":"emerald"'
