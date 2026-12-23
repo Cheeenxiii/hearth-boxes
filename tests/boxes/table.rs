@@ -156,7 +156,9 @@ impl Family for TestFamily {
                 answer.back = Some(Return {
                     creature: Creature {
                         generation: original.generation,
-                        bytes: if changed {
+                        bytes: if changed && gene(back) != gene(original) {
+                            with_gene(back, gene(original)).bytes
+                        } else if changed {
                             back.bytes.clone()
                         } else {
                             original.bytes.clone()

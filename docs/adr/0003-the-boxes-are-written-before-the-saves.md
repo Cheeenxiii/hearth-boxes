@@ -13,7 +13,7 @@ A move touches up to three files: the boxes of the player and the saves of two g
 - **The replaced files are kept**, for the last 30 changes.
 - **A playthrough is known by what is written in it**, not by its file, which can move.
 - **A creature is known by its identity when it comes back.** The boxes remember every playthrough that had it. When several creatures could be the one that returns, the player says which one it is. If one shows a creature that is not supposed to be there, it does not move until the player says whether it is the same. If one no longer has a creature that it should have, the player can take it back as it left.
-- **A creature never goes back in time by surprise.** If its copy has less experience than it had, or was not evolved yet, or if it is as it was before the player edited it, a former save was put back, and the player chooses between the two.
+- **A creature never goes back in time by surprise.** If its copy has less experience than it had, or was not evolved yet, a former save was put back, and the player chooses between the two.
 
 ## Alternatives rejected
 - **A journal beside the boxes**: the saves could be written without the boxes when only these fail.

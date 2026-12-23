@@ -1047,8 +1047,9 @@ fn a_copy_that_became_what_another_one_was_is_not_taken_for_it() -> Result {
 }
 
 #[test]
-fn one_that_is_as_it_was_before_the_player_edited_it_is_a_question() -> Result {
-    for kept in [IfEarlier::KeepOriginal, IfEarlier::TakeEarlier] {
+fn a_former_save_does_not_take_away_what_the_player_edited() -> Result {
+    // It was played since, or not.
+    for (back, home_again) in [("ana:1", "ana:1:::3"), ("ana:4", "ana:4:::3")] {
         let table = Table::new()?;
         let third = table.put("third", 3, &[["ana:1", "", "", ""]])?;
         let mut session = table.session()?;
@@ -1061,29 +1062,28 @@ fn one_that_is_as_it_was_before_the_player_edited_it_is_a_question() -> Result {
         assert_eq!(held_in(&session, 0, 0), "ana:1:::3");
         drop(session);
 
-        // A former save comes back.
-        table.put("third", 3, &[["", "ana:1", "", ""]])?;
+        table.put("third", 3, &[["", back, "", ""]])?;
+        let mut session = table.session()?;
+        session.open_game(&third)?;
+        session.exchange(game(0, 1), home(0, 0))?;
+        let id = at_home(&session, 0).ok_or("it did not come home")?;
+        assert_eq!(original(&session, id), home_again);
+        assert!(session.collection().entries[&id].unedited.is_some());
+        // Its game finds it as the player edited it.
+        session.exchange(home(0, 0), game(0, 1))?;
+        assert_eq!(held_in(&session, 0, 1), home_again);
+        session.exchange(game(0, 1), home(0, 0))?;
+        session.save()?;
+        drop(session);
+
+        // Then the save that had what was edited is put back.
+        table.put("third", 3, &[["ana:9:::3", "", "", ""]])?;
         let mut session = table.session()?;
         session.open_game(&third)?;
         assert!(matches!(
-            session.exchange(game(0, 1), home(0, 0)),
-            Err(session::Error::Blocked(Blocked::Twin(_)))
+            session.exchange(game(0, 0), home(0, 4)),
+            Err(session::Error::Blocked(Blocked::Twin(twin))) if twin == id
         ));
-        session.settle_twin(game(0, 1), IfEarlier::Ask)?;
-        assert!(matches!(
-            session.exchange(game(0, 1), home(0, 0)),
-            Err(session::Error::Blocked(Blocked::Earlier(_)))
-        ));
-        session.settle_earlier(game(0, 1), kept)?;
-        session.exchange(game(0, 1), home(0, 0))?;
-        assert_eq!(session.collection().entries.len(), 1);
-        let id = at_home(&session, 0).ok_or("it did not come home")?;
-        let expected = if kept == IfEarlier::KeepOriginal {
-            "ana:1:::3"
-        } else {
-            "ana:1"
-        };
-        assert_eq!(original(&session, id), expected);
     }
     Ok(())
 }

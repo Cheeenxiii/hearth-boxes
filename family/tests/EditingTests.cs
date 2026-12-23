@@ -215,4 +215,38 @@ public class EditingTests
     }
 
     private static ushort[] Numbers(params Move[] moves) => [.. moves.Select(move => (ushort)move).Order()];
+
+    [Fact]
+    public void AFormerCopyDoesNotTakeAwayWhatWasEdited()
+    {
+        var game = Game.Of("black-white");
+        var original = Specimen.Of(game, (ushort)Species.Machop);
+        var edited = Editing.Change(original, Trait.Nature, 0, 1)!;
+        Assert.NotEqual(Describe.Of(original, "en").Identity, Describe.Of(edited, "en").Identity);
+        Assert.Equal(edited.Data.ToArray(), Travel.Carry(original, original.Clone(), edited, itemsApart: false).Creature.Data.ToArray());
+        var again = Travel.Depart(edited, game, new Stay(original, original, ItemStays: false)).Copy;
+        Assert.Equal(edited.Data.ToArray(), again.Data.ToArray());
+    }
+
+    /// <summary>Murkrow has a second ability from generation 4 on, and its evolution is of that generation.</summary>
+    [Fact]
+    public void OneThatWentUpSinceGetsBackWhatItHad()
+    {
+        for (var seed = 0; seed < 20; seed++)
+        {
+            var original = Specimen.Of(Game.Of("emerald"), (ushort)Species.Murkrow, seed: seed);
+            var evolved = Goes(original);
+            var edited = Editing.Change(original, Trait.Gene, Speed, 1)!;
+            var restored = Editing.Restore(Goes(edited), original);
+            Assert.Equal((evolved.Ability, evolved.PID, evolved.IV_SPE), (restored.Ability, restored.PID, restored.IV_SPE));
+        }
+
+        static PKM Goes(PKM creature)
+        {
+            var copy = Travel.Depart(creature, Game.Of("platinum")).Copy;
+            var after = copy.Clone();
+            Travel.Evolve(after, (ushort)Species.Honchkrow, 0);
+            return Travel.Carry(copy, after, creature, itemsApart: false).Creature;
+        }
+    }
 }

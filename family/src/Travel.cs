@@ -92,7 +92,7 @@ internal static class Travel
         var updated = last is null ? null : Carry(last.Original, original, last.Copy, last.ItemStays);
         var copy = updated?.Creature ?? Convert(original, game.Generation);
         if (last is not null)
-            Editing.CarryMoves(last.Original, original, copy);
+            Editing.Carry(last.Original, original, copy);
         if (copy.Format != game.Generation)
             throw new RequestException("the last copy is not of this game");
         SetForm(copy, FormIn(copy, game));
@@ -123,8 +123,7 @@ internal static class Travel
     public static Return Carry(PKM before, PKM after, PKM onto, bool itemsApart)
     {
         // The creature went up to a new generation between the two states.
-        if (before.Format < after.Format)
-            before = Raise(before, after.Format).Creature;
+        before = In(after.Format, before);
         if (before.Format != after.Format)
             throw new RequestException("the second state of the creature is of an older generation");
         // Nothing is known of what is in an egg. Once hatched, it is the creature that the game made of it, unless it
@@ -143,7 +142,6 @@ internal static class Travel
         {
             SetForm(result, after.Form);
         }
-        Editing.Carry(before, after, result);
         if (after.EXP != before.EXP)
             result.EXP = after.EXP;
         if (after.Nickname != before.Nickname && (after.IsNicknamed || before.IsNicknamed))
@@ -228,6 +226,10 @@ internal static class Travel
         raised.RefreshChecksum();
         return (raised, raised.HeldItem == 0 ? creature.HeldItem : 0);
     }
+
+    /// <summary>A former state of a creature, in the generation that it went up to since.</summary>
+    public static PKM In(int generation, PKM former) =>
+        former.Format < generation ? Raise(former, generation).Creature : former;
 
     private static PKM Official(PKM creature, int generation)
     {

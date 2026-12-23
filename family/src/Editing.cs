@@ -57,8 +57,13 @@ internal static class Editing
     /// <summary>Gives a creature back what it was born with and its moves, from one of its former states.</summary>
     public static PKM Restore(PKM creature, PKM former)
     {
+        former = Travel.In(creature.Format, former);
         var restored = creature.Clone();
-        Write(restored, Traits.Of(former), former.PID);
+        var traits = Traits.Of(former);
+        // An evolution takes the ability from the number.
+        if (former.Species != creature.Species)
+            traits = traits with { AbilitySlot = former.AbilityNumber >> 1 };
+        Write(restored, traits, former.PID);
         var boosts = former.Moves.Select((move, slot) =>
         {
             var place = Array.IndexOf(creature.Moves, move);
@@ -86,8 +91,18 @@ internal static class Editing
         return taught;
     }
 
-    /// <summary>Changes on another state of a creature what the player changed between two states of it.</summary>
+    /// <summary>
+    /// Changes on the last copy of a creature what the player changed on the creature since. No game changes any of this,
+    /// so a copy that comes back has nothing to tell of it.
+    /// </summary>
     public static void Carry(PKM before, PKM after, PKM onto)
+    {
+        before = Travel.In(after.Format, before);
+        CarryTraits(before, after, onto);
+        CarryMoves(before, after, onto);
+    }
+
+    private static void CarryTraits(PKM before, PKM after, PKM onto)
     {
         var (then, now, traits) = (Traits.Of(before), Traits.Of(after), Traits.Of(onto));
         if (then.IsSameAs(now) && before.PID == after.PID)
@@ -111,11 +126,8 @@ internal static class Editing
             Write(onto, traits, fitting);
     }
 
-    /// <summary>
-    /// Changes on the last copy of a creature the moves that the player changed on the creature. Those that the copy
-    /// learned stay as long as there is a place.
-    /// </summary>
-    public static void CarryMoves(PKM before, PKM after, PKM onto)
+    /// <summary>The moves that the copy learned stay as long as there is a place.</summary>
+    private static void CarryMoves(PKM before, PKM after, PKM onto)
     {
         var (then, now, boosts) = (before.Moves, after.Moves, Travel.Boosts(after));
         var forgotten = then.Where(move => move != 0 && !now.Contains(move)).ToArray();
@@ -129,7 +141,8 @@ internal static class Editing
                 place = Array.IndexOf(onto.Moves, (ushort)0);
             if (place < 0)
                 place = Array.FindIndex(onto.Moves, learned => !now.Contains(learned));
-            Put(onto, place, move, boosts[slot]);
+            // A glitch can make a creature know the same move twice.
+            Put(onto, place < 0 ? slot : place, move, boosts[slot]);
         }
         for (var slot = 0; slot < now.Length; slot++)
         {
