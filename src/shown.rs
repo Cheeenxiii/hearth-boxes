@@ -299,7 +299,13 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
                 left_item,
                 given_up,
             } => {
-                evolved.retain(|(creature, _)| given_up.as_ref() != Some(*creature));
+                if let Some((game, creature)) = given_up {
+                    let same = |one: &(_, _, _)| (one.0, one.1) == (&Some(*game), creature);
+                    evolved
+                        .iter()
+                        .position(same)
+                        .map(|index| evolved.remove(index));
+                }
                 put_down.extend(left_item.map(|_| *entry));
                 learned.entry(*entry).or_default().extend(learned_moves);
             }
@@ -323,11 +329,15 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
                 }
             }
             Journey::Evolved {
-                to, former, now, ..
-            } => evolved.push((to, Trip::evolution(former, now))),
+                game,
+                to,
+                former,
+                now,
+                ..
+            } => evolved.push((game, to, Trip::evolution(former, now))),
         }
     }
-    let mut trips: Vec<_> = evolved.into_iter().map(|(_, trip)| trip).collect();
+    let mut trips: Vec<_> = evolved.into_iter().map(|(_, _, trip)| trip).collect();
     arrivals.extend(
         session
             .arrivals()

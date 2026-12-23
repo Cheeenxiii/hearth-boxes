@@ -996,5 +996,53 @@ fn an_evolution_is_told_if_the_creature_that_evolved_stays() -> Result {
         replaced: false,
     };
     assert_eq!(told(&mut session)?, [(settled, false)]);
+    while session.undo() {}
+
+    // The one at home evolved too, and that stays.
+    session.evolve(home(0, 4))?;
+    session.evolve(game(0, 0))?;
+    session.settle_twin(game(0, 0), IfEarlier::KeepOriginal)?;
+    assert_eq!(
+        told(&mut session)?,
+        [(Destination::Nowhere, true), (settled, false)]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_copy_that_became_what_another_one_was_is_not_taken_for_it() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["larva:1", "moth:1", "larva:1", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    for slot in 0..2 {
+        session.exchange(game(0, slot), home(0, slot))?;
+        session.exchange(home(0, slot), game(0, slot))?;
+    }
+    session.save()?;
+    drop(session);
+
+    // The second one lived something in the game, and the first one evolves here.
+    table.put("third", 3, &[["larva:1", "moth:5", "larva:1", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.tell_apart(game(0, 1))?;
+    session.reconnect(game(0, 1))?;
+    session.evolve(game(0, 0))?;
+    let entries = |session: &Session<TestFamily>| {
+        let slots = session.games()[0].boxes[0].slots.iter();
+        let entries = slots.map(|slot| match slot {
+            Slot::Held(resident) => resident.entry,
+            Slot::Empty | Slot::Unreadable => None,
+        });
+        entries.collect::<Vec<_>>()
+    };
+    let before = entries(&session);
+    assert_eq!(before.iter().flatten().count(), 2);
+    session.save()?;
+    drop(session);
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    assert_eq!(entries(&session), before);
     Ok(())
 }
