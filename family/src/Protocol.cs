@@ -72,6 +72,8 @@ internal sealed record GameEntry(string Id, int Generation);
 
 internal sealed record Book(
     string Game,
+    int Generation,
+    string Playthrough,
     Alphabet Alphabet,
     bool Intact,
     string Trainer,
@@ -93,7 +95,7 @@ internal sealed record DepartureEntry(
     bool NicknameStays,
     bool TrainerChanges);
 
-internal sealed record ReturnEntry(Creature Creature, ushort[] LearnedMoves, bool ItemStays, int? LeftItem);
+internal sealed record ReturnEntry(Creature Creature, ushort[] LearnedMoves, bool ItemStays, int? LeftItem, bool Earlier);
 
 /// <summary>What the player reads about a creature, in their language.</summary>
 internal sealed record Description(

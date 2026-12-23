@@ -68,7 +68,8 @@ internal static class Service
                 Write(back.Creature),
                 back.LearnedMoves,
                 back.ItemStays,
-                back.LeftItem == 0 ? null : back.LeftItem),
+                back.LeftItem == 0 ? null : back.LeftItem,
+                back.Earlier),
         };
     }
 
@@ -89,6 +90,8 @@ internal static class Service
 
     private static Book Read(SaveBook save, string language) => new(
         save.Game.Id,
+        save.Game.Generation,
+        save.Playthrough,
         save.Alphabet,
         save.Intact,
         save.Trainer,

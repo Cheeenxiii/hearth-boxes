@@ -65,6 +65,89 @@ public class ServiceTests
     }
 
     [Fact]
+    public void AnEvolutionKeepsItsIdentityAndAnotherLineHasItsOwn()
+    {
+        var pikachu = Specimen.Of(Game.Of("red-blue"), (ushort)Species.Pikachu);
+        var identity = Identity(pikachu);
+        Assert.Equal(identity, Identity(Travel.Depart(pikachu, Game.Of("crystal")).Copy));
+        var raichu = pikachu.Clone();
+        Travel.Evolve(raichu, (ushort)Species.Raichu, 0);
+        Assert.Equal(identity, Identity(raichu));
+        var other = pikachu.Clone();
+        other.Species = (ushort)Species.Snorlax;
+        Assert.NotEqual(identity, Identity(other));
+
+        static string Identity(PKM creature) =>
+            (string)Ask(new { @do = "describe", creature = Entry(creature), language = "en" })["description"]!["identity"]!;
+    }
+
+    [Theory]
+    [InlineData("emerald")]
+    [InlineData("platinum")]
+    [InlineData("black-white")]
+    public void AnEggKeepsItsIdentityWhenAnotherPlayerHatchesIt(string game)
+    {
+        var egg = Specimen.Of(Game.Of(game), (ushort)Species.Togepi);
+        egg.IsEgg = true;
+        egg.RefreshChecksum();
+        var hatched = egg.Clone();
+        hatched.IsEgg = false;
+        (hatched.TID16, hatched.SID16, hatched.OriginalTrainerName) = (1, 2, "Bob");
+        hatched.RefreshChecksum();
+        var identities = new[] { egg, hatched }.Select(creature =>
+            (string)Ask(new { @do = "describe", creature = Entry(creature), language = "en" })["description"]!["identity"]!);
+        Assert.Single(identities.Distinct());
+    }
+
+    [Fact]
+    public void AFormerStateIsToldFromProgress()
+    {
+        var original = Specimen.Of(Game.Of("emerald"), (ushort)Species.Pikachu);
+        var trained = original.Clone();
+        trained.EXP += 100;
+        trained.RefreshChecksum();
+        Assert.False(IsEarlier(original, trained));
+        Assert.False(IsEarlier(original, original));
+        Assert.True(IsEarlier(trained, original));
+
+        var evolved = original.Clone();
+        Travel.Evolve(evolved, (ushort)Species.Raichu, 0);
+        evolved.RefreshChecksum();
+        Assert.False(IsEarlier(original, evolved));
+        Assert.True(IsEarlier(evolved, original));
+
+        var ahead = original.Clone();
+        ahead.EXP += 5000;
+        ahead.RefreshChecksum();
+        Assert.True(IsEarlier(original, trained, ahead));
+
+        var egg = original.Clone();
+        egg.IsEgg = true;
+        egg.RefreshChecksum();
+        Assert.False(IsEarlier(egg, original));
+        Assert.True(IsEarlier(egg, original, ahead));
+
+        static bool IsEarlier(PKM left, PKM back, PKM? home = null) =>
+            (bool)Ask(new { @do = "carry", original = Entry(home ?? left), left = Entry(left), back = Entry(back), itemStayed = false })
+                ["return"]!["earlier"]!;
+    }
+
+    [Fact]
+    public void APlaythroughHasANameOfItsOwn()
+    {
+        Assert.NotEqual(Playthrough("Ana", 1), Playthrough("Ana", 2));
+        Assert.NotEqual(Playthrough("Ana", 1), Playthrough("Bob", 1));
+        Assert.Equal(Playthrough("Ana", 1), Playthrough("Ana", 1));
+
+        static string Playthrough(string trainer, ushort number)
+        {
+            Assert.True(SaveUtil.TryGetSaveFile(EmptySave.Of("platinum"), out var save));
+            (save.OT, save.TID16) = (trainer, number);
+            return (string)Ask(new { @do = "open", save = save.Write().ToArray(), language = "en" })["book"]!["playthrough"]!;
+        }
+    }
+
+    [Fact]
     public void ARefusalSaysWhy() =>
         Assert.Equal("Unknown", (string)Ask(new
         {

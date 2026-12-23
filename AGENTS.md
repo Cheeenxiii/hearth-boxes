@@ -15,6 +15,10 @@ dotnet format family/src --verify-no-changes
 dotnet format family/tests --verify-no-changes
 dotnet test family/tests
 dotnet publish family/src -r linux-x64 -o out
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+HEARTH_BOXES_FAMILY="$PWD/out/hearth-boxes-family" cargo test --test family -- --ignored
 ```
 
 The tests use saves without a game's data in them: that the games themselves accept a save written here is only shown by playing.
