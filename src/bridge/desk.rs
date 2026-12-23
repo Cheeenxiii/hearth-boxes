@@ -309,7 +309,7 @@ impl Desk {
 
     pub fn given_up(&self) -> QStringList {
         let mut names = QStringList::default();
-        for save in &self.table.desk.shown().given_up {
+        for save in self.table.desk.given_up() {
             names.append(QString::from(&shelf::name_of(save)));
         }
         names

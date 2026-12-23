@@ -4,7 +4,7 @@ import QtQuick
 import Hearth.Design
 import Hearth.Boxes
 
-// The creatures that a game was lent and that are not in its boxes: the player
+// The creatures that a game was lent and that are not seen in its boxes: the player
 // may have them along, or can take them back as they left.
 Screen {
     id: root
@@ -14,7 +14,7 @@ Screen {
     readonly property var one: creatures[view.focus] ?? null
     readonly property string game: Words.game(view.game)
 
-    title: qsTr("Not in the boxes of the game")
+    title: qsTr("Not found in the game")
     subtitle: game
     hints: [
         {
@@ -76,6 +76,7 @@ Screen {
                 }
 
                 UiText {
+                    visible: !(row.creature.egg ?? false)
                     metrics: root.metrics
                     textStyle: UiText.Label
                     color: Tokens.textSecondary
@@ -117,7 +118,16 @@ Screen {
                 wrapMode: Text.Wrap
                 metrics: root.metrics
                 color: Tokens.textSecondary
-                text: qsTr("If it is in your team, put it in a box of the game and save there: it can then come back with all that it lived.")
+                text: qsTr("If it is in your team, put it in a box of the game and save there, then open the game again here: it can come back with all that it lived.")
+            }
+
+            UiText {
+                width: parent.width
+                visible: root.view.unreadable
+                wrapMode: Text.Wrap
+                metrics: root.metrics
+                color: Tokens.textSecondary
+                text: qsTr("The game holds something that can't be read: it may be this one.")
             }
 
             UiText {
@@ -125,7 +135,7 @@ Screen {
                 wrapMode: Text.Wrap
                 metrics: root.metrics
                 color: Tokens.textSecondary
-                text: qsTr("If the game does not have it any more, take it back as it was when it left. Should it show up there again, you will say which one to keep.")
+                text: qsTr("If the game does not have it any more, take it back as it was when it left. Should it show up there again, you will be asked about it.")
             }
         }
     }

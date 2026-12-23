@@ -209,6 +209,11 @@ impl Desk {
         game.map_or(&[], |game| &game.absent)
     }
 
+    /// The saves that a former change did not reach, and that the player was not told of.
+    pub fn given_up(&self) -> &[PathBuf] {
+        self.shown.given_up.get(self.told..).unwrap_or_default()
+    }
+
     pub fn absent_focus(&self) -> usize {
         self.absent
     }
@@ -645,7 +650,7 @@ impl Desk {
                 self.over = Some(Over::Failed(failure));
             }
         }
-        if self.over.is_none() && self.told < self.shown.given_up.len() {
+        if self.over.is_none() && !self.given_up().is_empty() {
             self.over = Some(Over::Unfinished);
         }
         self.try_passages();

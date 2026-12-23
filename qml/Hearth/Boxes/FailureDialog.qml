@@ -10,10 +10,13 @@ DialogLayer {
 
     // Kept while the dialog fades out.
     property string failure
+    property string saves
 
     function follow() {
-        if (shown)
+        if (shown) {
             failure = desk.failure;
+            saves = desk.givenUp.join(", ");
+        }
     }
 
     shown: desk.over === Boxes.Failed
@@ -74,7 +77,7 @@ DialogLayer {
                 return qsTr("Its save is not the one that was opened, so nothing was written. Open it again to move your Pokémon.");
             case "unfinished":
                 //: %1 is the names of files.
-                return qsTr("Something else wrote %1 before your Pokémon got there. No Pokémon is lost: open the game, and its options find those that did not arrive.").arg(desk.givenUp.join(", "));
+                return qsTr("Your last changes did not reach %1. No Pokémon is lost: when you open the game, those that did not arrive are in its options, and those that are there twice are marked.").arg(root.saves);
             default:
                 return qsTr("Nothing was written. No Pokémon is lost.");
             }

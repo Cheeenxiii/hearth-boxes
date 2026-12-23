@@ -9,9 +9,10 @@ use hearth_boxes::family::Refusal;
 use hearth_boxes::keeper::{Answer, Failure, Keeper, Question, Report};
 use hearth_boxes::session::{Blocked, BoxPlace, Place, TwinAt};
 use hearth_boxes::shown::{Destination, ShownSlot};
+use hearth_boxes::vault::Digest;
 use hearth_controller::buttons::Button::{self, *};
 
-use crate::table::{BREAKS, Table, TestFamily};
+use crate::table::{BREAKS, Save, Table, TestFamily};
 
 type Result<T = ()> = std::result::Result<T, Box<dyn StdError>>;
 
@@ -526,27 +527,145 @@ fn one_that_the_game_may_show_changed_is_not_absent() -> Result {
 }
 
 #[test]
-fn a_change_that_did_not_reach_a_save_is_told_once() -> Result {
+fn those_that_are_absent_are_taken_back_one_by_one() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "bob:1", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    let take_both = [Menu, Confirm, Right, Confirm];
+    player.press(&take_both);
+    player.press(&[Left, Confirm, Action, Confirm, Confirm]);
+    player.press(&take_both);
+    player.press(&[Right, Confirm, Action, Confirm, Confirm, Back]);
+    // One slot is not readable, and another game is open behind.
+    table.put("third", 3, &[["?", "", "", ""]])?;
+    table.put("other", 2, &[["", "", "", ""]])?;
+    player.press(&[Confirm]);
+    let names = |player: &Player| -> Vec<_> {
+        let absent = player.desk.absent().iter();
+        absent
+            .map(|one| one.description.name().to_owned())
+            .collect()
+    };
+    if player.desk.absent().is_empty() {
+        player.press(&[Back, Right, Confirm]);
+    }
+    assert_eq!(names(&player), ["bob", "ana"]);
+    assert!(player.desk.shown().games[0].has_unreadable());
+
+    player.press(&[Menu, Confirm, Down, Down]);
+    assert_eq!(player.desk.absent_focus(), 1);
+    player.press(&[Confirm]);
+    assert_eq!(names(&player), ["bob"]);
+    let boxes = player.desk.boxes();
+    assert_eq!(boxes.side(), Side::Home);
+    assert_eq!(
+        boxes.place(),
+        Place {
+            within: BoxPlace::Home(0),
+            slot: 0
+        }
+    );
+    assert_eq!(player.name(Side::Home, 0), "ana");
+    player.press(&[Menu, Down, Down, Confirm]);
+    assert_eq!(
+        (player.desk.page(), player.desk.absent_focus()),
+        (Page::Absent, 0)
+    );
+    player.press(&[Confirm]);
+    assert_eq!(player.names(Side::Home, 0..2), ["ana", "bob"]);
+    Ok(())
+}
+
+#[test]
+fn one_that_came_back_meanwhile_is_not_taken_back() -> Result {
     let table = Table::new()?;
     let mut player = lent(&table)?;
-    assert_eq!(player.desk.over(), None);
-    let mut shown = player.desk.shown().clone();
-    shown.given_up = vec![table.path("third")];
-    for _ in 0..2 {
-        player.desk.take(Report::Changed {
-            shown: shown.clone(),
-            stayed: Vec::new(),
-        });
-        player.settle();
-    }
+    player.press(&[Back]);
+    table.put("third", 3, &[["", "", "", ""]])?;
+    player.press(&[Confirm, Menu, Confirm, Confirm]);
+    assert_eq!(player.desk.shown().changes, 1);
+    table.put("third", 3, &[["ana:9", "", "", ""]])?;
+    player.press(&[Action, Confirm]);
+    assert_eq!(player.desk.over(), Some(Over::GivenUp));
+    assert_eq!(player.desk.shown().count, 0);
+    Ok(())
+}
+
+#[test]
+fn a_damaged_save_does_not_tell_what_is_absent() -> Result {
+    let table = Table::new()?;
+    let mut player = lent(&table)?;
+    player.press(&[Back]);
+    let path = table.put("third", 3, &[["", "", "", ""]])?;
+    let mut save: Save = serde_json::from_slice(&fs::read(&path)?)?;
+    save.intact = false;
+    fs::write(&path, serde_json::to_vec(&save)?)?;
+    player.press(&[Confirm]);
+    assert_eq!(player.desk.page(), Page::Boxes);
+    assert!(player.desk.absent().is_empty());
+    Ok(())
+}
+
+#[test]
+fn one_that_was_taken_back_and_then_replaced_is_told_once() -> Result {
+    let table = Table::new()?;
+    // The third game had it, then the fourth one, which lost it.
+    table.put("a third", 3, &[["ana:1", "", "", ""]])?;
+    table.put("fourth", 4, &[["", "", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Confirm, Left, Confirm, Back, Right, Confirm]);
+    player.press(&[Right; 5]);
+    player.press(&[Confirm, Right, Confirm, Action, Confirm, Confirm, Back]);
+    table.put("a third", 3, &[["ana:9", "", "", ""]])?;
+    table.put("fourth", 4, &[["", "", "", ""]])?;
+    player.press(&[Confirm, Menu, Confirm, Confirm]);
+    let trips = |player: &Player| -> Vec<_> {
+        let trips = &player.desk.shown().trips;
+        trips
+            .iter()
+            .map(|trip| (trip.to, trip.is_recalled))
+            .collect()
+    };
+    assert_eq!(trips(&player), [(Destination::Home, true)]);
+    player.press(&[Back, Left, Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Confirm, Down, Confirm]);
+    let replaced = Destination::Settled {
+        game: 1,
+        replaced: true,
+    };
+    assert_eq!(trips(&player), [(replaced, false)]);
+    Ok(())
+}
+
+#[test]
+fn a_change_that_did_not_reach_a_save_is_told_once() -> Result {
+    let table = Table::new()?;
+    drop(lent(&table)?);
+    // It was decided, and the file that had to take the place of the save is gone.
+    let save = fs::read(table.path("third"))?;
+    let file = table.state().join("collection.json");
+    let mut kept: serde_json::Value = serde_json::from_slice(&fs::read(&file)?)?;
+    kept["pending"] = serde_json::json!([{
+        "path": table.path("third"),
+        "before": Digest::of(&save).as_str(),
+        "after": Digest::of(b"another").as_str(),
+    }]);
+    fs::write(&file, serde_json::to_vec(&kept)?)?;
+    let mut player = Player::at(&table)?;
     assert_eq!(player.desk.over(), Some(Over::Unfinished));
+    assert_eq!(player.desk.given_up(), [table.path("third")]);
     player.press(&[Confirm]);
     assert_eq!(player.desk.over(), None);
-    player.desk.take(Report::Changed {
-        shown,
-        stayed: Vec::new(),
-    });
-    assert_eq!(player.desk.over(), None);
+    player.press(&[Confirm]);
+    assert_eq!(
+        (player.desk.page(), player.desk.over()),
+        (Page::Boxes, None)
+    );
     Ok(())
 }
 

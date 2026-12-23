@@ -180,6 +180,14 @@ impl ShownGame {
     }
 }
 
+impl ShownGame {
+    /// Whether some of what it holds is not known.
+    pub fn has_unreadable(&self) -> bool {
+        let mut slots = self.boxes.iter().flat_map(|one| &one.slots);
+        slots.any(|slot| matches!(slot, ShownSlot::Unreadable))
+    }
+}
+
 impl ShownBox {
     pub fn count(&self) -> usize {
         let is_held = |slot: &&ShownSlot| !matches!(slot, ShownSlot::Empty);
@@ -192,6 +200,8 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
     let mut put_down = BTreeSet::new();
     let mut learned: BTreeMap<_, BTreeSet<u16>> = BTreeMap::new();
     let mut recalled = BTreeSet::new();
+    // Those of a game that took the place of the ones of the player: they are not told twice.
+    let mut taken = BTreeSet::new();
     let mut arrivals = Vec::new();
     for journey in session.journeys() {
         match journey {
@@ -208,7 +218,7 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
                 put_down.extend(left_item.map(|_| *entry));
                 learned.entry(*entry).or_default().extend(learned_moves);
             }
-            Journey::Recalled { entry } => {
+            Journey::Recalled { entry, .. } => {
                 recalled.insert(*entry);
             }
             Journey::Settled {
@@ -217,6 +227,10 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
                 replaced,
             } => {
                 let (game, replaced) = (*game, *replaced);
+                if replaced {
+                    taken.insert(*entry);
+                    recalled.remove(entry);
+                }
                 // Back in the game that it left, it did not leave it.
                 let is_back = replaced && session.is_in(*entry, game);
                 if !is_back {
@@ -229,6 +243,9 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
         session
             .arrivals()
             .into_iter()
+            .filter(|arrival| {
+                !(matches!(arrival.at, ArrivedAt::Home) && taken.contains(&arrival.entry))
+            })
             .map(|arrival| match arrival.at {
                 ArrivedAt::Home => (arrival.entry, Destination::Home, None),
                 ArrivedAt::Game(game, copy) => {

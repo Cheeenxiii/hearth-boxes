@@ -12,7 +12,7 @@ use crate::gallery::Gallery;
 use crate::keeper::{Answer, Failure, Found, Question};
 use crate::session::{Blocked, BoxPlace, Place, TwinAt};
 use crate::shelf;
-use crate::shown::{Destination, Passage, Shown, ShownBox, ShownSlot, Trip};
+use crate::shown::{Destination, Passage, Shown, ShownBox, ShownGame, ShownSlot, Trip};
 
 pub struct View<'a> {
     pub desk: &'a Desk,
@@ -248,7 +248,8 @@ impl View<'_> {
             .number("focus", asking.focus)
     }
 
-    /// The `creatures` that the `game` was lent and that are not in its boxes, and the `focus`.
+    /// The `creatures` that the `game` was lent and that are not in its boxes, the `focus`, and whether
+    /// some of its slots are `unreadable`.
     pub fn absent(&self) -> Described {
         let (boxes, shown) = (self.desk.boxes(), self.desk.shown());
         let game = boxes.game().and_then(|game| shown.games.get(game));
@@ -260,6 +261,7 @@ impl View<'_> {
             )
             .text("game", game.map_or("", |game| &game.game))
             .number("focus", self.desk.absent_focus())
+            .with("unreadable", &game.is_some_and(ShownGame::has_unreadable))
     }
 
     /// The names of the options.

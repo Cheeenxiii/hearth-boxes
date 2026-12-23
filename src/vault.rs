@@ -172,16 +172,21 @@ impl Vault {
         fs::read(path).map_err(at(path))
     }
 
+    /// Whether a file is still as it was read.
+    pub fn check(&self, path: &Path, before: &Digest) -> Result<(), Error> {
+        match digest(path).map_err(at(path))? {
+            Some(current) if current == *before => Ok(()),
+            Some(_) => Err(Error::Changed(path.to_owned())),
+            None => Err(Error::Absent(path.to_owned())),
+        }
+    }
+
     /// Replaces the file of the application and these others. Returns those that are out of reach:
     /// their change is decided and waits for them.
     pub fn write(&mut self, content: String, changes: &[Change]) -> Result<Vec<PathBuf>, Error> {
         self.finish();
         for change in changes {
-            match digest(&change.path).map_err(at(&change.path))? {
-                Some(current) if current == change.before => {}
-                Some(_) => return Err(Error::Changed(change.path.clone())),
-                None => return Err(Error::Absent(change.path.clone())),
-            }
+            self.check(&change.path, &change.before)?;
         }
         let content = RawValue::from_string(content)
             .map_err(|error| Error::File(self.file.clone(), error.into()))?;

@@ -76,10 +76,6 @@
 <context>
     <name>AbsentView</name>
     <message>
-        <source>Not in the boxes of the game</source>
-        <translation>Absents des boîtes du jeu</translation>
-    </message>
-    <message>
         <source>Back</source>
         <translation>Retour</translation>
     </message>
@@ -98,12 +94,20 @@
         <translation>As-tu %1 avec toi&#xa0;?</translation>
     </message>
     <message>
-        <source>If it is in your team, put it in a box of the game and save there: it can then come back with all that it lived.</source>
-        <translation>S’il est dans ton équipe, range-le dans une boîte du jeu et sauvegarde là-bas&#xa0;: il pourra revenir avec tout ce qu’il a vécu.</translation>
+        <source>Not found in the game</source>
+        <translation>Introuvables dans le jeu</translation>
     </message>
     <message>
-        <source>If the game does not have it any more, take it back as it was when it left. Should it show up there again, you will say which one to keep.</source>
-        <translation>Si le jeu ne l’a plus, reprends-le comme il était à son départ. S’il y réapparaît un jour, tu diras lequel garder.</translation>
+        <source>If it is in your team, put it in a box of the game and save there, then open the game again here: it can come back with all that it lived.</source>
+        <translation>S’il est dans ton équipe, range-le dans une boîte du jeu, sauvegarde là-bas, puis rouvre le jeu ici&#xa0;: il pourra revenir avec tout ce qu’il a vécu.</translation>
+    </message>
+    <message>
+        <source>The game holds something that can&apos;t be read: it may be this one.</source>
+        <translation>Le jeu contient quelque chose d’illisible&#xa0;: c’est peut-être lui.</translation>
+    </message>
+    <message>
+        <source>If the game does not have it any more, take it back as it was when it left. Should it show up there again, you will be asked about it.</source>
+        <translation>Si le jeu ne l’a plus, reprends-le comme il était à son départ. S’il y réapparaît un jour, la question te sera posée.</translation>
     </message>
 </context>
 <context>
@@ -363,9 +367,9 @@
         <translation>Un ancien changement n’a pas pu être terminé</translation>
     </message>
     <message>
-        <source>Something else wrote %1 before your Pokémon got there. No Pokémon is lost: open the game, and its options find those that did not arrive.</source>
+        <source>Your last changes did not reach %1. No Pokémon is lost: when you open the game, those that did not arrive are in its options, and those that are there twice are marked.</source>
         <extracomment>%1 is the names of files.</extracomment>
-        <translation>%1 a été modifié avant que tes Pokémon y arrivent. Aucun n’est perdu&#xa0;: ouvre le jeu, ses options retrouvent ceux qui ne sont pas arrivés.</translation>
+        <translation>Tes derniers changements n’ont pas atteint %1. Aucun Pokémon n’est perdu&#xa0;: quand tu ouvres le jeu, ceux qui ne sont pas arrivés sont dans ses options, et ceux qui y sont en double sont signalés.</translation>
     </message>
 </context>
 <context>
@@ -643,8 +647,8 @@
         </translation>
     </message>
     <message>
-        <source>It is as it was when it left. What it lived in the game since then stays there.</source>
-        <translation>Il est comme à son départ. Ce qu’il a vécu depuis dans le jeu y reste.</translation>
+        <source>It is as it was when it left. What it lived since then stays in the game that had it.</source>
+        <translation>Il est comme à son départ. Ce qu’il a vécu depuis reste dans le jeu qui l’avait.</translation>
     </message>
 </context>
 <context>

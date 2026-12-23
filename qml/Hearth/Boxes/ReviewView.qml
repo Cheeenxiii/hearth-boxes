@@ -191,7 +191,7 @@ Screen {
                             //: %1 is a game.
                             return qsTr("The one of %1 is removed. Yours stays as it is.").arg(Words.game(root.one.left));
                         // What is below says otherwise.
-                        if (root.one?.putsItemDown || root.one?.recalled || (root.game === "" && root.one?.learnedMoves > 0))
+                        if (root.one?.putsItemDown || (root.game === "" && (root.one?.recalled || root.one?.learnedMoves > 0)))
                             return "";
                         return root.game !== "" ? qsTr("When it comes back, it finds everything again.") : qsTr("It keeps everything that it has.");
                     }
@@ -221,7 +221,7 @@ Screen {
             }
 
             Repeater {
-                model: [[root.one?.recalled, qsTr("It is as it was when it left. What it lived in the game since then stays there.")], [root.one?.putsItemDown, qsTr("Its item can't follow it: nothing like it exists in later games.")], [root.one?.learnedMoves > 0, qsTr("It learned %n move(s) in the game that it left, and keeps its own instead.", "", root.one?.learnedMoves ?? 0)], [root.one?.abilityChanges, qsTr("It has another ability there.")], [root.one?.nameStays, qsTr("The name that you gave it can't be written there.")], [root.one?.trainerChanges, qsTr("The name of its trainer can't be wholly written there.")]].filter(note => note[0])
+                model: [[root.one?.recalled, qsTr("It is as it was when it left. What it lived since then stays in the game that had it.")], [root.one?.putsItemDown, qsTr("Its item can't follow it: nothing like it exists in later games.")], [root.one?.learnedMoves > 0, qsTr("It learned %n move(s) in the game that it left, and keeps its own instead.", "", root.one?.learnedMoves ?? 0)], [root.one?.abilityChanges, qsTr("It has another ability there.")], [root.one?.nameStays, qsTr("The name that you gave it can't be written there.")], [root.one?.trainerChanges, qsTr("The name of its trainer can't be wholly written there.")]].filter(note => note[0])
 
                 delegate: UiText {
                     required property var modelData
