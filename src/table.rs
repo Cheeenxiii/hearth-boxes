@@ -9,11 +9,17 @@ use hearth_controller::buttons::{Button, Buttons, Device, Repeat};
 use hearth_controller::{Change, Hand, Heard};
 use tracing::warn;
 
-use crate::desk::Desk;
+use crate::desk::{Desk, Kept};
 use crate::family::Family;
 use crate::files::Directories;
 use crate::gallery::{self, Gallery};
 use crate::keeper::{Failure, Keeper, Order, Report};
+
+/// The file with the folder of the saves.
+const FOLDER: &str = "folder";
+
+/// The file that is there when the player can cheat.
+const CHEATING: &str = "cheating";
 
 /// What a thread has to tell.
 #[derive(Debug)]
@@ -36,9 +42,9 @@ pub struct Table {
     orders: Sender<Order>,
     games: Sender<Vec<PathBuf>>,
     start: Option<Start>,
-    /// Where the folder of the saves is kept, and what is there.
-    folder_file: PathBuf,
-    folder: Option<PathBuf>,
+    /// Where what is kept is, and what is there.
+    state: PathBuf,
+    kept: Kept,
     started: Instant,
 }
 
@@ -48,13 +54,15 @@ impl Table {
     where
         F: Family + Send + 'static,
     {
-        let folder_file = directories.state.join("folder");
-        let folder = read_folder(&folder_file);
+        let kept = Kept {
+            folder: read_folder(&directories.state.join(FOLDER)),
+            cheating: directories.state.join(CHEATING).exists(),
+        };
         let (orders, given) = mpsc::channel();
         let (games, found) = mpsc::channel();
         let pictures = directories.pictures();
         Self {
-            desk: Desk::new(folder.clone(), directories.home.clone()),
+            desk: Desk::new(kept.clone(), directories.home.clone()),
             gallery: Gallery::default(),
             hand: Hand::default(),
             buttons: Buttons::default(),
@@ -69,8 +77,8 @@ impl Table {
                     .spawn(move || draw(artist, &found, &pictures, &tell_drawn))?;
                 Ok(())
             })),
-            folder_file,
-            folder,
+            state: directories.state.clone(),
+            kept,
             started: Instant::now(),
         }
     }
@@ -85,8 +93,8 @@ impl Table {
             orders: mpsc::channel().0,
             games: mpsc::channel().0,
             start: None,
-            folder_file: PathBuf::new(),
-            folder: None,
+            state: PathBuf::new(),
+            kept: Kept::default(),
             started: Instant::now(),
         }
     }
@@ -105,19 +113,36 @@ impl Table {
             // The keeper lasts as long as this sender.
             let _ = self.orders.send(order);
         }
-        self.keep_folder();
+        self.keep();
     }
 
-    /// Keeps the folder that the player chose for the next time.
-    fn keep_folder(&mut self) {
-        if self.desk.folder() != self.folder.as_ref() {
-            self.folder = self.desk.folder().cloned();
-            if let Some(folder) = &self.folder
-                && let Err(error) = write_folder(&self.folder_file, folder)
-            {
-                warn!(%error, "the folder will have to be chosen again");
+    /// Keeps what the player chose for the next time.
+    fn keep(&mut self) {
+        let kept = self.desk.kept();
+        if *kept == self.kept {
+            return;
+        }
+        if let Some(folder) = &kept.folder
+            && kept.folder != self.kept.folder
+            && let Err(error) = write(
+                &self.state.join(FOLDER),
+                folder.as_os_str().as_encoded_bytes(),
+            )
+        {
+            warn!(%error, "the folder will have to be chosen again");
+        }
+        if kept.cheating != self.kept.cheating {
+            let file = self.state.join(CHEATING);
+            let done = if kept.cheating {
+                write(&file, &[])
+            } else {
+                fs::remove_file(&file)
+            };
+            if let Err(error) = done {
+                warn!(%error, "the setting will have to be changed again");
             }
         }
+        self.kept = kept.clone();
     }
 
     pub fn learn(&mut self, news: News) {
@@ -218,11 +243,11 @@ fn read_folder(file: &Path) -> Option<PathBuf> {
     }
 }
 
-fn write_folder(file: &Path, folder: &Path) -> io::Result<()> {
+fn write(file: &Path, content: &[u8]) -> io::Result<()> {
     let directory = file.parent().unwrap_or(Path::new("."));
     fs::create_dir_all(directory)?;
     let new = tempfile::NamedTempFile::new_in(directory)?;
-    fs::write(&new, folder.as_os_str().as_encoded_bytes())?;
+    fs::write(&new, content)?;
     new.persist(file)?;
     Ok(())
 }

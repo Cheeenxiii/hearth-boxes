@@ -434,6 +434,70 @@
     </message>
 </context>
 <context>
+    <name>EditView</name>
+    <message>
+        <source>Shiny</source>
+        <translation>Couleur rare</translation>
+    </message>
+    <message>
+        <source>Nature</source>
+        <translation>Nature</translation>
+    </message>
+    <message>
+        <source>Ability</source>
+        <translation>Talent</translation>
+    </message>
+    <message>
+        <source>Moves</source>
+        <translation>Capacités</translation>
+    </message>
+    <message>
+        <source>Special</source>
+        <translation>Spécial</translation>
+    </message>
+    <message>
+        <source>Give it back what it had</source>
+        <translation>Revenir à l’original</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Changer</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Change %1</source>
+        <extracomment>%1 is a creature.</extracomment>
+        <translation>Modifier %1</translation>
+    </message>
+    <message>
+        <source>Changed</source>
+        <translation>Modifié</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>It could exist like this in a real game.</source>
+        <translation>Il pourrait exister comme ça dans un vrai jeu.</translation>
+    </message>
+    <message>
+        <source>It could not exist like this in a real game. You can keep it.</source>
+        <translation>Il ne pourrait pas exister comme ça dans un vrai jeu. Tu peux le garder.</translation>
+    </message>
+    <message>
+        <source>Nothing here can tell whether a real game gave it.</source>
+        <translation>Rien ici ne permet de savoir si un vrai jeu l’a donné.</translation>
+    </message>
+    <message>
+        <source>Lowest, highest</source>
+        <translation>Minimum, maximum</translation>
+    </message>
+</context>
+<context>
     <name>EvolvingDialog</name>
     <message>
         <source>Cancel</source>
@@ -674,6 +738,38 @@
     </message>
 </context>
 <context>
+    <name>MovesView</name>
+    <message>
+        <source>Moves of %1</source>
+        <extracomment>%1 is a creature.</extracomment>
+        <translation>Capacités de %1</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Changer</translation>
+    </message>
+    <message>
+        <source>Free</source>
+        <translation>Libre</translation>
+    </message>
+    <message>
+        <source>No move</source>
+        <translation>Aucune capacité</translation>
+    </message>
+    <message>
+        <source>By letter</source>
+        <translation>Par lettre</translation>
+    </message>
+</context>
+<context>
     <name>OptionsPanel</name>
     <message>
         <source>Take several</source>
@@ -714,6 +810,18 @@
     <message>
         <source>by trade</source>
         <translation>par échange</translation>
+    </message>
+    <message>
+        <source>Change its traits</source>
+        <translation>Modifier</translation>
+    </message>
+    <message>
+        <source>Make a second one</source>
+        <translation>En faire un deuxième</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Réglages</translation>
     </message>
 </context>
 <context>
@@ -853,6 +961,22 @@
         <source>Its item is used</source>
         <translation>Son objet est utilisé</translation>
     </message>
+    <message>
+        <source>Is changed</source>
+        <translation>Est modifié</translation>
+    </message>
+    <message>
+        <source>Is as it was again</source>
+        <translation>Redevient comme avant</translation>
+    </message>
+    <message>
+        <source>You changed it. Your games find it like this the next time it goes there.</source>
+        <translation>Tu l’as modifié. Tes jeux le trouveront comme ça la prochaine fois qu’il ira chez eux.</translation>
+    </message>
+    <message>
+        <source>It is as it was before you changed it.</source>
+        <translation>Il est comme avant que tu le modifies.</translation>
+    </message>
 </context>
 <context>
     <name>SavingDialog</name>
@@ -954,6 +1078,33 @@
     </message>
 </context>
 <context>
+    <name>SettingsView</name>
+    <message>
+        <source>Settings</source>
+        <translation>Réglages</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Turn off</source>
+        <translation>Désactiver</translation>
+    </message>
+    <message>
+        <source>Turn on</source>
+        <translation>Activer</translation>
+    </message>
+    <message>
+        <source>Allow cheating</source>
+        <translation>Autoriser la triche</translation>
+    </message>
+    <message>
+        <source>In your boxes, the options of a Pokémon let you change its values, its moves, its ability or its colour, and make a second one. It only counts for your profile. A Pokémon that was changed may be refused in an online trade or in a tournament.</source>
+        <translation>Dans tes boîtes, les options d’un Pokémon permettent de changer ses statistiques, ses capacités, son talent ou sa couleur, et d’en faire un deuxième exemplaire. Vaut pour ton profil seulement. Un Pokémon modifié peut être refusé dans un échange en ligne ou un tournoi.</translation>
+    </message>
+</context>
+<context>
     <name>SheetView</name>
     <message>
         <source>Male</source>
@@ -1039,6 +1190,10 @@
             <numerusform>Et dans %n autre jeu</numerusform>
             <numerusform>Et dans %n autres jeux</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Changed</source>
+        <translation>Modifié</translation>
     </message>
 </context>
 <context>

@@ -7,7 +7,7 @@ internal static class Describe
     private static readonly string[] Languages = ["en", "fr", "de", "es", "it", "ja", "ko"];
 
     // The order in which the games show them, and that in which PKHeX.Core counts them: speed comes fourth.
-    private static readonly int[] StatOrder = [0, 1, 2, 4, 5, 3];
+    public static readonly int[] StatOrder = [0, 1, 2, 4, 5, 3];
     private static readonly string[] TypeNames =
     [
         "normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel",
@@ -40,9 +40,22 @@ internal static class Describe
             [.. moves.Select(move => TypeNames[MoveInfo.GetType(move, creature.Context)])],
             Stats(creature),
             [.. StatOrder.Select(creature.GetIV)],
+            creature.MaxIV,
             [.. StatOrder.Select(creature.GetEV)],
             Checkup.Of(creature),
             Evolution(creature, names));
+    }
+
+    /// <summary>Every move of the generation of a creature.</summary>
+    public static MoveEntry[] MovesFor(PKM creature, string language)
+    {
+        var names = GameInfo.GetStrings(Languages.Contains(language) ? language : "en");
+        return
+        [
+            // Struggle is what a creature does when it has no move left.
+            .. Enumerable.Range(1, creature.MaxMoveID).Where(move => move != (int)Move.Struggle).Select(move =>
+                new MoveEntry(move, Name(names.Move, move), TypeNames[MoveInfo.GetType((ushort)move, creature.Context)])),
+        ];
     }
 
     private static Evolution? Evolution(PKM creature, GameStrings names) => TradeEvolution.Of(creature) is { } evolution
@@ -82,9 +95,10 @@ internal static class Describe
         return creature.Format <= 2
             // The first of its line, among those of generation 2: an evolution does not change it.
             ? $"{creature.TID16}-{creature.OriginalTrainerName}-{EvolutionTree.Evolves2.GetBaseSpeciesForm(creature.Species, 0).Species}-{genes}"
-            // The trainer of an egg is the player who hatches it, and the number is enough.
+            // The trainer of an egg is the player who hatches it, and the number is enough. What generation 5 no longer
+            // reads from the number is told as well.
             // A Shedinja is what is left of the creature that became a Ninjask, down to its number.
-            : $"{creature.PID:x8}-{genes}{(creature.Species == (int)Species.Shedinja ? "-shedinja" : "")}";
+            : $"{creature.PID:x8}-{genes}{(creature is PK5 modern ? $"-{(int)modern.Nature}-{modern.HiddenAbility}" : "")}{(creature.Species == (int)Species.Shedinja ? "-shedinja" : "")}";
     }
 
     private static int[] Stats(PKM creature)

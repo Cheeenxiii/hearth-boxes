@@ -101,6 +101,30 @@ pub enum Request<'a> {
     Evolve {
         creature: &'a Creature,
     },
+    /// Changes what no game lets the player change, by so many steps.
+    Edit {
+        creature: &'a Creature,
+        #[serde(flatten)]
+        changed: Trait,
+        by: i32,
+    },
+    /// Every move that a creature of this generation can have.
+    Moves {
+        creature: &'a Creature,
+        language: &'a str,
+    },
+    /// Puts a move in a slot; 0 empties it.
+    Teach {
+        creature: &'a Creature,
+        slot: usize,
+        #[serde(rename = "move")]
+        number: u16,
+    },
+    /// Gives a creature back what it was born with and its moves.
+    Restore {
+        creature: &'a Creature,
+        former: &'a Creature,
+    },
     Write {
         save: &'a Bytes,
         boxes: Vec<BoxContent>,
@@ -110,6 +134,25 @@ pub enum Request<'a> {
         game: &'a Path,
         folder: &'a Path,
     },
+}
+
+/// What the player can change on a creature that no game lets them change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "trait", content = "stat")]
+pub enum Trait {
+    Shiny,
+    Nature,
+    Ability,
+    /// By its place in [`Description::genes`].
+    Gene(usize),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Move {
+    pub number: u16,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -175,6 +218,7 @@ pub struct Description {
     pub move_types: Vec<String>,
     pub stats: Vec<u32>,
     pub genes: Vec<u32>,
+    pub max_gene: u32,
     pub training: Vec<u32>,
     pub checkup: Checkup,
     pub evolution: Option<Evolution>,
@@ -278,6 +322,8 @@ pub struct Answer {
     #[serde(rename = "return")]
     pub back: Option<Return>,
     pub evolved: Option<Creature>,
+    pub edited: Option<Creature>,
+    pub moves: Option<Vec<Move>>,
     pub save: Option<Bytes>,
 }
 

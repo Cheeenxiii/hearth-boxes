@@ -91,6 +91,8 @@ internal static class Travel
     {
         var updated = last is null ? null : Carry(last.Original, original, last.Copy, last.ItemStays);
         var copy = updated?.Creature ?? Convert(original, game.Generation);
+        if (last is not null)
+            Editing.Carry(last.Original, original, copy);
         if (copy.Format != game.Generation)
             throw new RequestException("the last copy is not of this game");
         SetForm(copy, FormIn(copy, game));
@@ -121,8 +123,7 @@ internal static class Travel
     public static Return Carry(PKM before, PKM after, PKM onto, bool itemsApart)
     {
         // The creature went up to a new generation between the two states.
-        if (before.Format < after.Format)
-            before = Raise(before, after.Format).Creature;
+        before = In(after.Format, before);
         if (before.Format != after.Format)
             throw new RequestException("the second state of the creature is of an older generation");
         // Nothing is known of what is in an egg. Once hatched, it is the creature that the game made of it, unless it
@@ -164,10 +165,13 @@ internal static class Travel
         var known = MovesOf(before);
         // No game takes experience away.
         var earlier = after.EXP < before.EXP || result.EXP < onto.EXP || (after.IsEgg && !before.IsEgg)
-            || EvolutionTree.GetEvolutionTree(before.Context).Reverse.GetPreEvolutions(before.Species, before.Form)
-                .Any(former => former.Species == after.Species);
+            || CameBefore(after, before) || CameBefore(result, onto);
         return new Return(result, [.. MovesOf(after).Where(move => !known.Contains(move))], itemStays, leftItem, earlier);
     }
+
+    private static bool CameBefore(PKM one, PKM other) =>
+        EvolutionTree.GetEvolutionTree(one.Context).Reverse.GetPreEvolutions(other.Species, other.Form)
+            .Any(former => former.Species == one.Species);
 
     /// <summary>Turns a creature into its evolution, as the games do.</summary>
     public static void Evolve(PKM creature, ushort species, byte form)
@@ -204,7 +208,7 @@ internal static class Travel
     }
 
     /// <summary>Generation 3 only writes the slot of the ability. The next ones also write the ability itself.</summary>
-    private static void SetAbility(PKM creature, int slot) =>
+    public static void SetAbility(PKM creature, int slot) =>
         creature.Ability = creature.PersonalInfo.GetAbilityAtIndex(Math.Min(slot, creature.PersonalInfo.AbilityCount - 1));
 
     private static PKM Convert(PKM original, int generation) =>
@@ -225,6 +229,10 @@ internal static class Travel
         raised.RefreshChecksum();
         return (raised, raised.HeldItem == 0 ? creature.HeldItem : 0);
     }
+
+    /// <summary>A former state of a creature, in the generation that it went up to since.</summary>
+    public static PKM In(int generation, PKM former) =>
+        former.Format < generation ? Raise(former, generation).Creature : former;
 
     private static PKM Official(PKM creature, int generation)
     {
@@ -308,14 +316,18 @@ internal static class Travel
             creature.Species,
             creature.Nature,
             info.IsDualGender ? creature.Gender : null,
-            creature.Species == (int)Species.Azurill ? EntityGender.GetFromPID((ushort)Species.Marill, creature.PID) : null,
+            EvolvedGenderOf(creature),
             HasTwoAbilities(info) ? HasSecondAbility(creature, info) : null,
             generation == 3 && creature.Species == (int)Species.Unown ? creature.Form : null,
             (ushort)(creature.TID16 ^ creature.SID16),
             creature.IsShiny));
     }
 
-    private static bool HasTwoAbilities(IPersonalInfo info) => info is IPersonalAbility12 { IsAbility12Same: false };
+    /// <summary>The sex that an Azurill takes when it evolves.</summary>
+    public static byte? EvolvedGenderOf(PKM creature) =>
+        creature.Species == (int)Species.Azurill ? EntityGender.GetFromPID((ushort)Species.Marill, creature.PID) : null;
+
+    public static bool HasTwoAbilities(IPersonalInfo info) => info is IPersonalAbility12 { IsAbility12Same: false };
 
     private static bool HasSecondAbility(PKM creature, IPersonalInfo older) =>
         HasTwoAbilities(older) && older.GetIndexOfAbility(creature.Ability) switch
@@ -393,10 +405,10 @@ internal static class Travel
         SetBoosts(onto, boosts);
     }
 
-    private static int[] Boosts(PKM creature) =>
+    public static int[] Boosts(PKM creature) =>
         [creature.Move1_PPUps, creature.Move2_PPUps, creature.Move3_PPUps, creature.Move4_PPUps];
 
-    private static void SetBoosts(PKM creature, int[] boosts) =>
+    public static void SetBoosts(PKM creature, int[] boosts) =>
         (creature.Move1_PPUps, creature.Move2_PPUps, creature.Move3_PPUps, creature.Move4_PPUps) =
             (boosts[0], boosts[1], boosts[2], boosts[3]);
 

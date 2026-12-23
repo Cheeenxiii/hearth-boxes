@@ -22,6 +22,12 @@ Item {
             return ["selection-plus", qsTr("Take several")];
         case "evolve":
             return ["arrow-clockwise", qsTr("Make it evolve"), qsTr("by trade")];
+        case "edit":
+            return ["pencil-simple", qsTr("Change its traits")];
+        case "duplicate":
+            return ["copy", qsTr("Make a second one")];
+        case "settings":
+            return ["gear-six", qsTr("Settings")];
         case "undo":
             return ["arrow-counter-clockwise", qsTr("Undo the last change")];
         case "find":

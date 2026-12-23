@@ -4,7 +4,7 @@ use std::error::Error as StdError;
 use std::fs;
 use std::path::PathBuf;
 
-use hearth_boxes::desk::{Act, Choice, Desk, Hand, Note, Over, Page, Side, Waiting};
+use hearth_boxes::desk::{Act, Choice, Desk, Hand, Kept, Note, Over, Page, Side, Waiting};
 use hearth_boxes::family::Refusal;
 use hearth_boxes::keeper::{Answer, Failure, Keeper, Order, Question, Report};
 use hearth_boxes::session::{Blocked, BoxPlace, Elsewhere, Place, TwinAt};
@@ -28,8 +28,12 @@ impl Player {
     }
 
     fn with(table: &Table, folder: Option<PathBuf>) -> Result<Self> {
+        let kept = Kept {
+            folder,
+            cheating: false,
+        };
         let mut player = Self {
-            desk: Desk::new(folder, table.folder()),
+            desk: Desk::new(kept, table.folder()),
             keeper: Keeper::new(table.session()?, TestFamily, "en"),
         };
         player.settle();
@@ -333,7 +337,11 @@ fn the_buttons_wait_for_what_changes() -> Result {
     assert_eq!(player.name(Side::Home, 5), "ana");
 
     // Reading a long folder does not hold the player.
-    let mut desk = Desk::new(Some(table.folder()), table.folder());
+    let kept = Kept {
+        folder: Some(table.folder()),
+        cheating: false,
+    };
+    let mut desk = Desk::new(kept, table.folder());
     assert_eq!(desk.waiting(), Some(Waiting::Looking));
     desk.press(Confirm);
     assert!(!desk.has_left());
@@ -1204,7 +1212,7 @@ fn a_creature_evolves_as_in_a_trade() -> Result {
     assert!(!player.desk.choices().contains(&Choice::Evolve));
     let trips = &player.desk.shown().trips;
     let told = trips.iter().map(|trip| (trip.to, trip.former.is_some()));
-    assert_eq!(told.collect::<Vec<_>>(), [(Destination::Nowhere, true)]);
+    assert_eq!(told.collect::<Vec<_>>(), [(Destination::Evolved, true)]);
     player.choose(Choice::Undo);
     assert_eq!(player.name(Side::Game, 0), "larva");
 
@@ -1241,5 +1249,165 @@ fn nothing_evolves_in_a_box_that_cannot_be_written() -> Result {
     player.press(&[Confirm]);
     player.press(&TO_THE_GAME);
     assert!(!player.desk.choices().contains(&Choice::Evolve));
+    Ok(())
+}
+
+/// In the boxes, with `ana` in the first slot at home.
+fn cheating(table: &Table) -> Result<Player> {
+    let mut player = Player::at(table)?;
+    player.choose(Choice::Settings);
+    assert_eq!(player.desk.page(), Page::Settings);
+    player.press(&[Confirm, Back]);
+    assert!(player.desk.kept().cheating);
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Confirm]);
+    player.press(&[Left; 6]);
+    player.press(&[Confirm]);
+    assert_eq!(player.name(Side::Home, 0), "ana");
+    Ok(player)
+}
+
+fn gene(player: &Player) -> Option<u32> {
+    let first = Place {
+        within: BoxPlace::Home(0),
+        slot: 0,
+    };
+    let held = player.desk.shown().held(first)?;
+    held.description.genes.get(1).copied()
+}
+
+#[test]
+fn only_a_player_who_allows_it_cheats_and_only_at_home() -> Result {
+    let is_offered = |player: &Player| {
+        let choices = player.desk.choices();
+        let edits = choices.contains(&Choice::Edit);
+        assert_eq!(edits, choices.contains(&Choice::Duplicate));
+        edits
+    };
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "eggy:1", "bob:1", ""]])?;
+    let mut player = cheating(&table)?;
+    assert!(is_offered(&player));
+    // Not in an empty slot, nor on an egg, nor in a game.
+    player.press(&[Right]);
+    assert!(!is_offered(&player));
+    player.press(&[Right; 6]);
+    player.press(&[Confirm]);
+    player.press(&[Left; 6]);
+    player.press(&[Confirm]);
+    assert_eq!(player.name(Side::Home, 1), "eggy");
+    assert!(!is_offered(&player));
+    player.press(&[Right; 7]);
+    assert_eq!(player.name(Side::Game, 2), "bob");
+    assert!(!is_offered(&player));
+    drop(player);
+
+    let mut player = Player::at(&table)?;
+    assert!(!player.desk.kept().cheating);
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Confirm, Left, Confirm]);
+    assert!(!is_offered(&player));
+    Ok(())
+}
+
+#[test]
+fn a_creature_is_edited_in_one_change_and_given_back_what_it_had() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut player = cheating(&table)?;
+    let changes = player.desk.shown().changes;
+    let told = |player: &Player| -> Vec<_> {
+        let trips = player.desk.shown().trips.iter();
+        trips.map(|trip| trip.to).collect()
+    };
+    player.choose(Choice::Edit);
+    assert_eq!(player.desk.page(), Page::Edit);
+    // No creature can have this colour, which changes nothing.
+    player.press(&[Confirm]);
+    assert_eq!(player.desk.shown().changes, changes);
+    // To its gene, after its moves.
+    player.press(&[Down, Down, Right, Right, Left]);
+    assert_eq!(gene(&player), Some(1));
+    player.press(&[Next]);
+    assert_eq!(gene(&player), Some(9));
+    // At its end already.
+    player.press(&[Right, Back]);
+    assert_eq!(player.desk.page(), Page::Boxes);
+    assert_eq!(player.desk.shown().changes, changes + 1);
+    assert!(told(&player).contains(&Destination::Edited));
+    player.choose(Choice::Undo);
+    assert_eq!(gene(&player), Some(0));
+
+    // Its game finds it like this, and it still knows what it had.
+    player.choose(Choice::Edit);
+    player.press(&[Down, Down, Next, Back, Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Confirm, Action]);
+    player.press(&[Down, Confirm]);
+    assert_eq!(player.desk.page(), Page::Done);
+    assert_eq!(table.held("third")?, [["ana:1:::9", "", "", ""]]);
+    drop(player);
+    let mut player = cheating(&table)?;
+    assert_eq!(gene(&player), Some(9));
+    player.choose(Choice::Edit);
+    player.press(&[Down, Down, Down, Confirm]);
+    assert_eq!(gene(&player), Some(0));
+    assert!(told(&player).contains(&Destination::Restored));
+    // The line that gave it back is gone.
+    assert_eq!(player.desk.editor().map(|editor| editor.row), Some(2));
+    Ok(())
+}
+
+#[test]
+fn a_creature_is_taught_a_move() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut player = cheating(&table)?;
+    player.choose(Choice::Edit);
+    player.press(&[Down, Confirm]);
+    assert_eq!(player.desk.page(), Page::Moves);
+    let choice = |player: &Player| player.desk.editor().and_then(|editor| editor.choice);
+    let moves = player.desk.editor().map(|editor| editor.moves.iter());
+    let names = moves.ok_or("nothing is edited")?.map(|one| &*one.name);
+    assert_eq!(
+        names.collect::<Vec<_>>(),
+        ["Acid", "Échange", "Ember", "Tackle", "Tail"]
+    );
+    // It keeps the last one that it knows.
+    let changes = player.desk.shown().changes;
+    player.press(&[Confirm, Confirm]);
+    assert_eq!(player.desk.shown().changes, changes);
+    // From letter to letter.
+    let mut seen = Vec::new();
+    for button in [Next, Next, Next, Next, Previous, Previous] {
+        player.press(&[button]);
+        seen.extend(choice(&player));
+    }
+    assert_eq!(seen, [1, 2, 4, 5, 4, 2]);
+    player.press(&[Confirm]);
+    assert_eq!((choice(&player), gene(&player)), (None, Some(5)));
+    player.press(&[Back, Back]);
+    assert_eq!(player.desk.page(), Page::Boxes);
+    Ok(())
+}
+
+#[test]
+fn a_second_one_is_another_creature() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut player = cheating(&table)?;
+    player.choose(Choice::Duplicate);
+    assert_eq!(player.names(Side::Home, 0..2), ["ana", "ana"]);
+    // The focus is on the new one, which can be another.
+    player.choose(Choice::Edit);
+    player.press(&[Down, Down, Next, Back]);
+    assert_eq!(gene(&player), Some(0));
+    player.press(&[Action, Down, Down, Down, Confirm]);
+    assert_eq!(player.desk.page(), Page::Done);
+    drop(player);
+    let player = Player::at(&table)?;
+    assert_eq!(player.names(Side::Home, 0..2), ["ana", "ana"]);
     Ok(())
 }

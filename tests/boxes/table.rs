@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use hearth_boxes::family::{
     Alphabet, Answer, Book, BookBox, BookSlot, Bytes, Checkup, Creature, Departure, Description,
-    Error, Evolution, Family, Refusal, Request, Return, Verdict,
+    Error, Evolution, Family, Move, Refusal, Request, Return, Trait, Verdict,
 };
 use hearth_boxes::session::{self, COLLECTION, Session};
 use hearth_boxes::vault::Vault;
@@ -17,6 +17,8 @@ use tempfile::TempDir;
 /// No real game could have made those that start with `odd`, nor a game of generation 4 `cop`, and
 /// nothing tells for those that start with `gift`. A trade makes of `larva` a `moth`, and uses what
 /// it holds. The only move of a creature is itself.
+/// It goes on with `:gene`, from 0 to 9, which the player can change, unlike its colour. A move that
+/// it is taught becomes its gene, by its number. The gene is a part of what tells it from the others.
 pub fn creature(generation: u8, text: &str) -> Creature {
     Creature {
         generation,
@@ -42,6 +44,21 @@ pub fn experience(creature: &Creature) -> u32 {
         .nth(1)
         .and_then(|number| number.parse().ok())
         .unwrap_or_default()
+}
+
+pub fn gene(creature: &Creature) -> i32 {
+    let text = text(creature);
+    let gene = text.split(':').nth(4);
+    gene.and_then(|gene| gene.parse().ok()).unwrap_or_default()
+}
+
+fn with_gene(one: &Creature, gene: i32) -> Creature {
+    let text = text(one);
+    let mut parts: Vec<_> = text.split(':').collect();
+    parts.resize(5, "");
+    let gene = gene.to_string();
+    parts[4] = &gene;
+    creature(one.generation, &parts.join(":"))
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -139,7 +156,9 @@ impl Family for TestFamily {
                 answer.back = Some(Return {
                     creature: Creature {
                         generation: original.generation,
-                        bytes: if changed {
+                        bytes: if changed && gene(back) != gene(original) {
+                            with_gene(back, gene(original)).bytes
+                        } else if changed {
                             back.bytes.clone()
                         } else {
                             original.bytes.clone()
@@ -173,6 +192,37 @@ impl Family for TestFamily {
                     .starts_with("larva")
                     .then(|| creature(one.generation, &text.replace("larva", "moth")));
             }
+            Request::Edit {
+                creature: one,
+                changed,
+                by,
+            } => {
+                answer.edited = match changed {
+                    Trait::Gene(_) => Some(with_gene(one, (gene(one) + by).clamp(0, 9))),
+                    Trait::Shiny | Trait::Nature | Trait::Ability => None,
+                };
+            }
+            Request::Restore { creature, former } => {
+                answer.edited = Some(with_gene(creature, gene(former)));
+            }
+            Request::Teach {
+                creature, number, ..
+            } => answer.edited = Some(with_gene(creature, i32::from(*number))),
+            Request::Moves { .. } => {
+                let named = |(number, name): (u16, &str)| Move {
+                    number,
+                    name: name.to_owned(),
+                    kind: "normal".to_owned(),
+                };
+                let moves = [
+                    (3, "Tackle"),
+                    (5, "Échange"),
+                    (1, "Acid"),
+                    (4, "Tail"),
+                    (2, "Ember"),
+                ];
+                answer.moves = Some(moves.map(named).into());
+            }
             Request::Pictures { .. } => return Err(Error::Failed("there is none".to_owned())),
         }
         Ok(answer)
@@ -186,7 +236,11 @@ fn description(creature: &Creature) -> Description {
         part.filter(|part| !part.is_empty()).map(str::to_owned)
     };
     Description {
-        identity: name(creature).replace("moth", "larva"),
+        identity: format!(
+            "{}{}",
+            name(creature).replace("moth", "larva"),
+            gene(creature)
+        ),
         number: 0,
         form: 0,
         species: name(creature),
@@ -205,7 +259,8 @@ fn description(creature: &Creature) -> Description {
         moves: vec![text.clone()],
         move_types: vec!["normal".to_owned()],
         stats: Vec::new(),
-        genes: Vec::new(),
+        genes: vec![0, gene(creature).unsigned_abs()],
+        max_gene: 9,
         training: Vec::new(),
         checkup: Checkup {
             verdict: if name(creature).starts_with("odd")

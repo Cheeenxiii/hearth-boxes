@@ -38,6 +38,12 @@ pub struct Entry {
     /// The creatures of games that look to be this one and are not: the player said so, or they were
     /// there when it arrived.
     pub apart: Vec<Apart>,
+    /// Other states in which each playthrough had the creature, before or after the player edited it: a
+    /// former save can still have it so.
+    #[serde(default)]
+    pub former_visits: BTreeMap<String, Vec<Visit>>,
+    /// How it was before the player changed what no game lets them change.
+    pub unedited: Option<Creature>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,22 +53,56 @@ pub struct Apart {
 }
 
 impl Entry {
+    /// The states in which a playthrough had the creature. The last one comes first.
+    fn states(&self, playthrough: &str) -> impl Iterator<Item = &Visit> {
+        let loan = self.loan.as_ref();
+        let former = self.former_visits.get(playthrough);
+        loan.filter(|loan| loan.playthrough == playthrough)
+            .map(|loan| &loan.visit)
+            .into_iter()
+            .chain(self.visits.get(playthrough))
+            .chain(former.into_iter().flatten().rev())
+    }
+
+    /// The state that a creature of a playthrough went on from, if it looks to be this one.
+    pub fn state_behind(
+        &self,
+        playthrough: &str,
+        creature: &Creature,
+        identity: &str,
+    ) -> Option<&Visit> {
+        let states = || self.states(playthrough);
+        states()
+            .find(|state| state.copy == *creature)
+            .or_else(|| states().find(|state| state.identity == identity))
+    }
+
+    /// Whether a playthrough had the creature with this identity.
+    pub fn was_known_as(&self, playthrough: &str, identity: &str) -> bool {
+        self.states(playthrough)
+            .any(|state| state.identity == identity)
+    }
+
+    /// The state in which a playthrough last had the creature.
+    pub fn last_state(&self, playthrough: &str) -> Option<&Visit> {
+        self.states(playthrough).next()
+    }
+
+    /// Keeps a state that is not the last one any more. One with the same identity takes its place.
+    pub fn keep_former(&mut self, playthrough: &str, state: Visit) {
+        let former = self
+            .former_visits
+            .entry(playthrough.to_owned())
+            .or_default();
+        former.retain(|other| other.identity != state.identity);
+        former.push(state);
+    }
+
     /// Whether this creature of a game is known to be another one.
     pub fn is_apart(&self, playthrough: &str, creature: &Creature) -> bool {
         self.apart
             .iter()
             .any(|apart| apart.playthrough == playthrough && apart.creature == *creature)
-    }
-
-    /// The state in which a playthrough last had the creature, and its identity there.
-    pub fn known_as(&self, playthrough: &str) -> Option<(&Creature, &str)> {
-        match &self.loan {
-            Some(loan) if loan.playthrough == playthrough => Some((&loan.copy, &loan.identity)),
-            _ => self
-                .visits
-                .get(playthrough)
-                .map(|visit| (&visit.copy, visit.identity.as_str())),
-        }
     }
 }
 
@@ -81,14 +121,11 @@ pub struct Visit {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Loan {
     pub playthrough: String,
-    pub game: String,
     /// What the copy became, when its game alone would not tell that it is this one.
     pub recognised: Option<Creature>,
-    /// The creature of the player when the copy was made.
-    pub original: Creature,
-    pub copy: Creature,
-    pub identity: String,
-    pub item_stays: bool,
+    /// How it left.
+    #[serde(flatten)]
+    pub visit: Visit,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

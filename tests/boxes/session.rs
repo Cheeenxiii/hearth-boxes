@@ -5,9 +5,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use hearth_boxes::collection::EntryId;
-use hearth_boxes::family::Refusal;
+use hearth_boxes::family::{Refusal, Trait};
 use hearth_boxes::session::{
-    self, ArrivedAt, Blocked, BoxPlace, IfEarlier, Journey, Place, Session, Slot, Stayed,
+    self, ArrivedAt, Blocked, BoxPlace, Edit, IfEarlier, Journey, Place, Session, Slot, Stayed,
 };
 use hearth_boxes::shown::{Destination, Shown};
 use hearth_boxes::vault;
@@ -979,7 +979,7 @@ fn an_evolution_is_told_if_the_creature_that_evolved_stays() -> Result {
     session.evolve(game(0, 0))?;
     session.exchange(game(0, 0), home(0, 4))?;
     session.exchange(home(0, 4), game(0, 0))?;
-    assert_eq!(told(&mut session)?, [(Destination::Nowhere, true)]);
+    assert_eq!(told(&mut session)?, [(Destination::Evolved, true)]);
     while session.undo() {}
 
     // A former save comes back, and the player keeps the one at home.
@@ -1004,7 +1004,7 @@ fn an_evolution_is_told_if_the_creature_that_evolved_stays() -> Result {
     session.settle_twin(game(0, 0), IfEarlier::KeepOriginal)?;
     assert_eq!(
         told(&mut session)?,
-        [(Destination::Nowhere, true), (settled, false)]
+        [(Destination::Evolved, true), (settled, false)]
     );
     Ok(())
 }
@@ -1026,7 +1026,6 @@ fn a_copy_that_became_what_another_one_was_is_not_taken_for_it() -> Result {
     table.put("third", 3, &[["larva:1", "moth:5", "larva:1", ""]])?;
     let mut session = table.session()?;
     session.open_game(&third)?;
-    session.tell_apart(game(0, 1))?;
     session.reconnect(game(0, 1))?;
     session.evolve(game(0, 0))?;
     let entries = |session: &Session<TestFamily>| {
@@ -1046,3 +1045,143 @@ fn a_copy_that_became_what_another_one_was_is_not_taken_for_it() -> Result {
     assert_eq!(entries(&session), before);
     Ok(())
 }
+
+#[test]
+fn a_former_save_does_not_take_away_what_the_player_edited() -> Result {
+    // It was played since, or not.
+    for (back, home_again) in [("ana:1", "ana:1:::3"), ("ana:4", "ana:4:::3")] {
+        let table = Table::new()?;
+        let third = table.put("third", 3, &[["ana:1", "", "", ""]])?;
+        let mut session = table.session()?;
+        session.open_game(&third)?;
+        session.exchange(game(0, 0), home(0, 0))?;
+        session.save()?;
+        session.edit(home(0, 0), GENE, false)?;
+        session.exchange(home(0, 0), game(0, 0))?;
+        session.save()?;
+        assert_eq!(held_in(&session, 0, 0), "ana:1:::3");
+        drop(session);
+
+        table.put("third", 3, &[["", back, "", ""]])?;
+        let mut session = table.session()?;
+        session.open_game(&third)?;
+        session.exchange(game(0, 1), home(0, 0))?;
+        let id = at_home(&session, 0).ok_or("it did not come home")?;
+        assert_eq!(original(&session, id), home_again);
+        assert!(session.collection().entries[&id].unedited.is_some());
+        // Its game finds it as the player edited it.
+        session.exchange(home(0, 0), game(0, 1))?;
+        assert_eq!(held_in(&session, 0, 1), home_again);
+        session.exchange(game(0, 1), home(0, 0))?;
+        session.save()?;
+        drop(session);
+
+        // Then the save that had what was edited is put back.
+        table.put("third", 3, &[["ana:9:::3", "", "", ""]])?;
+        let mut session = table.session()?;
+        session.open_game(&third)?;
+        assert!(matches!(
+            session.exchange(game(0, 0), home(0, 4)),
+            Err(session::Error::Blocked(Blocked::Twin(twin))) if twin == id
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn one_that_is_edited_back_is_not_edited() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:1:::1", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    let id = at_home(&session, 0).ok_or("it did not come home")?;
+    let back = Edit::Change {
+        changed: Trait::Gene(1),
+        by: -3,
+    };
+    session.edit(home(0, 0), GENE, false)?;
+    assert!(session.collection().entries[&id].unedited.is_some());
+    session.edit(home(0, 0), back, false)?;
+    assert_eq!(session.collection().entries[&id].unedited, None);
+    Ok(())
+}
+
+#[test]
+fn the_one_that_a_game_was_lent_is_asked_about_before_one_that_is_the_same() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    let second = session.duplicate(home(0, 0))?;
+    let id = at_home(&session, second.slot).ok_or("there is no second one")?;
+    session.exchange(second, game(0, 0))?;
+    session.save()?;
+    drop(session);
+
+    table.put("third", 3, &[["ana:2", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    assert!(matches!(
+        session.exchange(game(0, 0), home(0, 4)),
+        Err(session::Error::Blocked(Blocked::Twin(twin))) if twin == id
+    ));
+    Ok(())
+}
+
+#[test]
+fn only_one_creature_of_a_save_is_the_one_that_was_edited() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    session.save()?;
+    session.edit(home(0, 0), GENE, false)?;
+    session.exchange(home(0, 0), game(0, 0))?;
+    session.save()?;
+    drop(session);
+
+    // It was played, next to one that is as it was before.
+    table.put("third", 3, &[["ana:2", "ana:4:::3", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    assert!(matches!(
+        session.exchange(game(0, 0), home(0, 4)),
+        Err(session::Error::Blocked(Blocked::Twin(_)))
+    ));
+    session.exchange(game(0, 1), home(0, 0))?;
+    let id = at_home(&session, 0).ok_or("it did not come home")?;
+    assert_eq!(original(&session, id), "ana:4:::3");
+    assert_eq!(session.collection().entries.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn one_that_is_the_same_as_an_edited_one_was_is_known() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    let second = session.duplicate(home(0, 0))?;
+    session.edit(home(0, 0), GENE, false)?;
+    session.exchange(home(0, 0), game(0, 0))?;
+    session.exchange(second, game(0, 1))?;
+    session.save()?;
+    drop(session);
+
+    table.put("third", 3, &[["ana:4:::3", "ana:5", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    session.exchange(game(0, 1), home(0, 1))?;
+    assert_eq!(session.collection().entries.len(), 2);
+    Ok(())
+}
+
+const GENE: Edit = Edit::Change {
+    changed: Trait::Gene(1),
+    by: 3,
+};
