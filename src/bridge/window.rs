@@ -62,7 +62,7 @@ impl Window {
 
     /// Takes what is heard from the controllers, from any thread; false once
     /// the window has closed.
-    pub fn listener(&self) -> Option<Box<dyn Fn(Heard) -> bool + Send>> {
+    pub fn listener(&self) -> Option<Box<dyn Fn(Heard) -> bool + Send + Sync>> {
         let desk = self.desk.as_ref()?.qt_thread();
         Some(Box::new(move |heard| {
             desk.queue(move |desk| desk.hear(heard)).is_ok()
