@@ -41,8 +41,7 @@ internal static class Describe
             Stats(creature),
             [.. StatOrder.Select(creature.GetIV)],
             creature.MaxIV,
-            // Fewer in Japanese than what there is room for.
-            Math.Min(creature.MaxStringLengthNickname, Legal.GetMaxLengthNickname(creature.Format, (LanguageID)creature.Language)),
+            Legal.GetMaxLengthNickname(creature.Format, (LanguageID)creature.Language),
             [.. StatOrder.Select(creature.GetEV)],
             Checkup.Of(creature),
             Evolution(creature, names));

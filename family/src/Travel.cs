@@ -109,7 +109,7 @@ internal static class Travel
             [.. MovesOf(original).Where(move => !known.Contains(move))],
             ItemStays: updated is { ItemStays: true } || (original.HeldItem != 0 && copy.HeldItem == 0),
             AbilityChanges: original.Format >= 3 && copy.Ability != original.Ability,
-            NicknameStays: original.IsNicknamed && !copy.IsNicknamed,
+            NicknameStays: original.IsNicknamed && !Naming.IsSame(copy.Nickname, original.Nickname),
             TrainerChanges: copy.OriginalTrainerName != original.OriginalTrainerName);
     }
 
@@ -192,7 +192,7 @@ internal static class Travel
         }
         if (named)
             return;
-        Naming.WriteSpecies(creature, language);
+        Naming.WriteDefault(creature, language);
     }
 
     private static void SetForm(PKM creature, byte form)
@@ -425,9 +425,9 @@ internal static class Travel
     private static void Name(PKM creature, PKM named)
     {
         var language = creature.Language;
-        Naming.WriteSpecies(creature, language);
+        Naming.WriteDefault(creature, language);
         if (named.IsNicknamed && !Naming.TryWrite(creature, named.Nickname))
-            Naming.WriteSpecies(creature, language);
+            Naming.WriteDefault(creature, language);
     }
 
     /// <summary>Writes the name of a trainer, with a question mark for each character that the generation does not have.</summary>

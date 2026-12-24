@@ -90,13 +90,41 @@ public class NamingTests
         Assert.Equal(length, Describe.Of(creature, "en").MaxName);
     }
 
-    [Fact]
-    public void AnApostropheIsNoReasonToLeaveTheNameAtHome()
+    [Theory]
+    [InlineData("crystal", "red-blue", "Bo's", "Bo’s", "Bo’s")]
+    [InlineData("red-blue", "crystal", "Bo's", "Bo’s", "Bo’s")]
+    [InlineData("platinum", "emerald", "Bo’s", "Bo's", "Bo's")]
+    [InlineData("platinum", "black-white", "Bo’s", "Bo's", "Bo's")]
+    public void AnApostropheIsNoReasonToLeaveTheNameAtHome(string from, string to, string typed, string written, string copied)
     {
-        var original = Naming.Rename(Specimen.Of(Game.Of("crystal"), (ushort)Species.Pikachu), "Farfetch'd", "en", out _)!;
-        var departure = Travel.Depart(original, Game.Of("red-blue"));
-        Assert.False(departure.NicknameStays);
-        Assert.True(departure.Copy.IsNicknamed);
+        var original = Naming.Rename(Specimen.Of(Game.Of(from), (ushort)Species.Pikachu), typed, "en", out _)!;
+        Assert.Equal(written, original.Nickname);
+        var departure = Travel.Depart(original, Game.Of(to));
+        Assert.Equal((copied, false), (departure.Copy.Nickname, departure.NicknameStays));
+    }
+
+    [Theory]
+    [InlineData("platinum", "black-white", "João", true)]
+    [InlineData("platinum", "black-white", "Biscuit", false)]
+    [InlineData("black-white", "emerald", "PIKACHU", false)]
+    public void ANameThatAGameWouldSpoilStaysAtHome(string from, string to, string name, bool stays)
+    {
+        var original = Naming.Rename(Specimen.Of(Game.Of(from), (ushort)Species.Pikachu), name, "en", out _)!;
+        Assert.True(original.IsNicknamed);
+        Assert.Equal(stays, Travel.Depart(original, Game.Of(to)).NicknameStays);
+    }
+
+    [Theory]
+    [InlineData("red-blue")]
+    [InlineData("emerald")]
+    [InlineData("platinum")]
+    public void TheNameOfASpeciesIsNoNicknameWhicheverApostropheIsTyped(string game)
+    {
+        var creature = Specimen.Of(Game.Of(game), (ushort)Species.Farfetchd);
+        if (creature is not GBPKM)
+            creature.Language = (int)LanguageID.English;
+        foreach (var name in new[] { "FARFETCH'D", "FARFETCH’D" })
+            Assert.False(Naming.Rename(creature, name, "en", out _)!.IsNicknamed);
     }
 
     [Fact]

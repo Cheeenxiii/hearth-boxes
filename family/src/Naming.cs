@@ -15,7 +15,7 @@ internal enum NameRefusal
 /// <summary>Gives creatures the name that the player wants.</summary>
 internal static class Naming
 {
-    /// <summary>Returns the creature with this name, or with that of its species when it is empty,
+    /// <summary>Returns the creature with this name, or with the one it has without the player when it is empty,
     /// in the <paramref name="language"/> of the player if nothing tells its own.</summary>
     public static PKM? Rename(PKM creature, string name, string language, out NameRefusal? refusal)
     {
@@ -23,8 +23,8 @@ internal static class Naming
             throw new RequestException("an egg has no name");
         refusal = null;
         var renamed = creature.Clone();
-        WriteSpecies(renamed, creature is GBPKM old ? LanguageOf(old, language) : creature.Language);
-        if (name.Length > 0 && name != renamed.Nickname && !TryWrite(renamed, name))
+        WriteDefault(renamed, creature is GBPKM old ? LanguageOf(old, language) : creature.Language);
+        if (name.Length > 0 && !IsSame(name, renamed.Nickname) && !TryWrite(renamed, name))
         {
             refusal = NameRefusal.Characters;
             return null;
@@ -39,9 +39,10 @@ internal static class Naming
     }
 
     /// <summary>
-    /// Gives a creature the name of its species, in this language in generations 1 and 2: the later ones tell their own.
+    /// Gives a creature the name that it has without the player: that of its species, or the one it was traded with. It is
+    /// in this language in generations 1 and 2: the later ones tell their own.
     /// </summary>
-    public static void WriteSpecies(PKM creature, int language)
+    public static void WriteDefault(PKM creature, int language)
     {
         Clear(creature);
         if (creature is GBPKM old)
@@ -53,17 +54,15 @@ internal static class Naming
     /// <summary>Gives a creature a name. False when its generation cannot write all of it: another one has to be written.</summary>
     public static bool TryWrite(PKM creature, string name)
     {
-        // The generations do not all have the same apostrophe.
-        foreach (var written in new[] { name, name.Replace('\'', '’'), name.Replace('’', '\'') })
-        {
-            Clear(creature);
-            creature.IsNicknamed = true;
-            creature.Nickname = written;
-            if (creature.Nickname == written)
-                return true;
-        }
-        return false;
+        Clear(creature);
+        creature.IsNicknamed = true;
+        // Each generation has one apostrophe. PKHeX.Core can write the other, but the games show something else.
+        creature.Nickname = creature.Format <= 2 ? name.Replace('\'', '’') : name.Replace('’', '\'');
+        return IsSame(creature.Nickname, name);
     }
+
+    /// <summary>Whether the player reads the same name, whichever apostrophe it has.</summary>
+    public static bool IsSame(string one, string other) => one.Replace('’', '\'') == other.Replace('’', '\'');
 
     /// <summary>PKHeX.Core leaves the end of a longer name after a shorter one, which generation 3 does not.</summary>
     private static void Clear(PKM creature)
