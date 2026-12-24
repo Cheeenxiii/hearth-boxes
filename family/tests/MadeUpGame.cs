@@ -42,10 +42,28 @@ internal static class MadeUpGame
         return Card(code, [(archive, Archive([.. creatures])), ("poketool/pokegra/pl_otherpoke.narc", Archive([.. forms]))]);
     }
 
+    /// <summary>The colours of each creature and each form are its place, but the letters of Unown have those of the first.</summary>
+    public static byte[] LaterDualScreen(string code, int forms)
+    {
+        const int creatures = 649, others = 3, letters = 27, unown = 201, female = 29, unchanged = creatures + others + 1 + letters;
+        var pieces = new byte[96 * 96 / 2];
+        // One pixel of each piece: the first, those of other squares, and the last.
+        (pieces[0], pieces[(4096 + 256) / 2], pieces[(6144 + 512) / 2], pieces[^1]) = (0x01, 0x02, 0x30, 0x40);
+        var sheet = Stored(Section("RAHC", 0x18, 20, pieces), mark: 0x11);
+        var files = Enumerable.Range(0, creatures + 1 + others + forms).SelectMany(index =>
+        {
+            var place = index is > creatures + others and <= creatures + others + letters ? unown : index;
+            byte[] male = index is female or unchanged ? [] : sheet, femaleOnly = index == female ? sheet : [];
+            return new[] { male, femaleOnly }.Concat(Enumerable.Repeat(Array.Empty<byte>(), 16))
+                .Append(Colours([(ushort)place])).Append(Colours([(ushort)(place + 1000)]));
+        });
+        return Card(code, [("a/0/0/4", Archive([.. files]))]);
+    }
+
     /// <summary>What the console decompresses, without anything that repeats.</summary>
-    private static byte[] Stored(byte[] content) =>
+    private static byte[] Stored(byte[] content, byte mark = 0x10) =>
     [
-        0x10, (byte)content.Length, (byte)(content.Length >> 8), 0,
+        mark, (byte)content.Length, (byte)(content.Length >> 8), 0,
         .. content.Chunk(8).SelectMany(eight => (byte[])[0, .. eight]),
     ];
 

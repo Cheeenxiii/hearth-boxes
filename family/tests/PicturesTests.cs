@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using Hearth.Boxes.Family.Pictures;
@@ -65,6 +66,114 @@ public sealed class PicturesTests : IDisposable
 
         Assert.True(File.Exists(Path.Combine(folder, "420-0.png")));
         Assert.False(File.Exists(Path.Combine(folder, "421-0.png")));
+    }
+
+    [Theory]
+    [InlineData("IRB", "25-0", 25)]
+    [InlineData("IRB", "29-0", 29)]
+    [InlineData("IRB", "201-27", 201)]
+    [InlineData("IRB", "386-1", 683)]
+    [InlineData("IRB", "648-1", 708)]
+    [InlineData("IRE", "646-2", 712)]
+    public void AGameOfGeneration5GivesItsPictures(string code, string name, int colours)
+    {
+        Extract(MadeUpGame.LaterDualScreen(code, forms: 66));
+
+        var (width, pixels) = Read($"{name}.png");
+        Assert.Equal(4 * 96, width);
+        Assert.Equal([1, 2, 3, 4], new[] { (0, 0), (64, 8), (1, 72), (95, 95) }.Select(at => pixels[(4 * at.Item2 * width) + (4 * at.Item1)]));
+        Assert.Equal(4 * 16, pixels.Count(pixel => pixel != 0));
+        Assert.Equal(Levels(colours), Colours($"{name}.png")[3..6]);
+        Assert.Equal(Levels(colours + 1000), Colours($"{name}-shiny.png")[3..6]);
+    }
+
+    [Fact]
+    public void AFormWithoutAPictureOfItsOwnHasNone()
+    {
+        Extract(MadeUpGame.LaterDualScreen("IRB", forms: 57));
+
+        // The first other form of Castform has an empty file, those of Arceus have no place, and the archive ends before the
+        // last ones of Genesect.
+        Assert.False(File.Exists(Path.Combine(folder, "351-1.png")));
+        Assert.True(File.Exists(Path.Combine(folder, "351-2.png")));
+        Assert.False(File.Exists(Path.Combine(folder, "493-1.png")));
+        Assert.True(File.Exists(Path.Combine(folder, "649-1.png")));
+        Assert.False(File.Exists(Path.Combine(folder, "649-2.png")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AGameOfGeneration1GivesItsPictures(bool isLater)
+    {
+        var count = Extract(MadeUpCartridge.First(isLater));
+
+        // Their pictures are in several banks, compressed in each way that the games have.
+        Assert.Equal(151, count);
+        foreach (var number in Enumerable.Range(1, 151))
+        {
+            AssertDrawn($"{number}-0.png", MadeUpCartridge.Drawn);
+            var colours = MadeUpCartridge.SharedColours(number);
+            Assert.Equal([.. Levels(0x7FFF), .. Levels(colours), .. Levels(colours + 100), .. Levels(0x0C63)], Colours($"{number}-0.png")[3..]);
+        }
+    }
+
+    [Theory]
+    [InlineData("PM_CRYSTAL", 0x01, 0x37)]
+    [InlineData("POKEMON_GLD", 0x13, 0x1F)]
+    [InlineData("POKEMON_GLD", 0x14, 0x20)]
+    [InlineData("POKEMON_SLV", 0x1F, 0x2E)]
+    [InlineData("POKEMON_SLV", 0x15, 0x15)]
+    public void AGameOfGeneration2GivesItsPictures(string title, byte written, int bank)
+    {
+        var count = Extract(MadeUpCartridge.Colour(title, written, bank));
+
+        Assert.Equal(2 * (251 + 25), count);
+        foreach (var name in new[] { "1-0", "201-0", "201-25", "251-0" })
+        {
+            var number = int.Parse(name.Split('-')[0], CultureInfo.InvariantCulture);
+            AssertDrawn($"{name}.png", MadeUpCartridge.Drawn);
+            Assert.Equal([.. Levels(0x7FFF), .. Levels(number), .. Levels(number + 300), .. Levels(0)], Colours($"{name}.png")[3..]);
+            Assert.Equal([.. Levels(number + 600), .. Levels(number + 900)], Colours($"{name}-shiny.png")[6..12]);
+        }
+    }
+
+    [Fact]
+    public void TheCompressionOfGeneration2IsUndone()
+    {
+        byte[] compressed =
+        [
+            0x02, 1, 2, 3, // As they are.
+            0x21, 9, // One, twice.
+            0x42, 7, 8, // Two in turn, three times.
+            0x61, // Nothing, twice.
+            0x81, 0x00, 0x01, // Again from the second.
+            0x81, 0x80 | 11, // Again from twelve back.
+            0xA0, 0x00, 0x00, // The first in a mirror.
+            0xC1, 0x00, 0x02, // From the third, backwards.
+            0xE4, 0x20, 5, // One, thirty-three times.
+            0xFF,
+        ];
+
+        Assert.Equal([1, 2, 3, 9, 9, 7, 8, 7, 0, 0, 2, 3, 1, 2, 0x80, 3, 2, .. Enumerable.Repeat((byte)5, 33)], ColourLz.Decompress(compressed, 0));
+    }
+
+    [Fact]
+    public void TheCompressionOfGeneration5RepeatsLongerRuns()
+    {
+        byte[] compressed =
+        [
+            0x11, 0x2D, 0x01, 0,
+            0b0010_1010, 1, 2, // Then each run repeats two bytes, and another follows it.
+            0x20, 0x01, 3, // Three.
+            0x00, 0x10, 0x01, 4, // Eighteen.
+            0x10, 0x00, 0x20, 0x01, 5, // Two hundred and seventy-five.
+        ];
+
+        byte[] expected = [1, 2, 1, 2, 1, 3, .. Runs(1, 3, 18), 4, .. Runs(3, 4, 275), 5];
+        Assert.Equal(expected, Lz.Decompress(compressed, 0));
+
+        static IEnumerable<byte> Runs(byte one, byte other, int length) => Enumerable.Range(0, length).Select(at => at % 2 == 0 ? one : other);
     }
 
     [Fact]
