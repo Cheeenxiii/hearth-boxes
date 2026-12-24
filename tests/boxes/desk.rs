@@ -4,13 +4,17 @@ use std::error::Error as StdError;
 use std::fs;
 use std::path::PathBuf;
 
-use hearth_boxes::desk::{Act, Choice, Desk, Hand, Kept, Lasting, Note, Over, Page, Side, Waiting};
-use hearth_boxes::family::Refusal;
+use hearth_boxes::desk::{
+    Act, Boundary, Choice, Desk, Hand, Kept, Lasting, Note, Over, Page, Side, Waiting, text_button,
+};
+use hearth_boxes::family::{NameRefusal, Refusal};
 use hearth_boxes::keeper::{Answer, Failure, Keeper, Order, Question, Report};
 use hearth_boxes::session::{Blocked, BoxPlace, Elsewhere, Place, TwinAt};
 use hearth_boxes::shown::{Destination, ShownCreature, ShownSlot, Truth};
 use hearth_boxes::vault::Digest;
 use hearth_controller::buttons::Button::{self, *};
+use hearth_design::navigation::Direction;
+use hearth_design::text_entry::{Arrangement, Edit, Input};
 
 use crate::table::{BREAKS, Save, Table, TestFamily};
 
@@ -30,7 +34,7 @@ impl Player {
     fn with(table: &Table, folder: Option<PathBuf>) -> Result<Self> {
         let kept = Kept {
             folder,
-            cheating: false,
+            ..Kept::default()
         };
         let mut player = Self {
             desk: Desk::new(kept, table.folder()),
@@ -68,6 +72,22 @@ impl Player {
         self.press(&[Confirm]);
     }
 
+    /// Replaces the name on the page by another one, with a keyboard.
+    fn name_it(&mut self, name: &str) {
+        let erase = Input::Edit {
+            edit: Edit::Backspace,
+            pressed: true,
+        };
+        while self.desk.naming().is_some_and(|it| !it.entry.is_empty()) {
+            self.desk.type_in(0, erase);
+        }
+        for letter in name.chars() {
+            self.desk.type_in(0, Input::Typed(letter));
+        }
+        self.desk.type_in(0, Input::Done);
+        self.settle();
+    }
+
     /// The name of what is in a slot of the first box of a side.
     fn name(&self, side: Side, slot: usize) -> String {
         let within = match side {
@@ -87,7 +107,7 @@ impl Player {
         Some(held.description.level)
     }
 
-    /// The names of those at home, in the games that are open, and in the saves of the others.
+    /// The species of those at home, in the games that are open, and in the saves of the others.
     fn everyone(&self, table: &Table) -> Result<Vec<String>> {
         let shown = self.desk.shown();
         let boxes = shown
@@ -97,7 +117,7 @@ impl Player {
         let mut names: Vec<_> = boxes
             .flat_map(|one| &one.slots)
             .filter_map(|slot| match slot {
-                ShownSlot::Held(held) => Some(held.description.name().to_owned()),
+                ShownSlot::Held(held) => Some(held.description.species.clone()),
                 ShownSlot::Empty | ShownSlot::Unreadable => None,
             })
             .collect();
@@ -347,7 +367,7 @@ fn the_buttons_wait_for_what_changes() -> Result {
     // Reading a long folder does not hold the player.
     let kept = Kept {
         folder: Some(table.folder()),
-        cheating: false,
+        ..Kept::default()
     };
     let mut desk = Desk::new(kept, table.folder());
     assert_eq!(desk.waiting(), Some(Waiting::Looking));
@@ -600,8 +620,8 @@ fn one_that_is_not_in_the_boxes_of_its_game_is_found_again() -> Result {
     player.press(&[Back]);
     table.put("third", 3, &[["bob:1", "", "", ""]])?;
     player.press(&[Confirm, Menu]);
-    assert_eq!(player.desk.choices(), [Choice::Find]);
-    player.press(&[Confirm]);
+    assert_eq!(player.desk.choices(), [Choice::NameBox, Choice::Find]);
+    player.press(&[Down, Confirm]);
     assert_eq!(player.desk.page(), Page::Absent);
     assert_eq!(player.desk.absent().len(), 1);
     player.press(&[Back]);
@@ -1148,6 +1168,7 @@ fn no_creature_is_lost_whatever_the_buttons() -> Result {
     ];
     const SEEDS: u64 = 4;
     let (mut saved, mut most_open, mut evolved, mut sorted, mut released) = (0, 0, 0, 0, 0);
+    let mut renamed = 0;
     for seed in 0..SEEDS {
         let table = Table::new()?;
         table.put("third", 3, &[["ana:1", "larva:1", "", "cat:1"], [""; 4]])?;
@@ -1179,7 +1200,7 @@ fn no_creature_is_lost_whatever_the_buttons() -> Result {
                 player.press(&[Down, Down, Right, Down, Confirm]);
                 sorted += usize::from(player.desk.shown().changes > changes);
             }
-            if press % 100 == 50
+            if press % 50 == 10
                 && player.desk.over().is_none()
                 && player.desk.choices().contains(&Choice::Release)
             {
@@ -1201,6 +1222,17 @@ fn no_creature_is_lost_whatever_the_buttons() -> Result {
                 player.choose(Choice::Undo);
                 assert_eq!(player.desk.shown().trips, shown.trips);
                 released += 1;
+            }
+            if press % 50 == 25
+                && player.desk.over().is_none()
+                && player.desk.choices().contains(&Choice::Rename)
+            {
+                player.choose(Choice::Rename);
+            }
+            if player.desk.is_typing() {
+                let trips = player.desk.shown().trips.len();
+                player.name_it(["", "Pearl", "Ruby"][random(&mut state) % 3]);
+                renamed += usize::from(player.desk.shown().trips.len() > trips);
             }
             most_open = most_open.max(player.desk.shown().games.len());
             if player.desk.has_left() || player.desk.page() == Page::Folders {
@@ -1224,6 +1256,7 @@ fn no_creature_is_lost_whatever_the_buttons() -> Result {
     assert!(evolved > 1, "{evolved} evolved");
     assert!(sorted > 20, "{sorted} times sorted");
     assert!(released > 20, "{released} released");
+    assert!(renamed > 20, "{renamed} renamed");
     Ok(())
 }
 
@@ -1624,5 +1657,147 @@ fn a_sorting_that_failed_is_not_told_as_done() -> Result {
     player.press(&[Confirm, Back]);
     assert_eq!(player.desk.page(), Page::Boxes);
     assert_eq!(player.desk.boxes().note(), None);
+    Ok(())
+}
+
+#[test]
+fn a_creature_is_named_and_gets_its_own_name_back() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "egg:2", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    // The games have copies.
+    assert!(!player.desk.choices().contains(&Choice::Rename));
+    player.press(&[Confirm]);
+    player.press(&[Left; 6]);
+    player.press(&[Confirm]);
+    player.choose(Choice::Rename);
+    assert_eq!(player.desk.page(), Page::Naming);
+    // The buttons that move the cursor do nothing here.
+    player.press(&[Back]);
+    assert_eq!(player.desk.page(), Page::Naming);
+    player.desk.type_in(0, Input::Cancel);
+    assert_eq!(player.desk.page(), Page::Boxes);
+    let changes = player.desk.shown().changes;
+
+    // For nothing.
+    player.choose(Choice::Rename);
+    player.name_it("");
+    assert_eq!(player.desk.page(), Page::Boxes);
+    assert_eq!(player.desk.shown().changes, changes);
+
+    player.choose(Choice::Rename);
+    player.name_it("No#");
+    let refusal = |player: &Player| player.desk.naming().and_then(|it| it.refusal);
+    assert_eq!(player.desk.page(), Page::Naming);
+    assert_eq!(refusal(&player), Some(NameRefusal::Characters));
+    player.name_it("Pearl");
+    assert_eq!(refusal(&player), None);
+    assert_eq!(player.desk.page(), Page::Boxes);
+    assert_eq!(player.name(Side::Home, 0), "Pearl");
+    let renamed = |player: &Player| {
+        let mut trips = player.desk.shown().trips.iter();
+        let trip = trips.find(|trip| trip.to == Destination::Renamed)?;
+        Some(trip.former.as_ref()?.name().to_owned())
+    };
+    assert_eq!(renamed(&player).as_deref(), Some("ana"));
+
+    // Named twice, it is told once; as it was, not at all.
+    player.choose(Choice::Rename);
+    player.name_it("Ruby");
+    assert_eq!(renamed(&player).as_deref(), Some("ana"));
+    player.choose(Choice::Rename);
+    player.name_it("");
+    assert_eq!(player.name(Side::Home, 0), "ana");
+    assert_eq!(renamed(&player), None);
+    player.choose(Choice::Undo);
+    assert_eq!(player.name(Side::Home, 0), "Ruby");
+
+    // Its game finds it with its name.
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Confirm, Action, Down, Confirm]);
+    assert_eq!(player.name(Side::Game, 0), "Ruby");
+    Ok(())
+}
+
+#[test]
+fn a_box_is_named_and_stays_as_it_is_among_those_that_are_sorted() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["dan:1", "bob:2", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    assert!(!player.desk.choices().contains(&Choice::NameBox));
+    // Both go home, one a box further.
+    player.press(&[Confirm]);
+    player.press(&[Left; 6]);
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Right, Confirm]);
+    player.press(&[Left; 7]);
+    player.press(&[Next, Confirm, Previous]);
+
+    // The banner has it too.
+    player.press(&[Up]);
+    player.choose(Choice::NameBox);
+    player.name_it("Team");
+    let home = |player: &Player| {
+        let home = player.desk.shown().home.iter();
+        home.map(|one| (one.name.clone(), one.count()))
+            .take(2)
+            .collect::<Vec<_>>()
+    };
+    let there = [("Team".to_owned(), 1), (String::new(), 1)];
+    assert_eq!(home(&player), there);
+
+    player.press(&[Down]);
+    player.choose(Choice::Sort);
+    player.press(&[Right]);
+    let sorted = |player: &Player| player.desk.sorter().map(|sorter| sorter.order.len());
+    assert_eq!(sorted(&player), Some(1));
+    // With the others.
+    player.press(&[Down, Down, Down, Right]);
+    assert_eq!(sorted(&player), Some(2));
+    player.press(&[Down, Confirm]);
+    assert_eq!(home(&player), [("Team".to_owned(), 2), (String::new(), 0)]);
+
+    // It gets its number back.
+    player.choose(Choice::NameBox);
+    player.name_it("");
+    assert_eq!(home(&player), [(String::new(), 2), (String::new(), 0)]);
+    Ok(())
+}
+
+#[test]
+fn the_keyboard_repeats_what_is_held_and_keeps_its_arrangement() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.choose(Choice::NameBox);
+    let edge = (0..).map_while(|_| {
+        let pressed = Input::Pressed(text_button(Left));
+        let boundary = player.desk.type_in(0, pressed);
+        player.desk.type_in(0, Input::Released(text_button(Left)));
+        boundary.is_none().then_some(())
+    });
+    assert!(edge.count() < 12);
+    let pressed = Input::Pressed(text_button(Left));
+    assert_eq!(
+        player.desk.type_in(0, pressed),
+        Some(Boundary(Some(Direction::Left)))
+    );
+    player.desk.type_in(0, Input::Pressed(text_button(Right)));
+    let deadline = player.desk.typing_deadline_ms().ok_or("nothing repeats")?;
+    let focus = |player: &Player| player.desk.naming().and_then(|it| it.entry.focus());
+    let before = focus(&player);
+    player.desk.type_in(deadline, Input::Tick);
+    assert_ne!(focus(&player), before);
+    // Nothing is held any more once the page is left.
+    player.desk.type_in(deadline, Input::Cancel);
+    assert_eq!(player.desk.typing_deadline_ms(), None);
+    assert_eq!(player.desk.kept().arrangement, Arrangement::Qwerty);
     Ok(())
 }

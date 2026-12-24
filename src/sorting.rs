@@ -153,6 +153,7 @@ mod tests {
             stats: Vec::new(),
             genes: Vec::new(),
             max_gene: 31,
+            max_name: 10,
             training: Vec::new(),
             checkup: Checkup {
                 verdict: Verdict::Possible,

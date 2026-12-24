@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use hearth_boxes::family::{
     Alphabet, Answer, Book, BookBox, BookSlot, Bytes, Checkup, Creature, Departure, Description,
-    Error, Evolution, Family, Move, Refusal, Request, Return, Trait, Verdict,
+    Error, Evolution, Family, Move, NameRefusal, Refusal, Request, Return, Trait, Verdict,
 };
 use hearth_boxes::session::{self, COLLECTION, Session};
 use hearth_boxes::vault::Vault;
@@ -19,6 +19,7 @@ use tempfile::TempDir;
 /// it holds. The only move of a creature is itself.
 /// It goes on with `:gene`, from 0 to 9, which the player can change, unlike its colour. A move that
 /// it is taught becomes its gene, by its number. The gene is a part of what tells it from the others.
+/// It ends with `:nickname`, which can't have a `#`, and which those that start with `gift` keep.
 pub fn creature(generation: u8, text: &str) -> Creature {
     Creature {
         generation,
@@ -52,10 +53,18 @@ pub fn gene(creature: &Creature) -> i32 {
     gene.and_then(|gene| gene.parse().ok()).unwrap_or_default()
 }
 
-fn with_gene(one: &Creature, gene: i32) -> Creature {
+fn with_name(one: &Creature, name: &str) -> Creature {
     let text = text(one);
     let mut parts: Vec<_> = text.split(':').collect();
     parts.resize(5, "");
+    parts.push(name);
+    creature(one.generation, parts.join(":").trim_end_matches(':'))
+}
+
+fn with_gene(one: &Creature, gene: i32) -> Creature {
+    let text = text(one);
+    let mut parts: Vec<_> = text.split(':').collect();
+    parts.resize(5.max(parts.len()), "");
     let gene = gene.to_string();
     parts[4] = &gene;
     creature(one.generation, &parts.join(":"))
@@ -192,6 +201,19 @@ impl Family for TestFamily {
                     .starts_with("larva")
                     .then(|| creature(one.generation, &text.replace("larva", "moth")));
             }
+            Request::Rename {
+                creature: one,
+                name: new,
+                ..
+            } => {
+                if new.contains('#') {
+                    answer.name_refusal = Some(NameRefusal::Characters);
+                } else if name(one).starts_with("gift") {
+                    answer.name_refusal = Some(NameRefusal::Fixed);
+                } else {
+                    answer.renamed = Some(with_name(one, new));
+                }
+            }
             Request::Edit {
                 creature: one,
                 changed,
@@ -244,7 +266,7 @@ fn description(creature: &Creature) -> Description {
         number: 0,
         form: 0,
         species: name(creature),
-        nickname: None,
+        nickname: more(5),
         level: experience(creature),
         types: more(2).into_iter().collect(),
         gender: None,
@@ -261,6 +283,7 @@ fn description(creature: &Creature) -> Description {
         stats: Vec::new(),
         genes: vec![0, gene(creature).unsigned_abs()],
         max_gene: 9,
+        max_name: 10,
         training: Vec::new(),
         checkup: Checkup {
             verdict: if name(creature).starts_with("odd")

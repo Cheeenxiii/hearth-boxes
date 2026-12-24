@@ -3,6 +3,7 @@
 
 mod boxes;
 mod edit;
+mod naming;
 mod review;
 mod search;
 mod sheet;
@@ -11,9 +12,11 @@ mod sort;
 use std::path::{Path, PathBuf};
 
 use hearth_controller::buttons::Button;
+use hearth_design::text_entry::{Arrangement, Input};
 
 pub use boxes::{Act, Boxes, COLUMNS, Cell, Hand, Note, Side};
 pub use edit::{Editor, Line, lines};
+pub use naming::{Boundary, Naming, Subject, text_button};
 pub use review::Review;
 use search::Candidate;
 pub use search::{COLUMNS as SEARCH_COLUMNS, Row, Search};
@@ -36,12 +39,24 @@ pub struct Folders {
 }
 
 /// What is kept from one time to the next.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Kept {
     /// The folder of the saves, once the player chose it.
     pub folder: Option<PathBuf>,
     /// The player can change on their creatures what no game lets them change.
     pub cheating: bool,
+    /// Where the letters of the on-screen keyboard stand.
+    pub arrangement: Arrangement,
+}
+
+impl Default for Kept {
+    fn default() -> Self {
+        Self {
+            folder: None,
+            cheating: false,
+            arrangement: Arrangement::Qwerty,
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -96,6 +111,8 @@ pub enum Page {
     Edit,
     /// The moves of that creature.
     Moves,
+    /// Names a creature, or a box.
+    Naming,
 }
 
 /// An entry of the options.
@@ -104,6 +121,10 @@ pub enum Choice {
     /// Shows [`Page::Sheet`].
     Sheet,
     TakeSeveral,
+    /// Shows [`Page::Naming`] for the creature.
+    Rename,
+    /// Shows [`Page::Naming`] for the box.
+    NameBox,
     /// Shows [`Page::Sort`].
     Sort,
     /// Makes it evolve as a trade would, once the player confirmed it.
@@ -181,6 +202,8 @@ pub struct Desk {
     editor: Option<Editor>,
     /// The last one, whose order is the first that the next one offers.
     sorter: Option<Sorter>,
+    /// The last one, which the page still shows as it goes.
+    naming: Option<Naming>,
     kept: Kept,
     /// An order whose report will change what is shown: the buttons wait for it.
     waiting: Option<Waiting>,
@@ -225,6 +248,7 @@ impl Desk {
             told: 0,
             editor: None,
             sorter: None,
+            naming: None,
             kept,
             waiting: None,
             orders: Vec::new(),
@@ -330,6 +354,10 @@ impl Desk {
         self.sorter.as_ref()
     }
 
+    pub fn naming(&self) -> Option<&Naming> {
+        self.naming.as_ref()
+    }
+
     pub fn waiting(&self) -> Option<Waiting> {
         self.waiting
     }
@@ -355,6 +383,9 @@ impl Desk {
                 if self.boxes.can_take_several(&self.shown) {
                     choices.push(Choice::TakeSeveral);
                 }
+                if self.own().is_some() {
+                    choices.push(Choice::Rename);
+                }
                 if self.evolution().is_some() {
                     choices.push(Choice::Evolve);
                 }
@@ -363,6 +394,9 @@ impl Desk {
                 }
                 if self.changeable().is_some() {
                     choices.push(Choice::Release);
+                }
+                if self.boxes.side() == Side::Home && *self.boxes.hand() == Hand::Empty {
+                    choices.push(Choice::NameBox);
                 }
                 if self.boxes.can_sort(&self.shown) {
                     choices.push(Choice::Sort);
@@ -392,10 +426,15 @@ impl Desk {
         self.shown.held(place).map(|_| place)
     }
 
-    /// The creature that has the focus, if the player can change it: in their boxes, since the games
-    /// have copies.
+    /// The creature that has the focus, if the player can change what no game does.
     fn editable(&self) -> Option<Place> {
-        if !self.kept.cheating || self.page != Page::Boxes || self.boxes.side() != Side::Home {
+        self.own().filter(|_| self.kept.cheating)
+    }
+
+    /// The creature that has the focus, if it is in the boxes of the player, since the games have
+    /// copies, and no egg.
+    fn own(&self) -> Option<Place> {
+        if self.page != Page::Boxes || self.boxes.side() != Side::Home {
             return None;
         }
         let place = self.creature_at_hand()?;
@@ -488,6 +527,8 @@ impl Desk {
                 _ => {}
             },
             Page::Edit | Page::Moves => self.press_editor(button),
+            // It takes more than buttons: `type_in`.
+            Page::Naming => {}
         }
     }
 
@@ -532,6 +573,8 @@ impl Desk {
                         match choices.get(focus) {
                             Some(Choice::Sheet) => self.open_sheet(),
                             Some(Choice::TakeSeveral) => self.boxes.start_frame(),
+                            Some(Choice::Rename) => self.name_creature(),
+                            Some(Choice::NameBox) => self.name_box(),
                             Some(Choice::Sort) => self.open_sorter(),
                             Some(Choice::Evolve) => self.confirm(Lasting::Evolve),
                             Some(Choice::Release) => self.confirm(Lasting::Release),
@@ -896,6 +939,49 @@ impl Desk {
         }
     }
 
+    fn name_creature(&mut self) {
+        if let Some(place) = self.own()
+            && let Some(one) = self.shown.held(place)
+        {
+            let naming = Naming::of_creature(place, &one.description, self.kept.arrangement);
+            self.naming = Some(naming);
+            self.page = Page::Naming;
+        }
+    }
+
+    fn name_box(&mut self) {
+        let within = self.boxes.within(Side::Home);
+        if let Some(one) = self.shown.box_at(within) {
+            let naming = Naming::of_box(within.index(), &one.name, self.kept.arrangement);
+            self.naming = Some(naming);
+            self.page = Page::Naming;
+        }
+    }
+
+    /// Whether what the player presses goes to the on-screen keyboard.
+    pub fn is_typing(&self) -> bool {
+        self.page == Page::Naming && self.over.is_none() && self.waiting.is_none()
+    }
+
+    /// When the on-screen keyboard needs the next [`Input::Tick`], if ever.
+    pub fn typing_deadline_ms(&self) -> Option<u64> {
+        self.naming.as_ref()?.entry.next_deadline_ms()
+    }
+
+    /// What happens on the on-screen keyboard.
+    pub fn type_in(&mut self, now_ms: u64, input: Input) -> Option<Boundary> {
+        if input.is_press() && !self.is_typing() {
+            return None;
+        }
+        match self.naming.as_mut()?.type_in(now_ms, input)? {
+            naming::Wish::Nudge(boundary) => return Some(boundary),
+            naming::Wish::Leave => self.page = Page::Boxes,
+            naming::Wish::Name(order) => self.give(order, Waiting::Changing),
+            naming::Wish::Arrange(arrangement) => self.kept.arrangement = arrangement,
+        }
+        None
+    }
+
     fn press_search(&mut self, button: Button) {
         match self.search.press(button) {
             None => {}
@@ -996,6 +1082,9 @@ impl Desk {
             }
             Report::Changed { shown, stayed } => {
                 self.shown = shown;
+                if self.page == Page::Naming {
+                    self.page = Page::Boxes;
+                }
                 if let Some((place, question)) = self.boxes.settle(&stayed, &self.shown) {
                     self.ask(place, question);
                 }
@@ -1004,6 +1093,11 @@ impl Desk {
                 {
                     let count = lines(&creature.description, creature.is_edited).len();
                     editor.row = editor.row.min(count - 1);
+                }
+            }
+            Report::NameRefused(refusal) => {
+                if let Some(naming) = &mut self.naming {
+                    naming.refusal = Some(refusal);
                 }
             }
             Report::Sorted(shown) => {

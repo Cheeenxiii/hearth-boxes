@@ -8,7 +8,7 @@ use std::{fs, io};
 use tracing::{error, info, warn};
 
 use crate::collection::EntryId;
-use crate::family::{self, Book, Bytes, Family, Move, Request};
+use crate::family::{self, Book, Bytes, Family, Move, NameRefusal, Request};
 use crate::session::{
     self, Blocked, BoxPlace, Edit, Elsewhere, IfEarlier, Place, Session, Stayed, TwinAt,
 };
@@ -41,6 +41,16 @@ pub enum Order {
     Recall(EntryId),
     /// Makes a creature evolve as a trade would.
     Evolve(Place),
+    /// Names a creature of the player; an empty name is that of its species.
+    Rename {
+        place: Place,
+        name: String,
+    },
+    /// Names a box of the player; an empty name is its number.
+    NameBox {
+        index: usize,
+        name: String,
+    },
     /// Changes a creature of the player, in the same change as the one before if it `goes_on`.
     Edit {
         place: Place,
@@ -99,6 +109,8 @@ pub enum Report {
         shown: Shown,
         stayed: Vec<Stayed>,
     },
+    /// The creature keeps the name that it has.
+    NameRefused(NameRefusal),
     /// The creatures are in the order that was asked for.
     Sorted(Shown),
     /// Every move that the creature can have, by name.
@@ -197,6 +209,18 @@ impl<F: Family> Keeper<F> {
             Order::Evolve(place) => self
                 .session
                 .evolve(place)
+                .and_then(|()| self.changed(Vec::new())),
+            Order::Rename { place, name } => {
+                self.session
+                    .rename(place, &name)
+                    .and_then(|refusal| match refusal {
+                        Some(refusal) => Ok(Report::NameRefused(refusal)),
+                        None => self.changed(Vec::new()),
+                    })
+            }
+            Order::NameBox { index, name } => self
+                .session
+                .name_box(index, Some(name).filter(|name| !name.is_empty()))
                 .and_then(|()| self.changed(Vec::new())),
             Order::Edit {
                 place,

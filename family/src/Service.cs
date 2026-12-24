@@ -35,6 +35,7 @@ internal static class Service
         DepartRequest depart => Depart(depart),
         CarryRequest carry => Carry(carry),
         EvolveRequest evolve => Evolve(evolve),
+        RenameRequest rename => Rename(rename),
         EditRequest edit => new Answer { Edited = Editing.Change(Read(edit.Creature), edit.Trait, edit.Stat, edit.By) is { } edited ? Write(edited) : null },
         MovesRequest moves => new Answer { Moves = Describe.MovesFor(Read(moves.Creature), moves.Language) },
         TeachRequest teach => new Answer { Edited = Write(Editing.Teach(Read(teach.Creature), teach.Slot, teach.Move)) },
@@ -85,6 +86,12 @@ internal static class Service
         {
             Evolved = TradeEvolution.Of(creature) is { } evolution ? Write(evolution.Apply(creature)) : null,
         };
+    }
+
+    private static Answer Rename(RenameRequest request)
+    {
+        var renamed = Naming.Rename(Read(request.Creature), request.Name, request.Language, out var refusal);
+        return new Answer { Renamed = renamed is null ? null : Write(renamed), NameRefusal = refusal };
     }
 
     private static Answer Write(WriteRequest request) => new()

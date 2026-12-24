@@ -9,7 +9,7 @@ use thiserror::Error;
 use crate::collection::{self, Apart, Collection, Entry, EntryId, HomeBox, LeftItem, Loan, Visit};
 use crate::family::{
     self, Answer, Book, BookSlot, BoxContent, Bytes, Creature, Departure, Description, Family,
-    Move, Refusal, Request, Stay, Trait,
+    Move, NameRefusal, Refusal, Request, Stay, Trait,
 };
 use crate::sorting::plain;
 use crate::vault::{self, Change, Digest, Vault};
@@ -177,6 +177,11 @@ pub enum Journey {
     },
     /// The player changed what no game lets them change, or gave it back.
     Edited(EntryId),
+    /// The player gave it another name.
+    Renamed {
+        entry: EntryId,
+        former: Box<Description>,
+    },
     /// The player let it go: nothing has it any more.
     Released {
         /// The game of one that has never been in the boxes of the player.
@@ -617,6 +622,7 @@ impl<F: Family> Session<F> {
             | Journey::Recalled { .. }
             | Journey::Settled { .. }
             | Journey::Edited(_)
+            | Journey::Renamed { .. }
             | Journey::Released { .. }
             | Journey::Evolved { .. } => None,
         }))
@@ -838,6 +844,29 @@ impl<F: Family> Session<F> {
         step.goes_on = goes_on;
         self.steps.push(step);
         Ok(())
+    }
+
+    /// Names a creature of the player, or gives it back the name of its species when this one is
+    /// empty. The games find it when it goes there.
+    pub fn rename(&mut self, place: Place, name: &str) -> Result<Option<NameRefusal>, Error> {
+        let id = self.at_home(place)?;
+        let former = Box::new(self.describe(id)?.clone());
+        let mut entry = self.collection.entries[&id].clone();
+        for creature in iter::once(&mut entry.original).chain(&mut entry.unedited) {
+            let answer = self.family.ask(&Request::Rename {
+                creature,
+                name,
+                language: &self.language,
+            })?;
+            if answer.name_refusal.is_some() {
+                return Ok(answer.name_refusal);
+            }
+            *creature = expect(answer.renamed, "creature with its name")?;
+        }
+        let mut step = self.begin(Plan::of(id, entry));
+        step.journeys.push(Journey::Renamed { entry: id, former });
+        self.steps.push(step);
+        Ok(None)
     }
 
     /// Every move that a creature of the player can have, by name.

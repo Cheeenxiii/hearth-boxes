@@ -1,6 +1,7 @@
 pragma Singleton
 
 import QtQuick
+import Hearth.Design
 
 // The words for what `src/bridge/view.rs` names.
 QtObject {
@@ -190,6 +191,54 @@ QtObject {
         default:
             //: %1 is a creature.
             return qsTr("%1 has no place there").arg(name);
+        }
+    }
+
+    // What a key of the on-screen keyboard without a label reads, empty for one that shows an icon.
+    function keyWord(kind: int, symbols: bool): string {
+        switch (kind) {
+        case TextEntryView.PageKey:
+            //: On the key of the on-screen keyboard that shows the letters again.
+            return symbols ? qsTr("abc") : "#+=";
+        case TextEntryView.SpaceKey:
+            //: On the space bar of the on-screen keyboard.
+            return qsTr("Space");
+        case TextEntryView.DoneKey:
+            //: On the key of the on-screen keyboard that accepts the text.
+            return qsTr("Done");
+        default:
+            return "";
+        }
+    }
+
+    // How a key of the on-screen keyboard is spoken.
+    function keyName(kind: int, label: string, shift: int, symbols: bool): string {
+        switch (kind) {
+        case TextEntryView.ArrangementKey:
+            //: The spoken name of the key that changes where the letters of the on-screen keyboard stand. %1 is where they stand: "AZERTY".
+            return qsTr("Keyboard layout: %1").arg(label);
+        case TextEntryView.BackspaceKey:
+            //: The spoken name of the key that erases the character before.
+            return qsTr("Backspace");
+        case TextEntryView.ShiftKey:
+            if (shift === TextEntryView.ShiftLock)
+                //: The spoken name of the Shift key while all letters are capitals.
+                return qsTr("Shift, locked");
+            if (shift === TextEntryView.ShiftOnce)
+                //: The spoken name of the Shift key while the next letter is a capital.
+                return qsTr("Shift, on");
+            return qsTr("Shift");
+        case TextEntryView.PageKey:
+            //: The spoken names of the key that changes the page of the keyboard.
+            return symbols ? qsTr("Letters") : qsTr("Symbols");
+        case TextEntryView.LeftKey:
+            //: The spoken name of the key that moves the caret in the text.
+            return qsTr("Caret left");
+        case TextEntryView.RightKey:
+            //: The spoken name of the key that moves the caret in the text.
+            return qsTr("Caret right");
+        default:
+            return keyWord(kind, symbols);
         }
     }
 

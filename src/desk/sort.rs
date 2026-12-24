@@ -18,12 +18,10 @@ pub enum SortLine {
     What,
     By,
     Order,
+    /// Whether those that the player named are sorted with the others.
+    Named,
     /// The button that sorts.
     Go,
-}
-
-impl SortLine {
-    pub const ALL: [Self; 4] = [Self::What, Self::By, Self::Order, Self::Go];
 }
 
 #[derive(Debug)]
@@ -33,6 +31,8 @@ pub struct Sorter {
     /// Every box beside it is sorted too, as if they were one.
     pub all: bool,
     pub sorting: Sorting,
+    /// Among all the boxes of the player, those that they named are sorted too.
+    pub named_too: bool,
     pub line: usize,
     /// The page shows what is there now, instead of what the sorting gives.
     pub shows_now: bool,
@@ -57,6 +57,7 @@ impl Sorter {
             within,
             all: !shown.box_at(within).is_some_and(is_sortable),
             sorting,
+            named_too: false,
             line: 0,
             shows_now: false,
             first: within.index() / SHOWN * SHOWN,
@@ -71,7 +72,13 @@ impl Sorter {
     pub(super) fn sort(&mut self, shown: &Shown) {
         let all = (0..shown.siblings(self.within).len()).map(|index| self.within.sibling(index));
         self.boxes = all
-            .filter(|one| self.all || *one == self.within)
+            .filter(|one| {
+                if self.all {
+                    self.named_too || !is_named(*one, shown)
+                } else {
+                    *one == self.within
+                }
+            })
             .filter(|one| shown.box_at(*one).is_some_and(|it| !it.has_unreadable()))
             .collect();
         let mut creatures: Vec<_> = slots(&self.boxes, shown)
@@ -92,11 +99,22 @@ impl Sorter {
         &self.order[start..end]
     }
 
+    pub fn lines(&self, shown: &Shown) -> Vec<SortLine> {
+        let mut lines = vec![SortLine::What, SortLine::By, SortLine::Order];
+        let mut all = (0..shown.siblings(self.within).len()).map(|it| self.within.sibling(it));
+        if self.all && all.any(|one| is_named(one, shown)) {
+            lines.push(SortLine::Named);
+        }
+        lines.push(SortLine::Go);
+        lines
+    }
+
     pub(super) fn press(&mut self, button: Button, shown: &Shown) -> Option<Wish> {
-        let line = SortLine::ALL[self.line];
+        let lines = self.lines(shown);
+        let line = *lines.get(self.line)?;
         match button {
             Button::Up | Button::Down => {
-                self.line = step(self.line, SortLine::ALL.len(), button == Button::Down);
+                self.line = step(self.line, lines.len(), button == Button::Down);
             }
             Button::Left | Button::Right => {
                 match line {
@@ -109,6 +127,7 @@ impl Sorter {
                         self.sorting = Sorting::of(by);
                     }
                     SortLine::Order => self.sorting.descending ^= true,
+                    SortLine::Named => self.named_too ^= true,
                     SortLine::Go => {}
                 }
                 self.sort(shown);
@@ -130,6 +149,12 @@ impl Sorter {
 /// Whether sorting a box makes sense, and nothing in it is unreadable: such a box stays as it is.
 pub(super) fn is_sortable(one: &ShownBox) -> bool {
     one.count() > 0 && !one.has_unreadable()
+}
+
+/// Whether the player named it. The games name all of theirs.
+fn is_named(within: BoxPlace, shown: &Shown) -> bool {
+    let name = shown.box_at(within).map(|one| one.name.as_str());
+    matches!(within, BoxPlace::Home(_)) && name.is_some_and(|name| !name.is_empty())
 }
 
 fn slots(boxes: &[BoxPlace], shown: &Shown) -> impl Iterator<Item = Place> {

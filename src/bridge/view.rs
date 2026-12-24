@@ -9,9 +9,9 @@ use cxx_qt_lib::QUrl;
 use crate::bridge::described::Described;
 use crate::desk::{
     Act, AllFocus, Cell, Choice, Desk, Hand, Line, Note, Over, Row, SEARCH_COLUMNS, SORTED_BOXES,
-    Side, SortLine, Sorter, lines,
+    Side, SortLine, Sorter, Subject, lines,
 };
-use crate::family::{Description, Point, Refusal};
+use crate::family::{Description, NameRefusal, Point, Refusal};
 use crate::gallery::Gallery;
 use crate::keeper::{Answer, Failure, Found, Question};
 use crate::session::{Blocked, BoxPlace, Place, TwinAt};
@@ -225,6 +225,7 @@ impl View<'_> {
         let name = |game: usize| Some(self.desk.shown().games.get(game)?.game.as_str());
         let change = match trip.to {
             Destination::Evolved => Some("evolved"),
+            Destination::Renamed => Some("renamed"),
             Destination::Edited => Some("edited"),
             Destination::Restored => Some("restored"),
             Destination::Released => Some("released"),
@@ -232,6 +233,7 @@ impl View<'_> {
         };
         let (game, left, replaced) = match trip.to {
             Destination::Evolved
+            | Destination::Renamed
             | Destination::Edited
             | Destination::Restored
             | Destination::Released
@@ -239,6 +241,10 @@ impl View<'_> {
             Destination::Game(game) => (name(game), None, false),
             Destination::Settled { game, replaced } => (None, name(game), replaced),
         };
+        let former = trip.former.as_ref().map(|it| match trip.to {
+            Destination::Renamed => it.name(),
+            _ => it.species.as_str(),
+        });
         let used = trip.former.as_ref().and_then(|it| it.evolution.as_ref());
         self.creature(&trip.description)
             .text_if("game", game)
@@ -255,7 +261,7 @@ impl View<'_> {
             .number("learnedMoves", trip.learned_moves)
             .with("recalled", &trip.is_recalled)
             .text("species", &trip.description.species)
-            .text_if("former", trip.former.as_ref().map(|it| it.species.as_str()))
+            .text_if("former", former)
             .text_if("usedItem", used.and_then(|it| it.item.as_deref()))
     }
 
@@ -472,11 +478,37 @@ impl View<'_> {
             .text_if("waitingItem", one.waiting_item.as_deref())
     }
 
+    /// Either the `species` of the creature that is named or the index of the `box`, and why the last
+    /// name is refused, `refusal`.
+    pub fn naming(&self) -> Described {
+        let Some(naming) = self.desk.naming() else {
+            return Described::default();
+        };
+        let shown = self.desk.shown();
+        let described = Described::default().text_if(
+            "refusal",
+            naming.refusal.map(|refusal| match refusal {
+                NameRefusal::Characters => "characters",
+                NameRefusal::Fixed => "fixed",
+            }),
+        );
+        match naming.subject {
+            Subject::Creature(place) => {
+                let species = shown
+                    .held(place)
+                    .map(|one| one.description.species.as_str());
+                described.text_if("species", species)
+            }
+            Subject::Box(index) => described.number("box", index),
+        }
+    }
+
     /// The `rows` of what can be chosen, with a `name` and a `value`, and the `line` that has the
     /// focus, after them for the button; how many creatures there are, `count`, and how many are
     /// `moving`; whether the page shows what is there `now`; and what it shows: the box `within`
     /// with its `slots`, or some `boxes` among the `total`, with how many creatures each has, the
-    /// `first` ones and whether it stays as it is, `kept`; and how many of all are `kept`.
+    /// `first` ones and whether it stays as it is, `kept`; and how many of all are `kept`, and
+    /// `unreadable`.
     pub fn sorter(&self) -> Described {
         let Some(sorter) = self.desk.sorter() else {
             return ["rows", "slots", "boxes"]
@@ -485,11 +517,14 @@ impl View<'_> {
                     described.list(name, [])
                 });
         };
-        let rows = SortLine::ALL.iter().filter_map(|line| {
+        let shown = self.desk.shown();
+        let rows = sorter.lines(shown).into_iter().filter_map(|line| {
             let (name, value) = match line {
                 SortLine::What => ("what", if sorter.all { "all" } else { "box" }),
                 SortLine::By => ("by", by(sorter.sorting.by)),
                 SortLine::Order => ("order", order(sorter.sorting)),
+                SortLine::Named if sorter.named_too => ("named", "sorted"),
+                SortLine::Named => ("named", "kept"),
                 SortLine::Go => return None,
             };
             Some(Described::default().text("name", name).text("value", value))
@@ -501,12 +536,15 @@ impl View<'_> {
             .number("moving", sorter.moving)
             .with("now", &sorter.shows_now)
             .object("within", self.named(sorter.within));
-        let total = self.desk.shown().siblings(sorter.within).len();
+        let siblings = shown.siblings(sorter.within);
+        let total = siblings.len();
+        let unreadable = siblings.iter().filter(|one| one.has_unreadable()).count();
         if sorter.all {
             let boxes = (sorter.first..total).take(SORTED_BOXES);
             let boxes = boxes.map(|index| self.sorted_box(sorter, sorter.within.sibling(index)));
             described
                 .number("total", total)
+                .number("unreadable", unreadable)
                 .number("kept", total - sorter.boxes.len())
                 .list("slots", [])
                 .list("boxes", boxes)
@@ -623,6 +661,8 @@ impl View<'_> {
             .map(|choice| match choice {
                 Choice::Sheet => "sheet",
                 Choice::TakeSeveral => "several",
+                Choice::Rename => "rename",
+                Choice::NameBox => "name-box",
                 Choice::Sort => "sort",
                 Choice::Evolve => "evolve",
                 Choice::Edit => "edit",

@@ -45,14 +45,26 @@ Item {
 
     focus: true
     Keys.onPressed: event => {
+        if (desk.typing) {
+            if (!event.isAutoRepeat)
+                desk.typeKey(event.key, event.text, true);
+            return;
+        }
         const pressed = button(event.key);
         if (pressed >= 0 && !event.isAutoRepeat)
             desk.press(pressed);
     }
     Keys.onReleased: event => {
+        if (!event.isAutoRepeat)
+            desk.typeKey(event.key, event.text, false);
         const released = button(event.key);
         if (released >= 0 && !event.isAutoRepeat)
             desk.release(released);
+    }
+
+    Window.onActiveChanged: {
+        if (!Window.active)
+            desk.letKeysGo();
     }
 
     Connections {
@@ -209,6 +221,15 @@ Item {
     Page {
         page: Boxes.Moves
         sourceComponent: MovesView {
+            desk: root.desk
+            metrics: root.metrics
+            covered: root.covered
+        }
+    }
+
+    Page {
+        page: Boxes.Naming
+        sourceComponent: NamingView {
             desk: root.desk
             metrics: root.metrics
             covered: root.covered

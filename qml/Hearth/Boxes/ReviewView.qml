@@ -18,6 +18,8 @@ Screen {
         switch (change) {
         case "evolved":
             return qsTr("Evolves");
+        case "renamed":
+            return qsTr("Changes its name");
         case "edited":
             return qsTr("Is changed");
         case "released":
@@ -151,7 +153,7 @@ Screen {
         wrapMode: Text.Wrap
         metrics: root.metrics
         color: Tokens.textSecondary
-        text: qsTr("No Pokémon goes from one game to another. Only their places in the boxes change.")
+        text: qsTr("No Pokémon goes from one game to another. Only the boxes change.")
     }
 
     Rectangle {
@@ -181,8 +183,8 @@ Screen {
                     textStyle: UiText.Heading
                     text: {
                         if (root.one?.former)
-                            //: %1 and %2 are species.
-                            return qsTr("%1 becomes %2").arg(root.one.former).arg(root.one.species);
+                            //: %1 and %2 are species, or names.
+                            return qsTr("%1 becomes %2").arg(root.one.former).arg(root.one.change === "renamed" ? Words.name(root.one) : root.one.species);
                         if (root.one?.change)
                             return Words.name(root.one);
                         if (root.one?.left)
@@ -204,6 +206,8 @@ Screen {
                     textStyle: UiText.Label
                     color: Tokens.textSecondary
                     text: {
+                        if (root.one?.change === "renamed")
+                            return qsTr("Your games find it with this name the next time it goes there.");
                         if (root.one?.former)
                             return qsTr("It keeps its level, its moves and its trainer.");
                         if (root.one?.change === "edited")

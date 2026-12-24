@@ -41,6 +41,7 @@ internal static class Describe
             Stats(creature),
             [.. StatOrder.Select(creature.GetIV)],
             creature.MaxIV,
+            creature.MaxStringLengthNickname,
             [.. StatOrder.Select(creature.GetEV)],
             Checkup.Of(creature),
             Evolution(creature, names));

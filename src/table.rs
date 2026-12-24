@@ -7,9 +7,10 @@ use std::{fs, io, mem, thread};
 
 use hearth_controller::buttons::{Button, Buttons, Device, Repeat};
 use hearth_controller::{Change, Hand, Heard};
+use hearth_design::text_entry::{Arrangement, Input};
 use tracing::warn;
 
-use crate::desk::{Desk, Kept};
+use crate::desk::{Boundary, Desk, Kept, Page, text_button};
 use crate::family::Family;
 use crate::files::Directories;
 use crate::gallery::{self, Gallery};
@@ -20,6 +21,19 @@ const FOLDER: &str = "folder";
 
 /// The file that is there when the player can cheat.
 const CHEATING: &str = "cheating";
+
+/// The file with the name of the arrangement of the keyboard, once the player changed it.
+const ARRANGEMENT: &str = "arrangement";
+
+/// What came of something that the player did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Nothing,
+    /// This button acted.
+    Acted(Button),
+    /// The on-screen keyboard took it.
+    Typed(Option<Boundary>),
+}
 
 /// What a thread has to tell.
 #[derive(Debug)]
@@ -50,13 +64,15 @@ pub struct Table {
 
 impl Table {
     /// `artist` is the program that reads the pictures, beside those of the keeper.
-    pub fn new<F>(directories: &Directories, keeper: Keeper<F>, artist: F) -> Self
+    pub fn new<F>(directories: &Directories, keeper: Keeper<F>, artist: F, language: &str) -> Self
     where
         F: Family + Send + 'static,
     {
         let kept = Kept {
             folder: read_folder(&directories.state.join(FOLDER)),
             cheating: directories.state.join(CHEATING).exists(),
+            arrangement: read_arrangement(&directories.state.join(ARRANGEMENT))
+                .unwrap_or_else(|| Arrangement::of_locale(language)),
         };
         let (orders, given) = mpsc::channel();
         let (games, found) = mpsc::channel();
@@ -142,6 +158,14 @@ impl Table {
                 warn!(%error, "the setting will have to be changed again");
             }
         }
+        if kept.arrangement != self.kept.arrangement
+            && let Err(error) = write(
+                &self.state.join(ARRANGEMENT),
+                kept.arrangement.name().as_bytes(),
+            )
+        {
+            warn!(%error, "the arrangement of the keyboard will have to be changed again");
+        }
         self.kept = kept.clone();
     }
 
@@ -158,36 +182,65 @@ impl Table {
         }
     }
 
-    /// Returns the button that acts, if any.
-    pub fn hear(&mut self, heard: Heard) -> Option<Button> {
+    pub fn hear(&mut self, heard: Heard) -> Outcome {
         let now = self.started.elapsed();
         match heard {
             Heard::Hand(hand) => {
                 self.hand = hand;
-                None
+                Outcome::Nothing
             }
-            Heard::Button(device, Change::Pressed(button)) => self
-                .buttons
-                .press(device, button, now)
-                .then(|| self.act(device, button)),
+            Heard::Button(device, Change::Pressed(button)) => {
+                if self.buttons.press(device, button, now) {
+                    self.act(device, button)
+                } else {
+                    Outcome::Nothing
+                }
+            }
             Heard::Button(device, Change::Released(button)) => {
-                let button = self.buttons.release(device, button, now)?;
-                Some(self.act(device, button))
+                // The keyboard shows what is held.
+                let released = self.type_in(Input::Released(text_button(button)));
+                match self.buttons.release(device, button, now) {
+                    Some(button) => self.act(device, button),
+                    None => released,
+                }
             }
         }
     }
 
-    fn act(&mut self, device: Device, button: Button) -> Button {
+    /// Gives what the player does to the on-screen keyboard, if it is there.
+    pub fn type_in(&mut self, input: Input) -> Outcome {
+        if self.desk.page() != Page::Naming {
+            return Outcome::Nothing;
+        }
+        let boundary = self.desk.type_in(self.now_ms(), input);
+        self.send_orders();
+        Outcome::Typed(boundary)
+    }
+
+    fn now_ms(&self) -> u64 {
+        u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+
+    fn act(&mut self, device: Device, button: Button) -> Outcome {
+        if self.desk.is_typing() {
+            return self.type_in(Input::Pressed(text_button(button)));
+        }
         // Moving the cursor and turning the boxes go on as long as the button is down.
         let repeats = !matches!(
             button,
-            Button::Confirm | Button::Back | Button::Action | Button::Menu
+            Button::Confirm
+                | Button::Back
+                | Button::Action
+                | Button::Context
+                | Button::Menu
+                | Button::LeftTrigger
+                | Button::RightTrigger
         );
         if repeats {
             self.buttons.repeat(device);
         }
         self.press(button);
-        button
+        Outcome::Acted(button)
     }
 
     fn press(&mut self, button: Button) {
@@ -195,9 +248,9 @@ impl Table {
         self.send_orders();
     }
 
-    /// Whether a button that is held repeats.
-    pub fn repeats(&self) -> bool {
-        self.buttons.repeats()
+    /// Whether [`Self::tick`] has something to do later.
+    pub fn is_ticking(&self) -> bool {
+        self.buttons.repeats() || self.desk.typing_deadline_ms().is_some()
     }
 
     /// Repeats the button that is held, as often as it is due. False when nothing happened.
@@ -206,6 +259,11 @@ impl Table {
         let mut has_acted = false;
         while let Some(Repeat { button, .. }) = self.buttons.due(now) {
             self.press(button);
+            has_acted = true;
+        }
+        let deadline = self.desk.typing_deadline_ms();
+        if deadline.is_some_and(|deadline| deadline <= self.now_ms()) {
+            self.type_in(Input::Tick);
             has_acted = true;
         }
         has_acted
@@ -241,6 +299,11 @@ fn read_folder(file: &Path) -> Option<PathBuf> {
             None
         }
     }
+}
+
+fn read_arrangement(file: &Path) -> Option<Arrangement> {
+    let name = fs::read_to_string(file).ok()?;
+    Arrangement::ALL.into_iter().find(|one| one.name() == name)
 }
 
 fn write(file: &Path, content: &[u8]) -> io::Result<()> {

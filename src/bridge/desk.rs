@@ -8,14 +8,16 @@ use cxx_qt_lib::{QString, QStringList};
 use hearth_controller::buttons::{Button, Device};
 use hearth_controller::labels::Labels;
 use hearth_controller::{Change, Heard};
-use hearth_design::bridge::ffi::ButtonLabels;
+use hearth_design::bridge::ffi::{ButtonLabels, Direction as DesignDirection};
+use hearth_design::navigation::Direction;
+use hearth_design::text_entry::{HardwareKey, Input, TextEntryView, TouchPhase, char_index};
 use tracing::error;
 
 use crate::bridge::view::{self, View};
-use crate::desk::{Lasting, Over, Page, Side, Waiting};
+use crate::desk::{Boundary, Lasting, Over, Page, Side, Waiting};
 use crate::keeper::Failure;
 use crate::shelf;
-use crate::table::{News, Table, Tell};
+use crate::table::{News, Outcome, Table, Tell};
 
 #[cxx_qt::bridge(namespace = "hearth::boxes")]
 pub mod ffi {
@@ -29,6 +31,13 @@ pub mod ffi {
         type QStringList = cxx_qt_lib::QStringList;
         include!("cxx-qt-lib/qmap.h");
         type QMap_QString_QVariant = cxx_qt_lib::QMap<cxx_qt_lib::QMapPair_QString_QVariant>;
+    }
+
+    // SAFETY: a QObject of `Hearth.Design`, declared with its header.
+    #[namespace = "hearth"]
+    unsafe extern "C++" {
+        include!("hearth-design/src/text_entry_bridge.cxxqt.h");
+        type TextEntryView = hearth_design::text_entry::TextEntryView;
     }
 
     // SAFETY: the factory is defined in cpp/window.cpp with this signature; it
@@ -68,6 +77,7 @@ pub mod ffi {
         Settings,
         Edit,
         Moves,
+        Naming,
     }
 
     /// What stands over the page.
@@ -141,6 +151,11 @@ pub mod ffi {
         #[qproperty(QMap_QString_QVariant, editor, READ = editor, NOTIFY = changed)]
         #[qproperty(QMap_QString_QVariant, sorter, READ = sorter, NOTIFY = changed)]
         #[qproperty(QMap_QString_QVariant, moves, READ = moves, NOTIFY = changed)]
+        /// What the player names, and the on-screen keyboard for it.
+        #[qproperty(QMap_QString_QVariant, naming, READ = naming, NOTIFY = changed)]
+        #[qproperty(*mut TextEntryView, text_entry, cxx_name = "textEntry", READ = text_entry, CONSTANT)]
+        /// What the player presses goes to the on-screen keyboard.
+        #[qproperty(bool, typing, READ = typing, NOTIFY = changed)]
         /// Whether the player can change on creatures what no game lets them change.
         #[qproperty(bool, cheating, READ = cheating, NOTIFY = changed)]
         /// What the creature that has the focus would become.
@@ -149,7 +164,7 @@ pub mod ffi {
         #[qproperty(QMap_QString_QVariant, leaver, READ = leaver, NOTIFY = changed)]
         /// The names of the saves that a former change did not reach.
         #[qproperty(QStringList, given_up, cxx_name = "givenUp", READ = given_up, NOTIFY = changed)]
-        /// A button that is held repeats: the view calls `tick()` at each
+        /// What is held repeats: the view calls `tick()` at each
         /// frame.
         #[qproperty(bool, ticking, READ = ticking, NOTIFY = ticking_changed)]
         type Desk = super::DeskRust;
@@ -180,6 +195,10 @@ pub mod ffi {
         fn editor(self: &Desk) -> QMap_QString_QVariant;
         fn sorter(self: &Desk) -> QMap_QString_QVariant;
         fn moves(self: &Desk) -> QMap_QString_QVariant;
+        fn naming(self: &Desk) -> QMap_QString_QVariant;
+        #[cxx_name = "textEntry"]
+        fn text_entry(self: &Desk) -> *mut TextEntryView;
+        fn typing(self: &Desk) -> bool;
         fn cheating(self: &Desk) -> bool;
         fn evolution(self: &Desk) -> QMap_QString_QVariant;
         fn leaver(self: &Desk) -> QMap_QString_QVariant;
@@ -192,6 +211,25 @@ pub mod ffi {
         fn press(self: Pin<&mut Desk>, button: Button);
         #[qinvokable]
         fn release(self: Pin<&mut Desk>, button: Button);
+        /// A key of a keyboard, as `Qt::Key` numbers it, and what it types.
+        #[qinvokable]
+        #[cxx_name = "typeKey"]
+        fn type_key(self: Pin<&mut Desk>, key: i32, text: &QString, pressed: bool);
+        /// A finger on the on-screen keyboard, whose sides are 0 and 1.
+        #[qinvokable]
+        #[cxx_name = "touchKeyboard"]
+        fn touch_keyboard(self: Pin<&mut Desk>, finger: i32, phase: i32, x: f64, y: f64);
+        /// A finger on the text, at this position.
+        #[qinvokable]
+        #[cxx_name = "placeCaret"]
+        fn place_caret(self: Pin<&mut Desk>, position: i32);
+        #[qinvokable]
+        #[cxx_name = "cancelTyping"]
+        fn cancel_typing(self: Pin<&mut Desk>);
+        /// The window lost the focus: no key tells any more that it is up.
+        #[qinvokable]
+        #[cxx_name = "letKeysGo"]
+        fn let_keys_go(self: Pin<&mut Desk>);
         #[qinvokable]
         fn tick(self: Pin<&mut Desk>);
 
@@ -206,6 +244,11 @@ pub mod ffi {
         /// The player pressed the button that accepts.
         #[qsignal]
         fn confirmed(self: Pin<&mut Desk>);
+        /// The on-screen keyboard has nothing to do with a press, in this
+        /// `Controller.Direction`.
+        #[qsignal]
+        #[cxx_name = "boundaryReached"]
+        fn boundary_reached(self: Pin<&mut Desk>, direction: i32);
         /// The player leaves the application.
         #[qsignal]
         fn left(self: Pin<&mut Desk>);
@@ -223,6 +266,7 @@ type Object = cxx_qt_lib::QMap<cxx_qt_lib::QMapPair_QString_QVariant>;
 pub struct DeskRust {
     table: Table,
     ticking: bool,
+    text_entry: UniquePtr<TextEntryView>,
 }
 
 impl DeskRust {
@@ -267,6 +311,7 @@ impl Desk {
             Page::Settings => ffi::Page::Settings,
             Page::Edit => ffi::Page::Edit,
             Page::Moves => ffi::Page::Moves,
+            Page::Naming => ffi::Page::Naming,
         }
     }
 
@@ -374,6 +419,18 @@ impl Desk {
         self.view().moves().0
     }
 
+    pub fn naming(&self) -> Object {
+        self.view().naming().0
+    }
+
+    pub fn text_entry(&self) -> *mut TextEntryView {
+        self.text_entry.as_mut_ptr()
+    }
+
+    pub fn typing(&self) -> bool {
+        self.table.desk.is_typing()
+    }
+
     pub fn cheating(&self) -> bool {
         self.table.desk.kept().cheating
     }
@@ -404,7 +461,7 @@ impl Desk {
         if let Err(error) = self.as_mut().rust_mut().table.start(tell, tell_drawn) {
             error!(%error, "nothing can be read");
             self.as_mut().rust_mut().table.desk = crate::desk::Desk::stopped(Failure::Other);
-            self.changed();
+            self.show();
         }
     }
 
@@ -413,7 +470,7 @@ impl Desk {
         Box::new(move |news: News| {
             let taken = desk.queue(move |mut desk| {
                 desk.as_mut().rust_mut().table.learn(news);
-                desk.changed();
+                desk.show();
             });
             taken.is_ok()
         })
@@ -432,35 +489,102 @@ impl Desk {
     }
 
     pub fn hear(mut self: Pin<&mut Self>, heard: Heard) {
-        let acting = self.as_mut().rust_mut().table.hear(heard);
+        let outcome = self.as_mut().rust_mut().table.hear(heard);
         if matches!(heard, Heard::Hand(_)) {
             self.as_mut().hand_changed();
         }
-        if acting == Some(Button::Confirm) {
-            self.as_mut().confirmed();
+        self.after(outcome);
+    }
+
+    pub fn type_key(mut self: Pin<&mut Self>, key: i32, text: &QString, pressed: bool) {
+        let key = HardwareKey { repr: key };
+        for input in Input::of_key(key, &text.to_string(), pressed) {
+            self.as_mut().type_in(input);
         }
-        self.after(acting.is_some());
+    }
+
+    pub fn touch_keyboard(self: Pin<&mut Self>, finger: i32, phase: i32, x: f64, y: f64) {
+        self.type_in(Input::Touch {
+            finger,
+            phase: TouchPhase { repr: phase }.into(),
+            x,
+            y,
+        });
+    }
+
+    pub fn place_caret(self: Pin<&mut Self>, position: i32) {
+        if let Some(naming) = self.table.desk.naming() {
+            let index = char_index(&naming.entry.text(), position);
+            self.type_in(Input::PlaceCaret(index));
+        }
+    }
+
+    pub fn cancel_typing(self: Pin<&mut Self>) {
+        self.type_in(Input::Cancel);
+    }
+
+    pub fn let_keys_go(self: Pin<&mut Self>) {
+        self.type_in(Input::ReleaseAll);
+    }
+
+    fn type_in(mut self: Pin<&mut Self>, input: Input) {
+        let outcome = self.as_mut().rust_mut().table.type_in(input);
+        self.after(outcome);
     }
 
     pub fn tick(mut self: Pin<&mut Self>) {
         let has_acted = self.as_mut().rust_mut().table.tick();
-        self.after(has_acted);
+        self.show_after(has_acted);
     }
 
-    fn after(mut self: Pin<&mut Self>, has_acted: bool) {
-        let ticking = self.table.repeats();
+    fn after(mut self: Pin<&mut Self>, outcome: Outcome) {
+        match outcome {
+            Outcome::Acted(Button::Confirm) => self.as_mut().confirmed(),
+            Outcome::Typed(Some(boundary)) => {
+                self.as_mut().boundary_reached(design_direction(boundary));
+            }
+            Outcome::Acted(_) | Outcome::Typed(None) | Outcome::Nothing => {}
+        }
+        self.show_after(outcome != Outcome::Nothing);
+    }
+
+    fn show_after(mut self: Pin<&mut Self>, has_acted: bool) {
+        let ticking = self.table.is_ticking();
         if self.ticking != ticking {
             self.as_mut().rust_mut().ticking = ticking;
             self.as_mut().ticking_changed();
         }
         if has_acted {
             let has_left = self.table.desk.has_left();
-            self.as_mut().changed();
+            self.as_mut().show();
             if has_left {
                 self.left();
             }
         }
     }
+
+    fn show(mut self: Pin<&mut Self>) {
+        let mut state = self.as_mut().rust_mut();
+        let DeskRust {
+            table, text_entry, ..
+        } = &mut *state;
+        if let Some(view) = text_entry.as_mut() {
+            view.publish(table.desk.naming().map(|naming| &naming.entry));
+        }
+        self.changed();
+    }
+}
+
+/// The `Controller.Direction` of a boundary.
+fn design_direction(Boundary(direction): Boundary) -> i32 {
+    match direction {
+        None => DesignDirection::InPlace,
+        Some(Direction::Up) => DesignDirection::Up,
+        Some(Direction::Down) => DesignDirection::Down,
+        Some(Direction::Left) => DesignDirection::Left,
+        Some(Direction::Right) => DesignDirection::Right,
+    }
+    .repr
 }
 
 impl ffi::Button {
@@ -509,6 +633,7 @@ pub fn new(table: Table) -> UniquePtr<Desk> {
         state: Box::new(DeskRust {
             table,
             ticking: false,
+            text_entry: TextEntryView::create(),
         }),
     })
 }

@@ -770,6 +770,42 @@
     </message>
 </context>
 <context>
+    <name>NamingView</name>
+    <message>
+        <source>Name of the Pokémon</source>
+        <translation>Nom du Pokémon</translation>
+    </message>
+    <message>
+        <source>Name of the box</source>
+        <translation>Nom de la boîte</translation>
+    </message>
+    <message>
+        <source>Hold for accents</source>
+        <translation>Maintenir pour les accents</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Its game can&apos;t write one of these characters.</source>
+        <translation>Son jeu ne sait pas écrire un de ces caractères.</translation>
+    </message>
+    <message>
+        <source>It came with its name, and its game would not let you change it.</source>
+        <translation>Il est arrivé avec son nom, et son jeu ne te laisserait pas le changer.</translation>
+    </message>
+    <message>
+        <source>Without a name, it is called %1.</source>
+        <extracomment>%1 is a species, or a box and its number.</extracomment>
+        <translation>Sans nom, il s’affiche comme «&#xa0;%1&#xa0;».</translation>
+    </message>
+</context>
+<context>
     <name>OptionsPanel</name>
     <message>
         <source>Take several</source>
@@ -830,6 +866,14 @@
     <message>
         <source>Release</source>
         <translation>Relâcher</translation>
+    </message>
+    <message>
+        <source>Give it a name</source>
+        <translation>Lui donner un nom</translation>
+    </message>
+    <message>
+        <source>Name the box</source>
+        <translation>Nommer la boîte</translation>
     </message>
 </context>
 <context>
@@ -896,10 +940,6 @@
     <message>
         <source>Goes to your boxes</source>
         <translation>Va dans tes boîtes</translation>
-    </message>
-    <message>
-        <source>No Pokémon goes from one game to another. Only their places in the boxes change.</source>
-        <translation>Aucun Pokémon ne change de jeu. Seules leurs places dans les boîtes changent.</translation>
     </message>
     <message>
         <source>%1 in %2</source>
@@ -1000,7 +1040,7 @@
     </message>
     <message>
         <source>%1 becomes %2</source>
-        <extracomment>%1 and %2 are species.</extracomment>
+        <extracomment>%1 and %2 are species, or names.</extracomment>
         <translation>%1 devient %2</translation>
     </message>
     <message>
@@ -1034,6 +1074,18 @@
     <message>
         <source>It leaves for good.</source>
         <translation>Il part pour toujours.</translation>
+    </message>
+    <message>
+        <source>Changes its name</source>
+        <translation>Change de nom</translation>
+    </message>
+    <message>
+        <source>No Pokémon goes from one game to another. Only the boxes change.</source>
+        <translation>Aucun Pokémon ne change de jeu. Seules les boîtes changent.</translation>
+    </message>
+    <message>
+        <source>Your games find it with this name the next time it goes there.</source>
+        <translation>Tes jeux le verront avec ce nom la prochaine fois qu’il y va.</translation>
     </message>
 </context>
 <context>
@@ -1353,6 +1405,29 @@
             <numerusform>%n boîte a une place illisible et reste telle quelle.</numerusform>
             <numerusform>%n boîtes ont une place illisible et restent telles quelles.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Boxes with a name</source>
+        <translation>Boîtes avec un nom</translation>
+    </message>
+    <message>
+        <source>Sort them too</source>
+        <translation>Les trier aussi</translation>
+    </message>
+    <message>
+        <source>Leave them</source>
+        <translation>Ne pas y toucher</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n box(es) with a name stay as they are.</source>
+        <translation>
+            <numerusform>%n boîte avec un nom reste comme elle est.</numerusform>
+            <numerusform>%n boîtes avec un nom restent comme elles sont.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>There is nothing to sort</source>
+        <translation>Il n’y a rien à ranger</translation>
     </message>
 </context>
 <context>
@@ -1737,6 +1812,64 @@
     <message>
         <source>Speed</source>
         <translation>Vitesse</translation>
+    </message>
+    <message>
+        <source>abc</source>
+        <extracomment>On the key of the on-screen keyboard that shows the letters again.</extracomment>
+        <translation>abc</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <extracomment>On the space bar of the on-screen keyboard.</extracomment>
+        <translation>Espace</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <extracomment>On the key of the on-screen keyboard that accepts the text.</extracomment>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Keyboard layout: %1</source>
+        <extracomment>The spoken name of the key that changes where the letters of the on-screen keyboard stand. %1 is where they stand: &quot;AZERTY&quot;.</extracomment>
+        <translation>Disposition du clavier&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Backspace</source>
+        <extracomment>The spoken name of the key that erases the character before.</extracomment>
+        <translation>Effacer</translation>
+    </message>
+    <message>
+        <source>Shift, locked</source>
+        <extracomment>The spoken name of the Shift key while all letters are capitals.</extracomment>
+        <translation>Majuscule, verrouillée</translation>
+    </message>
+    <message>
+        <source>Shift, on</source>
+        <extracomment>The spoken name of the Shift key while the next letter is a capital.</extracomment>
+        <translation>Majuscule, activée</translation>
+    </message>
+    <message>
+        <source>Shift</source>
+        <translation>Majuscule</translation>
+    </message>
+    <message>
+        <source>Letters</source>
+        <extracomment>The spoken names of the key that changes the page of the keyboard.</extracomment>
+        <translation>Lettres</translation>
+    </message>
+    <message>
+        <source>Symbols</source>
+        <translation>Symboles</translation>
+    </message>
+    <message>
+        <source>Caret left</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>Curseur à gauche</translation>
+    </message>
+    <message>
+        <source>Caret right</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>Curseur à droite</translation>
     </message>
 </context>
 </TS>

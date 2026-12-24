@@ -101,6 +101,12 @@ pub enum Request<'a> {
     Evolve {
         creature: &'a Creature,
     },
+    /// Gives the creature a name, or that of its species when it is empty.
+    Rename {
+        creature: &'a Creature,
+        name: &'a str,
+        language: &'a str,
+    },
     /// Changes what no game lets the player change, by so many steps.
     Edit {
         creature: &'a Creature,
@@ -219,6 +225,8 @@ pub struct Description {
     pub stats: Vec<u32>,
     pub genes: Vec<u32>,
     pub max_gene: u32,
+    /// How many characters its name can have.
+    pub max_name: usize,
     pub training: Vec<u32>,
     pub checkup: Checkup,
     pub evolution: Option<Evolution>,
@@ -300,6 +308,15 @@ pub enum Refusal {
     Look,
 }
 
+/// Why a creature cannot have a name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum NameRefusal {
+    /// Its generation cannot write all of it.
+    Characters,
+    /// It came with its name, and a real game would not have let it change.
+    Fixed,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Return {
@@ -312,7 +329,7 @@ pub struct Return {
 }
 
 #[derive(Debug, Default, Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "camelCase")]
 pub struct Answer {
     pub error: Option<String>,
     pub book: Option<Book>,
@@ -322,6 +339,8 @@ pub struct Answer {
     #[serde(rename = "return")]
     pub back: Option<Return>,
     pub evolved: Option<Creature>,
+    pub renamed: Option<Creature>,
+    pub name_refusal: Option<NameRefusal>,
     pub edited: Option<Creature>,
     pub moves: Option<Vec<Move>>,
     pub save: Option<Bytes>,
@@ -434,5 +453,21 @@ impl Drop for Running {
         if let Err(error) = self.child.kill().and_then(|()| self.child.wait()) {
             warn!(%error, "the program of the family does not stop");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_answer_about_a_name_is_understood() -> Result<(), serde_json::Error> {
+        let refused: Answer = serde_json::from_str(r#"{"nameRefusal":"Fixed"}"#)?;
+        assert_eq!(refused.name_refusal, Some(NameRefusal::Fixed));
+        let renamed = r#"{"renamed":{"generation":4,"bytes":"AQI="}}"#;
+        let renamed: Answer = serde_json::from_str(renamed)?;
+        let bytes = renamed.renamed.map(|creature| creature.bytes);
+        assert_eq!(bytes, Some(Bytes(vec![1, 2])));
+        Ok(())
     }
 }

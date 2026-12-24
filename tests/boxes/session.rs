@@ -1340,3 +1340,24 @@ fn a_creature_stays_if_its_save_was_played_since_it_was_released() -> Result {
     assert_eq!(table.held("third")?, [["ana:2", "", "", ""]]);
     Ok(())
 }
+
+#[test]
+fn a_name_stays_when_what_was_edited_is_given_back() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:1:::1", "", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    let id = at_home(&session, 0).ok_or("it did not come home")?;
+    session.edit(home(0, 0), GENE, false)?;
+    assert_eq!(session.rename(home(0, 0), "Pearl")?, None);
+    assert_eq!(original(&session, id), "ana:1:::4:Pearl");
+    let back = Edit::Change {
+        changed: Trait::Gene(1),
+        by: -3,
+    };
+    session.edit(home(0, 0), back, false)?;
+    assert_eq!(session.collection().entries[&id].unedited, None);
+    assert_eq!(original(&session, id), "ana:1:::1:Pearl");
+    Ok(())
+}

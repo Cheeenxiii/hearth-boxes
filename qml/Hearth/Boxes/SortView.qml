@@ -18,6 +18,8 @@ Screen {
             return qsTr("What");
         case "by":
             return qsTr("By");
+        case "named":
+            return qsTr("Boxes with a name");
         default:
             return qsTr("Order");
         }
@@ -29,6 +31,8 @@ Screen {
             return value === "all" ? qsTr("All the boxes") : qsTr("This box");
         case "by":
             return Words.sorting(value);
+        case "named":
+            return value === "sorted" ? qsTr("Sort them too") : qsTr("Leave them");
         default:
             return Words.order(value);
         }
@@ -240,19 +244,25 @@ Screen {
 
             UiText {
                 metrics: root.metrics
-                text: root.view.moving > 0 ? qsTr("%n Pokémon change places", "", root.view.moving) : qsTr("They are in this order already")
+                text: {
+                    if (root.view.moving > 0)
+                        return qsTr("%n Pokémon change places", "", root.view.moving);
+                    return root.view.count > 0 ? qsTr("They are in this order already") : qsTr("There is nothing to sort");
+                }
             }
 
             UiText {
-                visible: root.view.moving > 0
+                visible: root.view.moving > 0 || root.all && root.view.kept > 0
                 metrics: root.metrics
                 textStyle: UiText.Label
                 color: Tokens.textSecondary
                 text: {
                     if (!root.all)
                         return qsTr("None of them leaves the box.");
+                    if (root.view.unreadable > 0)
+                        return qsTr("%n box(es) can't be read whole and stay as they are.", "", root.view.unreadable);
                     if (root.view.kept > 0)
-                        return qsTr("%n box(es) can't be read whole and stay as they are.", "", root.view.kept);
+                        return qsTr("%n box(es) with a name stay as they are.", "", root.view.kept);
                     return qsTr("They follow each other from the first box, with no free place between them.");
                 }
             }
