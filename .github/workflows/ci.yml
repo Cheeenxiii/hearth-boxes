@@ -62,11 +62,15 @@ jobs:
           global-json-file: global.json
       - run: dotnet restore family/tests --locked-mode
       - run: dotnet format family/src --verify-no-changes --no-restore
+      - run: dotnet format family/without-gifts --verify-no-changes
       - run: dotnet format family/tests --verify-no-changes --no-restore
       - run: dotnet test family/tests --no-restore
       - run: dotnet publish family/src -r linux-x64 -o out
       - name: The published program answers
         run: echo '{"do":"games"}' | out/hearth-boxes-family | grep --quiet '"id":"emerald"'
+      # The tests check their copy, and this one is compiled into the program.
+      - name: Check that the program has the same PKHeX.Core as the tests
+        run: cmp family/src/obj/Release/net10.0/linux-x64/without-gifts/*/PKHeX.Core.dll family/tests/bin/Debug/net10.0/PKHeX.Core.dll
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: family

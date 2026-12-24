@@ -8,7 +8,7 @@ internal enum NameRefusal
     /// <summary>Its generation cannot write all of it.</summary>
     Characters,
 
-    /// <summary>It came with its name, and a real game would not have let it change.</summary>
+    /// <summary>It came with its name, or may have, and a real game would not have let it change.</summary>
     Fixed,
 }
 
@@ -30,7 +30,14 @@ internal static class Naming
             return null;
         }
         renamed.RefreshChecksum();
-        if (Checkup.IsPossible(creature) && !Checkup.IsPossible(renamed))
+        // Nothing tells whether one that was given at an event came with its name: in case it did, it keeps it.
+        var isFixed = Checkup.Of(creature).Verdict switch
+        {
+            Verdict.Possible => !Checkup.IsPossible(renamed),
+            Verdict.Unsure => renamed.Nickname != creature.Nickname,
+            _ => false,
+        };
+        if (isFixed)
         {
             refusal = NameRefusal.Fixed;
             return null;

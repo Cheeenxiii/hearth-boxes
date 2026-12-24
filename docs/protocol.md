@@ -39,7 +39,7 @@ An answer has a single field, named after what it holds. When the request fails 
 - **`teach`** puts a move in a slot, from 0 to 3. The move 0 empties it, and those after move up. If the creature knows the move already, the two slots change places.
 - **`restore`** gives the creature back what `former` was born with, and its moves. It keeps what it lived since.
 - **`depart`** takes an edited `original` as any other. The copy has what was edited since `last`, moves included, if its generation has them.
-- **`rename`** gives a creature a name, or that of its species when it is empty. `nameRefusal` is `Characters` (its generation cannot write all of it) or `Fixed`: the creature came with its name, and a real game would not have let it change. An egg has none.
+- **`rename`** gives a creature a name, or that of its species when it is empty. `nameRefusal` is `Characters` (its generation cannot write all of it) or `Fixed`: the creature came with its name, or may have since it was given at an event, and a real game would not have let it change. An egg has none.
 - **`description.maxName`** is how many characters the name of the creature can have.
 - **`description.checkup`** tells whether a real game could have made the creature. Its `verdict` is `Possible`, `Impossible` or `Unsure`, and `wrong` lists the points that fail.
 - **`boxes`** are given whole: `{"box": 0, "slots": [creature or null, …]}`. Generations 1 and 2 keep a box without holes, so its creatures move up. The program reads the new save again and fails if a creature would not come out as it went in.

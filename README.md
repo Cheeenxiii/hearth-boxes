@@ -3,7 +3,11 @@
 Every creature of your games in one place, for [Hearth](https://github.com/Cheeenxiii/hearth), driven entirely with a controller.
 
 > [!IMPORTANT]
-> In development. It moves creatures between your boxes and the saves of generations 1 to 5. Search, sorting and the details of each creature come next.
+> In development. It works with made-up saves of generations 1 to 5; no save of a real playthrough has been tried yet. Keep a copy of yours.
+
+- **Boxes and saves side by side**: creatures move between your boxes and your games. One that returns to a game is as it was when it left, with what it gained since. Those of generations 3 to 5 travel between these games, and those of generations 1 and 2 between theirs.
+- **Search, sorting, names, evolution by trade**, and the details of each creature, with whether a real game could have made it (gifts of events cannot be checked).
+- **Nothing is written until you save**, and you see what changes first.
 
 ## Build
 
