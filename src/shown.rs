@@ -424,7 +424,7 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
     trips.extend(released);
     for (id, former) in renamed {
         let now = session.describe(id)?;
-        if now.name() != former.name() {
+        if now.nickname != former.nickname {
             trips.push(Trip {
                 former: Some(*former),
                 ..Trip::on_the_spot(Destination::Renamed, now)

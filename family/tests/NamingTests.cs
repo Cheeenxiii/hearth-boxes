@@ -42,16 +42,61 @@ public class NamingTests
         Assert.Equal(NameRefusal.Characters, refusal);
     }
 
-    [Fact]
-    public void TheNameOfOneThatWasTradedInItsGameStays()
+    [Theory]
+    [InlineData(GameVersion.RD, Species.Abra)]
+    [InlineData(GameVersion.C, Species.Abra)]
+    [InlineData(GameVersion.C, Species.Chikorita)]
+    [InlineData(GameVersion.E, Species.Abra)]
+    [InlineData(GameVersion.E, Species.Chikorita)]
+    [InlineData(GameVersion.FR, Species.Bulbasaur)]
+    [InlineData(GameVersion.Pt, Species.Eevee)]
+    [InlineData(GameVersion.B2, Species.Eevee)]
+    public void OneThatIsPossibleStaysSoWithItsNewName(GameVersion version, Species species)
     {
-        var trainer = new SimpleTrainerInfo(GameVersion.Pt) { Language = (int)LanguageID.English };
-        var abra = new PK4 { Species = (int)Species.Abra };
-        var trades = EncounterMovesetGenerator.GenerateEncounters(abra, trainer, Array.Empty<ushort>(), GameVersion.Pt);
-        var creature = trades.OfType<EncounterTrade4PID>().First().ConvertToPKM(trainer);
-        Assert.Equal(Verdict.Possible, Checkup.Of(creature).Verdict);
+        var creature = Caught(version, species, encounter => encounter is not IFixedNickname { IsFixedNickname: true });
+        // Shorter and longer than that of its species, and what only the online services refuse.
+        foreach (var name in new[] { "Bo", "Pearl", "Biscuit", "Farfetch'd", "Farfetch’d", "123456", "Zoé", "" })
+        {
+            var named = Naming.Rename(creature, name, "en", out var refusal);
+            Assert.Null(refusal);
+            Assert.Equal(name.Replace('’', '\''), named!.IsNicknamed ? named.Nickname.Replace('’', '\'') : "");
+            Assert.Equal(Verdict.Possible, Checkup.Of(named).Verdict);
+        }
+    }
+
+    [Theory]
+    [InlineData(GameVersion.RD, Species.Farfetchd)]
+    [InlineData(GameVersion.FR, Species.Farfetchd)]
+    [InlineData(GameVersion.Pt, Species.Abra)]
+    public void TheNameOfOneThatWasTradedInItsGameStays(GameVersion version, Species species)
+    {
+        var creature = Caught(version, species, encounter => encounter is IFixedNickname { IsFixedNickname: true });
         Assert.Null(Naming.Rename(creature, "Biscuit", "en", out var refusal));
         Assert.Equal(NameRefusal.Fixed, refusal);
+        // It can keep its own.
+        Assert.Equal(creature.Nickname, Naming.Rename(creature, creature.Nickname, "en", out _)!.Nickname);
+    }
+
+    [Theory]
+    [InlineData("red-blue", LanguageID.English, 10)]
+    [InlineData("platinum", LanguageID.French, 10)]
+    [InlineData("platinum", LanguageID.Japanese, 5)]
+    [InlineData("black-white", LanguageID.Japanese, 5)]
+    public void ANameHasTheLengthOfItsLanguage(string game, LanguageID language, int length)
+    {
+        var creature = Specimen.Of(Game.Of(game), (ushort)Species.Pikachu);
+        if (creature is not GBPKM)
+            creature.Language = (int)language;
+        Assert.Equal(length, Describe.Of(creature, "en").MaxName);
+    }
+
+    [Fact]
+    public void AnApostropheIsNoReasonToLeaveTheNameAtHome()
+    {
+        var original = Naming.Rename(Specimen.Of(Game.Of("crystal"), (ushort)Species.Pikachu), "Farfetch'd", "en", out _)!;
+        var departure = Travel.Depart(original, Game.Of("red-blue"));
+        Assert.False(departure.NicknameStays);
+        Assert.True(departure.Copy.IsNicknamed);
     }
 
     [Fact]
@@ -66,5 +111,16 @@ public class NamingTests
         var plain = Naming.Rename(named, "", "en", out _)!;
         var once = Travel.Depart(plain, emerald, new Stay(named, again, ItemStays: false)).Copy;
         Assert.False(once.IsNicknamed);
+    }
+
+    private static PKM Caught(GameVersion version, Species species, Func<IEncounterable, bool> how)
+    {
+        var trainer = new SimpleTrainerInfo(version) { OT = "Test", TID16 = 1, SID16 = 2, Language = (int)LanguageID.English };
+        var blank = EntityBlank.GetBlank(version.Generation);
+        (blank.Species, blank.CurrentLevel) = ((ushort)species, 50);
+        return EncounterMovesetGenerator.GenerateEncounters(blank, trainer, ReadOnlyMemory<ushort>.Empty, version)
+            .Where(how)
+            .Select(encounter => encounter.ConvertToPKM(trainer))
+            .First(creature => !creature.IsEgg && Checkup.IsPossible(creature));
     }
 }

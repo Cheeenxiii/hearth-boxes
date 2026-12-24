@@ -211,6 +211,7 @@ impl Family for TestFamily {
                 } else if name(one).starts_with("gift") {
                     answer.name_refusal = Some(NameRefusal::Fixed);
                 } else {
+                    let new = if *new == name(one) { "" } else { *new };
                     answer.renamed = Some(with_name(one, new));
                 }
             }

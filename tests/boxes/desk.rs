@@ -14,7 +14,7 @@ use hearth_boxes::shown::{Destination, ShownCreature, ShownSlot, Truth};
 use hearth_boxes::vault::Digest;
 use hearth_controller::buttons::Button::{self, *};
 use hearth_design::navigation::Direction;
-use hearth_design::text_entry::{Arrangement, Edit, Input};
+use hearth_design::text_entry::{Arrangement, Edit, Input, Phase};
 
 use crate::table::{BREAKS, Save, Table, TestFamily};
 
@@ -1798,6 +1798,66 @@ fn the_keyboard_repeats_what_is_held_and_keeps_its_arrangement() -> Result {
     // Nothing is held any more once the page is left.
     player.desk.type_in(deadline, Input::Cancel);
     assert_eq!(player.desk.typing_deadline_ms(), None);
+
+    // Its key is the second of the last row.
+    player.choose(Choice::NameBox);
     assert_eq!(player.desk.kept().arrangement, Arrangement::Qwerty);
+    let touch = Input::Touch {
+        finger: 0,
+        phase: Phase::Down,
+        x: 0.25,
+        y: 0.9,
+    };
+    player.desk.type_in(deadline, touch);
+    assert_eq!(player.desk.kept().arrangement, Arrangement::Azerty);
+    player.desk.type_in(deadline, Input::Cancel);
+    player.choose(Choice::NameBox);
+    let entry = player.desk.naming().map(|it| it.entry.arrangement());
+    assert_eq!(entry, Some(Arrangement::Azerty));
+    Ok(())
+}
+
+#[test]
+fn nothing_is_typed_while_a_name_is_written() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["ana:1", "", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.choose(Choice::NameBox);
+    let text = |desk: &Desk| desk.naming().map(|it| it.entry.text());
+    player.desk.type_in(0, Input::Typed('A'));
+    player.desk.type_in(0, Input::Done);
+    assert_eq!(player.desk.waiting(), Some(Waiting::Changing));
+    player.desk.type_in(0, Input::Typed('b'));
+    assert_eq!(text(&player.desk).as_deref(), Some("A"));
+
+    player.desk.take(Report::Failed(Failure::Other));
+    player.desk.type_in(0, Input::Typed('b'));
+    assert_eq!(text(&player.desk).as_deref(), Some("A"));
+    player.desk.press(Confirm);
+    player.desk.type_in(0, Input::Typed('b'));
+    assert_eq!(text(&player.desk).as_deref(), Some("Ab"));
+    Ok(())
+}
+
+#[test]
+fn one_that_evolves_is_not_told_as_renamed() -> Result {
+    let table = Table::new()?;
+    table.put("third", 3, &[["larva:1", "", "", ""]])?;
+    let mut player = Player::at(&table)?;
+    player.press(&[Confirm]);
+    player.press(&TO_THE_GAME);
+    player.press(&[Confirm]);
+    player.press(&[Left; 6]);
+    player.press(&[Confirm]);
+    for name in ["Pearl", ""] {
+        player.choose(Choice::Rename);
+        player.name_it(name);
+    }
+    player.choose(Choice::Evolve);
+    player.press(&[Right, Confirm]);
+    let to = |to| player.desk.shown().trips.iter().any(|trip| trip.to == to);
+    assert!(to(Destination::Evolved));
+    assert!(!to(Destination::Renamed));
     Ok(())
 }

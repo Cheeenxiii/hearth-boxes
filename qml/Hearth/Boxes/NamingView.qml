@@ -57,7 +57,7 @@ Screen {
                 return qsTr("It came with its name, and its game would not let you change it.");
             default:
                 //: %1 is a species, or a box and its number.
-                return root.entry.empty ? qsTr("Without a name, it is called %1.").arg(root.plainName) : "";
+                return root.entry.empty ? qsTr("Without a name, it shows as %1.").arg(root.plainName) : "";
             }
         }
     }

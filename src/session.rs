@@ -863,6 +863,9 @@ impl<F: Family> Session<F> {
             }
             *creature = expect(answer.renamed, "creature with its name")?;
         }
+        if entry.original == self.collection.entries[&id].original {
+            return Ok(None);
+        }
         let mut step = self.begin(Plan::of(id, entry));
         step.journeys.push(Journey::Renamed { entry: id, former });
         self.steps.push(step);

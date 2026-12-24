@@ -25,7 +25,7 @@ pub enum Subject {
 pub struct Naming {
     pub subject: Subject,
     pub entry: TextEntry,
-    /// The name that was given before; empty for none.
+    /// The name that was given before, as the keyboard has it; empty for none.
     former: String,
     /// Why the last name that was typed is not the one of the creature.
     pub refusal: Option<NameRefusal>,
@@ -62,10 +62,11 @@ impl Naming {
             max: Limit::Chars(max),
             charset: Charset::Any,
         };
+        let entry = TextEntry::new(request, arrangement);
         Self {
             subject,
-            entry: TextEntry::new(request, arrangement),
-            former: former.to_owned(),
+            former: entry.given_back(),
+            entry,
             refusal: None,
         }
     }

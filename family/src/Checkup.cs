@@ -28,6 +28,11 @@ internal enum Verdict
 
 internal sealed record Checkup(Verdict Verdict, Point[] Wrong)
 {
+    // PKHeX.Core also refuses what the online services do in a name, such as many digits. The games write it.
+    static Checkup() => ParseSettings.Settings.WordFilter.CheckWordFilter = false;
+
+    public static bool IsPossible(PKM creature) => new LegalityAnalysis(creature).Valid;
+
     public static Checkup Of(PKM creature)
     {
         var analysis = new LegalityAnalysis(creature);

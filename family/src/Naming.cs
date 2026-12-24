@@ -21,24 +21,55 @@ internal static class Naming
     {
         if (creature.IsEgg)
             throw new RequestException("an egg has no name");
+        refusal = null;
         var renamed = creature.Clone();
-        if (renamed is GBPKM old)
-            old.SetNotNicknamed(LanguageOf(old, language));
-        else
-            renamed.SetDefaultNickname();
-        if (name.Length > 0 && name != renamed.Nickname)
+        WriteSpecies(renamed, creature is GBPKM old ? LanguageOf(old, language) : creature.Language);
+        if (name.Length > 0 && name != renamed.Nickname && !TryWrite(renamed, name))
         {
-            renamed.IsNicknamed = true;
-            renamed.Nickname = name;
-            if (renamed.Nickname != name)
-            {
-                refusal = NameRefusal.Characters;
-                return null;
-            }
+            refusal = NameRefusal.Characters;
+            return null;
         }
         renamed.RefreshChecksum();
-        refusal = new LegalityAnalysis(creature).Valid && !new LegalityAnalysis(renamed).Valid ? NameRefusal.Fixed : null;
-        return refusal is null ? renamed : null;
+        if (Checkup.IsPossible(creature) && !Checkup.IsPossible(renamed))
+        {
+            refusal = NameRefusal.Fixed;
+            return null;
+        }
+        return renamed;
+    }
+
+    /// <summary>
+    /// Gives a creature the name of its species, in this language in generations 1 and 2: the later ones tell their own.
+    /// </summary>
+    public static void WriteSpecies(PKM creature, int language)
+    {
+        Clear(creature);
+        if (creature is GBPKM old)
+            old.SetNotNicknamed(language);
+        else
+            creature.SetDefaultNickname();
+    }
+
+    /// <summary>Gives a creature a name. False when its generation cannot write all of it: another one has to be written.</summary>
+    public static bool TryWrite(PKM creature, string name)
+    {
+        // The generations do not all have the same apostrophe.
+        foreach (var written in new[] { name, name.Replace('\'', '’'), name.Replace('’', '\'') })
+        {
+            Clear(creature);
+            creature.IsNicknamed = true;
+            creature.Nickname = written;
+            if (creature.Nickname == written)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>PKHeX.Core leaves the end of a longer name after a shorter one, which generation 3 does not.</summary>
+    private static void Clear(PKM creature)
+    {
+        if (creature is G3PKM)
+            creature.NicknameTrash.Fill(StringConverter3.TerminatorByte);
     }
 
     /// <summary>

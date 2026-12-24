@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use hearth_boxes::collection::EntryId;
-use hearth_boxes::family::{Refusal, Trait};
+use hearth_boxes::family::{NameRefusal, Refusal, Trait};
 use hearth_boxes::session::{
     self, ArrivedAt, Blocked, BoxPlace, Edit, IfEarlier, Journey, Place, Session, Slot, Stayed,
 };
@@ -1359,5 +1359,24 @@ fn a_name_stays_when_what_was_edited_is_given_back() -> Result {
     session.edit(home(0, 0), back, false)?;
     assert_eq!(session.collection().entries[&id].unedited, None);
     assert_eq!(original(&session, id), "ana:1:::1:Pearl");
+    Ok(())
+}
+
+#[test]
+fn a_name_that_changes_nothing_is_no_change() -> Result {
+    let table = Table::new()?;
+    let third = table.put("third", 3, &[["ana:1", "gift:1:::2", "", ""]])?;
+    let mut session = table.session()?;
+    session.open_game(&third)?;
+    session.exchange(game(0, 0), home(0, 0))?;
+    session.exchange(game(0, 1), home(0, 1))?;
+    let changes = session.changes();
+    assert_eq!(session.rename(home(0, 0), "ana")?, None);
+    session.edit(home(0, 1), GENE, false)?;
+    assert_eq!(
+        session.rename(home(0, 1), "Pearl")?,
+        Some(NameRefusal::Fixed)
+    );
+    assert_eq!(session.changes(), changes + 1);
     Ok(())
 }

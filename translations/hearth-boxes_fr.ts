@@ -800,7 +800,7 @@
         <translation>Il est arrivé avec son nom, et son jeu ne te laisserait pas le changer.</translation>
     </message>
     <message>
-        <source>Without a name, it is called %1.</source>
+        <source>Without a name, it shows as %1.</source>
         <extracomment>%1 is a species, or a box and its number.</extracomment>
         <translation>Sans nom, il s’affiche comme «&#xa0;%1&#xa0;».</translation>
     </message>
