@@ -11,7 +11,7 @@ use crate::vault::Digest;
 
 const SAVES: [&str; 3] = ["sav", "srm", "dsv"];
 /// Those that pictures are read from.
-const GAMES: [&str; 2] = ["gba", "nds"];
+const GAMES: [&str; 4] = ["gb", "gbc", "gba", "nds"];
 
 /// The saves of these games fit in a mebibyte, to which some emulators add a few bytes.
 const LARGEST_SAVE: u64 = (1 << 20) + (1 << 12);
@@ -127,6 +127,7 @@ mod tests {
             ("a/b/one.SAV", 10),
             ("two.srm", 10),
             ("a/three.gba", 10),
+            ("a/four.GB", 10),
             ("empty.sav", 0),
             ("large.sav", 2 << 20),
             ("text.txt", 10),
@@ -139,7 +140,7 @@ mod tests {
         let shelf = Shelf::of(folder)?;
         let names = |paths: &[PathBuf]| paths.iter().map(|path| name_of(path)).collect::<Vec<_>>();
         assert_eq!(names(&shelf.saves), ["one.SAV", "two.srm"]);
-        assert_eq!(names(&shelf.games), ["three.gba"]);
+        assert_eq!(names(&shelf.games), ["four.GB", "three.gba"]);
         assert_eq!(names(&folders_in(folder)?), ["a", ".hidden"]);
         assert!(Shelf::of(&folder.join("nowhere")).is_err());
         Ok(())

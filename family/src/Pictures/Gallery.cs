@@ -15,7 +15,7 @@ internal static class Gallery
     public static int Extract(string game, string folder)
     {
         var bytes = File.ReadAllBytes(game);
-        var portraits = AdvanceGame.Read(bytes) ?? DualScreenGame.Read(bytes)
+        var portraits = FirstGame.Read(bytes) ?? ColourGame.Read(bytes) ?? AdvanceGame.Read(bytes) ?? DualScreenGame.Read(bytes)
             ?? throw new RequestException("this file is not a game that pictures are read from");
         // Nothing is written of a game that turns out to be damaged.
         var files = portraits.Select(portrait => (portrait.FileName, portrait.Picture.Trimmed().Enlarged(Enlargement).ToPng())).ToArray();

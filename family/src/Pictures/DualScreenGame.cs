@@ -4,7 +4,7 @@ using PKHeX.Core;
 
 namespace Hearth.Boxes.Family.Pictures;
 
-/// <summary>The games of generation 4.</summary>
+/// <summary>The games of generation 4, and what those of generation 5 share with them.</summary>
 internal static class DualScreenGame
 {
     private const int Side = 80;
@@ -25,6 +25,8 @@ internal static class DualScreenGame
             "ADA" or "APA" => Portraits(game, "poketool/pokegra/pokegra.narc", isBackwards: true),
             "CPU" => Portraits(game, "poketool/pokegra/pl_pokegra.narc").Concat(CreaturesWithForms.ReadPlatinum(game)),
             "IPK" or "IPG" => Portraits(game, "a/0/0/4"),
+            "IRB" or "IRA" => LaterDualScreenGame.ReadFirst(game),
+            "IRE" or "IRD" => LaterDualScreenGame.ReadSecond(game),
             _ => null,
         };
     }
@@ -32,7 +34,7 @@ internal static class DualScreenGame
     /// <summary>The picture that a sheet and its colours make.</summary>
     public static Picture Picture(ReadOnlyMemory<byte> sheetFile, ReadOnlyMemory<byte> coloursFile, bool isBackwards = false)
     {
-        ReadOnlySpan<byte> sheet = sheetFile.Span, colours = coloursFile.Span;
+        var sheet = sheetFile.Span;
         var words = new ushort[SheetWords];
         var at = Content(sheet, "RAHC"u8, 20);
         for (var index = 0; index < words.Length; index++)
@@ -44,11 +46,14 @@ internal static class DualScreenGame
             var (x, y) = (pixel % Side, pixel / Side);
             pixels[pixel] = (byte)(words[((y * SheetWidth) + x) / 4] >> (x % 4 * 4) & 15);
         }
-        at = Content(colours, "TTLP"u8, 12);
-        var palette = new ushort[16];
-        for (var index = 0; index < palette.Length; index++)
-            palette[index] = BinaryPrimitives.ReadUInt16LittleEndian(colours[(at + (2 * index))..]);
-        return new Picture(Side, Side, pixels, palette);
+        return new Picture(Side, Side, pixels, Palette(coloursFile));
+    }
+
+    /// <summary>The sixteen colours that a file holds.</summary>
+    public static ushort[] Palette(ReadOnlyMemory<byte> file)
+    {
+        var at = Content(file.Span, "TTLP"u8, 12);
+        return [.. Enumerable.Range(0, 16).Select(index => BinaryPrimitives.ReadUInt16LittleEndian(file.Span[(at + (2 * index))..]))];
     }
 
     private static IEnumerable<Portrait> Portraits(byte[] game, string archive, bool isBackwards = false)
@@ -86,7 +91,7 @@ internal static class DualScreenGame
     }
 
     /// <summary>Where the content of a section starts. Its header says it, from the end of its name and length.</summary>
-    private static int Content(ReadOnlySpan<byte> file, ReadOnlySpan<byte> section, int offsetAt)
+    public static int Content(ReadOnlySpan<byte> file, ReadOnlySpan<byte> section, int offsetAt)
     {
         var at = file.IndexOf(section);
         if (at < 0)

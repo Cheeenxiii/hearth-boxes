@@ -14,7 +14,7 @@ dotnet publish family/src -r linux-x64 -o out
 cargo run -- --family out/hearth-boxes-family
 ```
 
-The first time, it asks for the folder of your saves. The pictures are read from your games of generations 3 and 4, if they are in that folder too. A copy of each save is kept before it is written.
+The first time, it asks for the folder of your saves. The pictures are read from your games, if they are in that folder too. A copy of each save is kept before it is written.
 
 ## Licence
 
