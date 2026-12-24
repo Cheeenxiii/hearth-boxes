@@ -14,7 +14,7 @@ Open your saves, move your team, keep everyone.
 
 Some games let you collect hundreds of creatures, which then stay behind in an old save. Hearth Boxes reads the saves of twelve of these games, or pairs of games, over five generations. It gives you boxes of your own, and moves creatures between them and your games.
 
-It is made for [Hearth](https://github.com/Cheeenxiii/hearth), a console system for the PC, and also runs on its own on a 64-bit Linux PC. A controller is enough for everything, and it never needs a network.
+It is made for [Hearth](https://github.com/hearth-console/hearth), a console system for the PC, and also runs on its own on a 64-bit Linux PC. A controller is enough for everything, and it never needs a network.
 
 > [!IMPORTANT]
 > Hearth Boxes is in development, and **no save from a real playthrough has been tried yet**, only saves made for the tests. Keep a copy of yours. There is nothing to download: for now, you [build it from source](#build).

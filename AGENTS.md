@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Working rules for agents and humans. Those of [Hearth](https://github.com/Cheeenxiii/hearth/blob/main/AGENTS.md) apply; these are specific to this repository.
+Working rules for agents and humans. Those of [Hearth](https://github.com/hearth-console/hearth/blob/main/AGENTS.md) apply; these are specific to this repository.
 
 - A creature is never lost and never changed by surprise. What a game gets is a copy, a save is read again before it is handed over, and a save that is not intact is not written.
 - Everything that is particular to a family of games stays in its program, `family/`, behind [the protocol](docs/protocol.md) ([ADR 0001](docs/adr/0001-a-program-for-each-family-of-games.md)).
