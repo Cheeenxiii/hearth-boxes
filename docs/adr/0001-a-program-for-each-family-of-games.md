@@ -8,7 +8,7 @@ The application keeps the creatures of several games and moves them between save
 ## Decision
 - **A program apart.** `hearth-boxes-family` does everything that depends on the family of games: it reads saves, converts, checks, describes, and writes saves. The application starts it and talks to it in [lines of JSON](../protocol.md).
 - **It keeps nothing.** Each request brings all that it needs. The application owns the boxes, the files, the backups and the history, so the program can stop at any time without losing anything.
-- **PKHeX.Core from NuGet, unmodified**, at a pinned version.
+- **PKHeX.Core from NuGet**, at a pinned version, with its code unmodified.
 - **Compiled ahead of time** with NativeAOT: one file, no .NET to install, ready in a few hundredths of a second.
 
 ## Alternatives rejected
@@ -19,4 +19,4 @@ The application keeps the creatures of several games and moves them between save
 ## Consequences
 - The build needs the .NET SDK beside Rust.
 - PKHeX.Core has a few methods that a native program cannot have, used for debugging only; the compiler warns about them.
-- PKHeX.Core contains a database of the creatures that were given at events, which is too close to files of the games to be shipped. It must be out of the program before the first release, and PKHeX.Core does not start its check without it yet: this needs a change there or a build of our own.
+- PKHeX.Core contains the creatures that were given at events, as the files that the games received, which are not ours to give out. The build empties these resources in a copy of the library (`family/without-gifts`) and changes nothing else. So a creature that says it was given at an event, and that nothing else explains, is neither called possible nor impossible, and keeps its name. What PKHeX.Core tells about the games in its own words stays: what each creature learns and where it is met, the names that players read, and the few gifts of generations 1 to 3, which are lists of facts.

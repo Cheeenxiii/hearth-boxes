@@ -1,0 +1,18 @@
+<Project>
+  <!-- Every program made here has the copy of PKHeX.Core without the gifts of the games. -->
+  <Target Name="FindGifts" AfterTargets="ResolvePackageAssets" Condition="'$(MSBuildProjectName)' != 'without-gifts'">
+    <ItemGroup>
+      <WithGifts Include="@(RuntimeCopyLocalItems)" Condition="'%(Filename)' == 'PKHeX.Core'" />
+      <WithoutGifts Include="@(WithGifts->'$(MSBuildProjectDirectory)/$(IntermediateOutputPath)without-gifts/%(NuGetPackageVersion)/%(Filename)%(Extension)')" />
+      <RuntimeCopyLocalItems Remove="@(WithGifts)" />
+      <RuntimeCopyLocalItems Include="@(WithoutGifts)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="TakeGiftsOut" AfterTargets="FindGifts" Inputs="@(WithGifts);$(MSBuildThisFileDirectory)without-gifts/Program.cs;$(MSBuildThisFileFullPath)" Outputs="@(WithoutGifts)" Condition="'$(MSBuildProjectName)' != 'without-gifts'">
+    <MSBuild Projects="$(MSBuildThisFileDirectory)without-gifts/without-gifts.csproj" Targets="Restore;Build" Properties="Configuration=Release" RemoveProperties="RuntimeIdentifier;PublishAot;OutputPath;PublishDir;PublishSingleFile;SelfContained">
+      <Output TaskParameter="TargetOutputs" ItemName="TakeOut" />
+    </MSBuild>
+    <MakeDir Directories="@(WithoutGifts->'%(RootDir)%(Directory)')" />
+    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; &quot;@(TakeOut)&quot; &quot;@(WithGifts)&quot; &quot;@(WithoutGifts)&quot;" />
+  </Target>
+</Project>
