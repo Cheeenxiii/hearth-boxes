@@ -43,7 +43,7 @@ Rectangle {
         visible: root.slot.unreadable ?? false
         name: "prohibit"
         size: root.metrics.iconSize
-        color: Tokens.textTertiary
+        color: root.focused ? Tokens.textPrimary : Tokens.textTertiary
     }
 
     // The player has something to decide about it.

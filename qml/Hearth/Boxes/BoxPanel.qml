@@ -96,15 +96,16 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 metrics: root.metrics
                 textStyle: UiText.Label
-                color: Tokens.textSecondary
+                color: root.bannerFocused ? Tokens.textPrimary : Tokens.textSecondary
                 //: %1 is how many places of a box are taken, %2 how many there are.
                 text: qsTr("%1 of %2").arg(root.box.held ?? 0).arg(root.slots.length)
             }
 
-            Ring {
+            FocusRing {
                 visible: root.bannerFocused
                 metrics: root.metrics
-                around: banner.radius
+                targetRadius: banner.radius
+                surface: Greys.panel
             }
         }
 
@@ -183,9 +184,10 @@ Rectangle {
                 }
             }
 
-            Ring {
+            FocusRing {
                 metrics: root.metrics
-                around: root.metrics.radiusMedium
+                targetRadius: root.metrics.radiusMedium
+                surface: Greys.panel
             }
 
             Label {

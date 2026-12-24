@@ -11,10 +11,10 @@ publish = false
 [workspace.dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-hearth-controller = { git = "https://github.com/Cheeenxiii/hearth", rev = "16a7c81e00458fcec5d0864e83e77c84492d86e5" }
-hearth-design = { git = "https://github.com/Cheeenxiii/hearth", rev = "16a7c81e00458fcec5d0864e83e77c84492d86e5" }
-hearth-linguist = { git = "https://github.com/Cheeenxiii/hearth", rev = "16a7c81e00458fcec5d0864e83e77c84492d86e5" }
-hearth-qt-build = { git = "https://github.com/Cheeenxiii/hearth", rev = "16a7c81e00458fcec5d0864e83e77c84492d86e5" }
+hearth-controller = { git = "https://github.com/Cheeenxiii/hearth", rev = "db2a9d777c77120778b9087b9043fb585f70d01c" }
+hearth-design = { git = "https://github.com/Cheeenxiii/hearth", rev = "db2a9d777c77120778b9087b9043fb585f70d01c" }
+hearth-linguist = { git = "https://github.com/Cheeenxiii/hearth", rev = "db2a9d777c77120778b9087b9043fb585f70d01c" }
+hearth-qt-build = { git = "https://github.com/Cheeenxiii/hearth", rev = "db2a9d777c77120778b9087b9043fb585f70d01c" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

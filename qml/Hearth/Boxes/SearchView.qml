@@ -140,9 +140,10 @@ Screen {
             height: 114 * root.unit
             visible: !root.sorting && root.view.count > 0
 
-            Ring {
+            FocusRing {
                 metrics: root.metrics
-                around: root.metrics.radiusMedium
+                targetRadius: root.metrics.radiusMedium
+                surface: Greys.panel
             }
 
             Label {

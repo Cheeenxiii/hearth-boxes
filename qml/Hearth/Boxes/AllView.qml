@@ -120,10 +120,10 @@ Screen {
                     }
                 }
 
-                Ring {
+                FocusRing {
                     visible: place.focused
                     metrics: root.metrics
-                    around: tile.radius
+                    targetRadius: tile.radius
                 }
             }
         }
