@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using PKHeX.Core;
 
 namespace Hearth.Boxes.Family;
@@ -29,7 +30,9 @@ internal enum Verdict
 internal sealed record Checkup(Verdict Verdict, Point[] Wrong)
 {
     // PKHeX.Core also refuses what the online services do in a name, such as many digits. The games write it.
-    static Checkup() => ParseSettings.Settings.WordFilter.CheckWordFilter = false;
+    // It checks a creature by itself when it looks for its first name, so this is said before anything else runs.
+    [ModuleInitializer]
+    internal static void AcceptWhatTheGamesWrite() => ParseSettings.Settings.WordFilter.CheckWordFilter = false;
 
     public static bool IsPossible(PKM creature) => new LegalityAnalysis(creature).Valid;
 

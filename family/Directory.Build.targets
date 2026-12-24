@@ -1,18 +1,18 @@
 <Project>
-  <!-- Every program made here has the copy of PKHeX.Core without the gifts of the games. -->
-  <Target Name="FindGifts" AfterTargets="ResolvePackageAssets" Condition="'$(MSBuildProjectName)' != 'without-gifts'">
+  <!-- Every program made here has the copy of PKHeX.Core without what was made for the games. -->
+  <Target Name="FindGameData" AfterTargets="ResolvePackageAssets" Condition="'$(MSBuildProjectName)' != 'without-game-data'">
     <ItemGroup>
-      <WithGifts Include="@(RuntimeCopyLocalItems)" Condition="'%(Filename)' == 'PKHeX.Core'" />
-      <WithoutGifts Include="@(WithGifts->'$(MSBuildProjectDirectory)/$(IntermediateOutputPath)without-gifts/%(NuGetPackageVersion)/%(Filename)%(Extension)')" />
-      <RuntimeCopyLocalItems Remove="@(WithGifts)" />
-      <RuntimeCopyLocalItems Include="@(WithoutGifts)" />
+      <WithGameData Include="@(RuntimeCopyLocalItems)" Condition="'%(Filename)' == 'PKHeX.Core'" />
+      <WithoutGameData Include="@(WithGameData->'$(MSBuildProjectDirectory)/$(IntermediateOutputPath)without-game-data/%(NuGetPackageVersion)/%(Filename)%(Extension)')" />
+      <RuntimeCopyLocalItems Remove="@(WithGameData)" />
+      <RuntimeCopyLocalItems Include="@(WithoutGameData)" />
     </ItemGroup>
   </Target>
-  <Target Name="TakeGiftsOut" AfterTargets="FindGifts" Inputs="@(WithGifts);$(MSBuildThisFileDirectory)without-gifts/Program.cs;$(MSBuildThisFileFullPath)" Outputs="@(WithoutGifts)" Condition="'$(MSBuildProjectName)' != 'without-gifts'">
-    <MSBuild Projects="$(MSBuildThisFileDirectory)without-gifts/without-gifts.csproj" Targets="Restore;Build" Properties="Configuration=Release" RemoveProperties="RuntimeIdentifier;PublishAot;OutputPath;PublishDir;PublishSingleFile;SelfContained">
+  <Target Name="TakeGameDataOut" AfterTargets="FindGameData" Inputs="@(WithGameData);$(MSBuildThisFileDirectory)without-game-data/Program.cs;$(MSBuildThisFileFullPath)" Outputs="@(WithoutGameData)" Condition="'$(MSBuildProjectName)' != 'without-game-data'">
+    <MSBuild Projects="$(MSBuildThisFileDirectory)without-game-data/without-game-data.csproj" Targets="Restore;Build" Properties="Configuration=Release" RemoveProperties="RuntimeIdentifier;PublishAot;OutputPath;PublishDir;PublishSingleFile;SelfContained">
       <Output TaskParameter="TargetOutputs" ItemName="TakeOut" />
     </MSBuild>
-    <MakeDir Directories="@(WithoutGifts->'%(RootDir)%(Directory)')" />
-    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; &quot;@(TakeOut)&quot; &quot;@(WithGifts)&quot; &quot;@(WithoutGifts)&quot;" />
+    <MakeDir Directories="@(WithoutGameData->'%(RootDir)%(Directory)')" />
+    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; &quot;@(TakeOut)&quot; &quot;@(WithGameData)&quot; &quot;@(WithoutGameData)&quot;" />
   </Target>
 </Project>
