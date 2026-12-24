@@ -86,7 +86,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let table = match session {
         Ok(session) => {
             let keeper = Keeper::new(session, family(), language);
-            Table::new(&directories, keeper, family())
+            Table::new(&directories, keeper, family(), language)
         }
         Err(error) => {
             error!(%error, "the boxes do not open");
@@ -114,7 +114,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     Ok(app.exec())
 }
 
-const BUTTONS: [Button; 10] = [
+const BUTTONS: [Button; 13] = [
     Button::Up,
     Button::Down,
     Button::Left,
@@ -122,7 +122,10 @@ const BUTTONS: [Button; 10] = [
     Button::Confirm,
     Button::Back,
     Button::Action,
+    Button::Context,
     Button::Menu,
     Button::Previous,
     Button::Next,
+    Button::LeftTrigger,
+    Button::RightTrigger,
 ];

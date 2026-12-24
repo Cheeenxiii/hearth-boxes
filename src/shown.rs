@@ -110,7 +110,7 @@ pub struct Trip {
     pub learned_moves: usize,
     /// It is again as it was when it left.
     pub is_recalled: bool,
-    /// What it was before it evolved.
+    /// What it was before it evolved or got another name.
     pub former: Option<Description>,
 }
 
@@ -118,6 +118,8 @@ pub struct Trip {
 pub enum Destination {
     /// It evolves where it is.
     Evolved,
+    /// It has another name.
+    Renamed,
     /// It has something that no game gave it.
     Edited,
     /// It has nothing that no game gave it any more.
@@ -316,6 +318,7 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
     let mut taken = BTreeSet::new();
     let mut arrivals = Vec::new();
     let mut edited = BTreeSet::new();
+    let mut renamed = BTreeMap::new();
     let mut evolved = Vec::new();
     let mut released = Vec::new();
     for journey in session.journeys() {
@@ -362,6 +365,9 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
             }
             Journey::Edited(entry) => {
                 edited.insert(*entry);
+            }
+            Journey::Renamed { entry, former } => {
+                renamed.entry(*entry).or_insert_with(|| former.clone());
             }
             Journey::Joined {
                 entry,
@@ -411,10 +417,20 @@ fn trips<F: Family>(session: &mut Session<F>) -> Result<Vec<Trip>, Error> {
     // What happened before to one that is gone is not told.
     let is_there = |id: &EntryId| session.collection().entries.contains_key(id);
     edited.retain(is_there);
+    renamed.retain(|id, _| is_there(id));
     arrivals.retain(|(id, _, _)| is_there(id));
     evolved.retain(|(_, entry, _, _)| entry.as_ref().is_none_or(is_there));
     let mut trips: Vec<_> = evolved.into_iter().map(|(_, _, _, trip)| trip).collect();
     trips.extend(released);
+    for (id, former) in renamed {
+        let now = session.describe(id)?;
+        if now.nickname != former.nickname {
+            trips.push(Trip {
+                former: Some(*former),
+                ..Trip::on_the_spot(Destination::Renamed, now)
+            });
+        }
+    }
     for id in edited {
         let to = if is_edited(session, id) {
             Destination::Edited

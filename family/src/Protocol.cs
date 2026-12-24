@@ -16,6 +16,7 @@ namespace Hearth.Boxes.Family;
 [JsonDerivedType(typeof(MovesRequest), "moves")]
 [JsonDerivedType(typeof(TeachRequest), "teach")]
 [JsonDerivedType(typeof(RestoreRequest), "restore")]
+[JsonDerivedType(typeof(RenameRequest), "rename")]
 [JsonDerivedType(typeof(WriteRequest), "write")]
 [JsonDerivedType(typeof(PicturesRequest), "pictures")]
 internal abstract record Request;
@@ -41,6 +42,9 @@ internal sealed record Visit(Creature Original, Creature Copy, bool ItemStays);
 internal sealed record CarryRequest(Creature Original, Creature Left, Creature Back, bool ItemStayed) : Request;
 
 internal sealed record EvolveRequest(Creature Creature) : Request;
+
+/// <summary>An empty name gives the creature back that of its species.</summary>
+internal sealed record RenameRequest(Creature Creature, string Name, string Language) : Request;
 
 internal sealed record EditRequest(Creature Creature, Trait Trait, int By, int Stat = 0) : Request;
 
@@ -80,6 +84,10 @@ internal sealed record Answer
     public Creature? Edited { get; init; }
 
     public MoveEntry[]? Moves { get; init; }
+
+    public Creature? Renamed { get; init; }
+
+    public NameRefusal? NameRefusal { get; init; }
 
     public byte[]? Save { get; init; }
 
@@ -141,6 +149,7 @@ internal sealed record Description(
     int[] Stats,
     int[] Genes,
     int MaxGene,
+    int MaxName,
     int[] Training,
     Checkup Checkup,
     Evolution? Evolution);

@@ -159,6 +159,17 @@ public class ServiceTests
         }
     }
 
+    [Theory]
+    [InlineData("Biscuit", null)]
+    [InlineData("🎮", "Characters")]
+    public void ANameIsGivenOrRefused(string name, string? refusal)
+    {
+        var creature = Entry(Specimen.Of(Game.Of("emerald"), (ushort)Species.Pikachu));
+        var answer = Ask(new { @do = "rename", creature, name, language = "fr" });
+        Assert.Equal(refusal, (string?)answer["nameRefusal"]);
+        Assert.Equal(refusal is null, answer["renamed"] is not null);
+    }
+
     [Fact]
     public void ARefusalSaysWhy() =>
         Assert.Equal("Unknown", (string)Ask(new

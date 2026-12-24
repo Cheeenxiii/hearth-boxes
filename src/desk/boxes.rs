@@ -301,7 +301,11 @@ impl Boxes {
             }
             Button::Action if self.hand == Hand::Empty => Some(Wish::Review),
             Button::Menu if self.hand == Hand::Empty => Some(Wish::Options),
-            Button::Action | Button::Menu => None,
+            Button::Action
+            | Button::Menu
+            | Button::Context
+            | Button::LeftTrigger
+            | Button::RightTrigger => None,
         }
     }
 

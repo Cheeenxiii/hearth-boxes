@@ -20,6 +20,10 @@ Item {
             return ["eye", qsTr("See all about it")];
         case "several":
             return ["selection-plus", qsTr("Take several")];
+        case "rename":
+            return ["textbox", qsTr("Give it a name")];
+        case "name-box":
+            return ["tag", qsTr("Name the box")];
         case "evolve":
             return ["arrow-clockwise", qsTr("Make it evolve"), qsTr("by trade")];
         case "sort":
