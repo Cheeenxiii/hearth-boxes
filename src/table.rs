@@ -77,8 +77,9 @@ impl Table {
         let (orders, given) = mpsc::channel();
         let (games, found) = mpsc::channel();
         let pictures = directories.pictures();
+        let home = keeper.has_a_folder().then(|| directories.home.clone());
         Self {
-            desk: Desk::new(kept.clone(), directories.home.clone()),
+            desk: Desk::new(kept.clone(), home),
             gallery: Gallery::default(),
             hand: Hand::default(),
             buttons: Buttons::default(),

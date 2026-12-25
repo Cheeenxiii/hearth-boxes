@@ -25,6 +25,7 @@ pub use sort::{SHOWN as SORTED_BOXES, SortLine, Sorter};
 
 use crate::family::{Description, Evolution};
 use crate::keeper::{Answer, Failure, Found, Order, Question, Report, Settle};
+use crate::saves::GivenUp;
 use crate::session::{BoxPlace, Place, TwinAt};
 use crate::shelf;
 use crate::shown::{Absent, Shown, ShownCreature, Trip};
@@ -63,7 +64,7 @@ impl Default for Kept {
 pub struct Games {
     pub found: Vec<Found>,
     pub focus: usize,
-    /// Otherwise the folder could not be read, which does not mean that it is empty.
+    /// Otherwise they could not be looked for, which does not mean that there is none.
     pub is_read: bool,
 }
 
@@ -167,7 +168,8 @@ pub enum Over {
     },
     /// What was changed is given up: a game was played in the meantime.
     GivenUp,
-    /// A former change did not reach every save: a game was played before it did.
+    /// A former change was not finished: a game was played before it was, or the console did not
+    /// answer.
     Unfinished,
     Failed(Failure),
 }
@@ -198,6 +200,9 @@ pub struct Desk {
     trying: usize,
     /// How many of the saves that were given up the player knows of.
     told: usize,
+    /// Where the player starts to look for the folder of their saves; `None` when the console lends
+    /// them.
+    home: Option<PathBuf>,
     /// The last one, which its pages still show as they go.
     editor: Option<Editor>,
     /// The last one, whose order is the first that the next one offers.
@@ -228,8 +233,9 @@ pub enum Waiting {
 }
 
 impl Desk {
-    /// Without a folder, the player starts by choosing it, from `home`.
-    pub fn new(kept: Kept, home: PathBuf) -> Self {
+    /// Without a folder, the player starts by choosing it, from `home`. There is no `home` when the
+    /// console lends the saves.
+    pub fn new(kept: Kept, home: Option<PathBuf>) -> Self {
         let mut desk = Self {
             page: Page::Games,
             over: None,
@@ -246,6 +252,7 @@ impl Desk {
             sheet: None,
             trying: 0,
             told: 0,
+            home,
             editor: None,
             sorter: None,
             naming: None,
@@ -254,10 +261,11 @@ impl Desk {
             orders: Vec::new(),
             has_left: false,
         };
-        if desk.kept.folder.is_some() {
-            desk.look();
-        } else {
-            desk.list_folders(home);
+        match desk.home.clone() {
+            Some(home) if desk.kept.folder.is_none() => {
+                desk.list_folders(home);
+            }
+            _ => desk.look(),
         }
         desk
     }
@@ -269,7 +277,7 @@ impl Desk {
             over: Some(Over::Failed(failure)),
             waiting: None,
             orders: Vec::new(),
-            ..Self::new(Kept::default(), PathBuf::from("/"))
+            ..Self::new(Kept::default(), None)
         }
     }
 
@@ -333,9 +341,14 @@ impl Desk {
         self.trying > 0
     }
 
-    /// The saves that a former change did not reach, and that the player was not told of.
-    pub fn given_up(&self) -> &[PathBuf] {
+    /// The saves for which a former change was not finished, and that the player was not told of.
+    pub fn given_up(&self) -> &[GivenUp] {
         self.shown.given_up.get(self.told..).unwrap_or_default()
+    }
+
+    /// Whether the player says in which folder the saves are.
+    pub fn has_a_folder(&self) -> bool {
+        self.home.is_some()
     }
 
     pub fn absent_focus(&self) -> usize {
@@ -374,7 +387,8 @@ impl Desk {
     /// The options of the page.
     pub fn choices(&self) -> Vec<Choice> {
         match self.page {
-            Page::Games => vec![Choice::ChangeFolder, Choice::Settings],
+            Page::Games if self.has_a_folder() => vec![Choice::ChangeFolder, Choice::Settings],
+            Page::Games => vec![Choice::Settings],
             Page::Boxes => {
                 let mut choices = Vec::new();
                 if self.creature_at_hand().is_some() {
@@ -463,7 +477,8 @@ impl Desk {
 
     fn look(&mut self) {
         self.page = Page::Games;
-        if let Some(folder) = self.kept.folder.clone() {
+        let folder = self.kept.folder.clone().filter(|_| self.has_a_folder());
+        if folder.is_some() || !self.has_a_folder() {
             self.games.is_read = false;
             self.give(Order::Look(folder), Waiting::Looking);
         }
@@ -539,12 +554,18 @@ impl Desk {
                     self.over = None;
                     match failure {
                         Failure::Folder if self.page != Page::Folders => self.change_folder(),
-                        Failure::Busy | Failure::Boxes => self.has_left = true,
+                        // Only the next start can tell what became of the changes.
+                        Failure::Busy | Failure::Boxes | Failure::Unanswered => {
+                            self.has_left = true;
+                        }
                         _ if self.page == Page::Nowhere => self.has_left = true,
                         Failure::Folder
                         | Failure::Game
                         | Failure::AlreadyOpen
                         | Failure::Absent
+                        | Failure::NotGiven
+                        | Failure::NoSpace
+                        | Failure::Refused
                         | Failure::Other => {}
                     }
                 }
@@ -702,8 +723,9 @@ impl Desk {
             }
             Button::Confirm => match self.games.found.get(focus) {
                 Some(found) => self.give(Order::Open(found.path.clone()), Waiting::Opening),
-                None if self.games.is_read => self.change_folder(),
-                None => self.look(),
+                None if !self.games.is_read => self.look(),
+                None if self.has_a_folder() => self.change_folder(),
+                None => {}
             },
             Button::Back if self.shown.changes > 0 => {
                 self.over = Some(Over::Leaving { focus: 0 });

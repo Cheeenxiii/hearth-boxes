@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use tracing::warn;
 
-use crate::vault::Digest;
+use crate::saves::Digest;
 
 const SAVES: [&str; 3] = ["sav", "srm", "dsv"];
 /// Those that pictures are read from.

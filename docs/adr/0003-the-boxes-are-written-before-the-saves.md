@@ -1,6 +1,6 @@
 # 0003: The boxes are written before the saves
 
-Status: accepted (2026-12-23)
+Status: accepted (2026-12-23). On the console, [0005](0005-the-console-puts-the-saves-in-place.md) says how the saves are replaced
 
 ## Context
 A move touches up to three files: the boxes of the player and the saves of two games. A crash, a full disk or a card taken out between two of them would lose a creature or make two of it. A player can also put back a former save, in which a creature that left is still there.

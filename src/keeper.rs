@@ -9,17 +9,17 @@ use tracing::{error, info, warn};
 
 use crate::collection::EntryId;
 use crate::family::{self, Book, Bytes, Family, Move, NameRefusal, Request};
+use crate::saves::{self, Refusal};
 use crate::session::{
     self, Blocked, BoxPlace, Edit, Elsewhere, IfEarlier, Place, Session, Stayed, TwinAt,
 };
-use crate::shelf::{self, Shelf};
+use crate::shelf;
 use crate::shown::{Cost, Passage, Shown, Trip};
-use crate::vault;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Order {
-    /// Finds the saves of a folder.
-    Look(PathBuf),
+    /// Finds the saves of a folder, or those that the console lends.
+    Look(Option<PathBuf>),
     /// Shows the boxes of a save.
     Open(PathBuf),
     /// Exchanges slots two by two, in this order and as one change.
@@ -97,7 +97,7 @@ pub enum Answer {
 pub enum Report {
     Found {
         saves: Vec<Found>,
-        /// The games of the folder, for their pictures.
+        /// The files of the games, for their pictures.
         games: Vec<PathBuf>,
         shown: Shown,
     },
@@ -155,14 +155,23 @@ pub enum Failure {
     Busy,
     /// The boxes of the player cannot be read.
     Boxes,
+    /// The player took a game back from the application. The changes are kept.
+    NotGiven,
+    /// The console has no room for the saves. The changes are kept.
+    NoSpace,
+    /// The console refuses the saves. The changes are kept.
+    Refused,
+    /// What became of the changes is only known once the application is open again.
+    Unanswered,
     Other,
 }
 
-/// A save of the folder.
+/// A save that can be shown.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Found {
     pub path: PathBuf,
     pub modified: Option<SystemTime>,
+    /// Its title on the console, or else as the program of the family names it.
     pub game: String,
     pub trainer: String,
     pub played_minutes: u32,
@@ -192,7 +201,7 @@ impl<F: Family> Keeper<F> {
 
     pub fn obey(&mut self, order: Order) -> Report {
         let done = match order {
-            Order::Look(folder) => self.look(&folder),
+            Order::Look(folder) => self.look(folder.as_deref()),
             Order::Open(path) => return self.open(&path),
             Order::Try { from, game } => return self.try_passages(&from, game),
             Order::Move(moves) => self
@@ -243,8 +252,10 @@ impl<F: Family> Keeper<F> {
             Order::Save => self.save(),
         };
         let done = match done {
-            Err(session::Error::Vault(vault::Error::Changed(save))) => {
-                warn!(save = %save.display(), "something else wrote a save");
+            Err(session::Error::Saves(
+                error @ (saves::Error::Changed(_) | saves::Error::Refused(Refusal::Changed)),
+            )) => {
+                warn!(%error, "something else wrote a save");
                 self.session.close_games();
                 Shown::of(&mut self.session).map(Report::GivenUp)
             }
@@ -253,18 +264,24 @@ impl<F: Family> Keeper<F> {
         done.unwrap_or_else(|error| {
             error!(%error, "an order failed");
             Report::Failed(match error {
-                session::Error::Vault(vault::Error::Absent(_)) => Failure::Absent,
+                session::Error::Saves(error) => Failure::of(&error),
                 _ => Failure::Other,
             })
         })
     }
 
-    fn look(&mut self, folder: &Path) -> Result<Report, session::Error> {
-        let shelf = match Shelf::of(folder) {
+    /// Whether the player says in which folder the saves are.
+    pub fn has_a_folder(&self) -> bool {
+        self.session.has_a_folder()
+    }
+
+    fn look(&mut self, folder: Option<&Path>) -> Result<Report, session::Error> {
+        let shelf = match self.session.find(folder) {
             Ok(shelf) => shelf,
             Err(error) => {
-                warn!(%error, "the folder cannot be read");
-                return Ok(Report::Failed(Failure::Folder));
+                warn!(%error, "the saves cannot be found");
+                let failure = folder.map_or(Failure::Other, |_| Failure::Folder);
+                return Ok(Report::Failed(failure));
             }
         };
         let mut saves = Vec::new();
@@ -307,7 +324,10 @@ impl<F: Family> Keeper<F> {
             language: &self.language,
         };
         match self.family.ask(&request) {
-            Ok(answer) => Ok(answer.book.map(|book| Found::of(path, modified, &book))),
+            Ok(answer) => Ok(answer.book.map(|book| {
+                let title = self.session.title(&path);
+                Found::of(path, modified, title, &book)
+            })),
             Err(family::Error::Failed(error)) => {
                 info!(%error, save = %path.display(), "not a save of these games");
                 Ok(None)
@@ -332,6 +352,12 @@ impl<F: Family> Keeper<F> {
                 warn!(%error, "the save does not open");
                 Report::Failed(match error {
                     session::Error::AlreadyOpen => Failure::AlreadyOpen,
+                    session::Error::Saves(saves::Error::File(_, error))
+                        if error.kind() == io::ErrorKind::NotFound
+                            && !self.session.has_a_folder() =>
+                    {
+                        Failure::NotGiven
+                    }
                     _ => Failure::Game,
                 })
             },
@@ -432,14 +458,27 @@ impl<F: Family> Keeper<F> {
     }
 }
 
+impl Failure {
+    fn of(error: &saves::Error) -> Self {
+        match error {
+            saves::Error::Absent(_) => Self::Absent,
+            saves::Error::Refused(Refusal::Access) => Self::NotGiven,
+            saves::Error::Refused(Refusal::NoSpace) => Self::NoSpace,
+            saves::Error::Refused(_) => Self::Refused,
+            saves::Error::Unanswered => Self::Unanswered,
+            saves::Error::Busy | saves::Error::Changed(_) | saves::Error::File(..) => Self::Other,
+        }
+    }
+}
+
 impl Found {
-    fn of(path: PathBuf, modified: Option<SystemTime>, book: &Book) -> Self {
+    fn of(path: PathBuf, modified: Option<SystemTime>, title: Option<String>, book: &Book) -> Self {
         let slots = book.boxes.iter().flat_map(|one| &one.slots);
         let creatures = slots.clone().filter(|slot| slot.is_some()).count();
         Self {
             path,
             modified,
-            game: book.game.clone(),
+            game: title.unwrap_or_else(|| book.game.clone()),
             trainer: book.trainer.clone(),
             played_minutes: book.played_minutes,
             seen: book.seen,

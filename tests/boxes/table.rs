@@ -307,6 +307,31 @@ fn description(creature: &Creature) -> Description {
     }
 }
 
+/// The bytes of a save.
+pub fn save(playthrough: &str, generation: u8, boxes: &[[&str; 4]]) -> serde_json::Result<Vec<u8>> {
+    let slot = |held: &&str| (!held.is_empty()).then(|| (*held).to_owned());
+    serde_json::to_vec(&Save {
+        playthrough: playthrough.to_owned(),
+        generation,
+        intact: true,
+        boxes: boxes
+            .iter()
+            .map(|slots| slots.iter().map(slot).collect())
+            .collect(),
+    })
+}
+
+/// The creatures of a save, by box.
+pub fn held_in(save: &[u8]) -> std::io::Result<Vec<Vec<String>>> {
+    let save: Save = serde_json::from_slice(save)?;
+    let slot = |held: Option<String>| held.unwrap_or_default();
+    Ok(save
+        .boxes
+        .into_iter()
+        .map(|slots| slots.into_iter().map(slot).collect())
+        .collect())
+}
+
 pub struct Table {
     directory: TempDir,
 }
@@ -336,29 +361,13 @@ impl Table {
         generation: u8,
         boxes: &[[&str; 4]],
     ) -> std::io::Result<PathBuf> {
-        let slot = |held: &&str| (!held.is_empty()).then(|| (*held).to_owned());
-        let save = Save {
-            playthrough: playthrough.to_owned(),
-            generation,
-            intact: true,
-            boxes: boxes
-                .iter()
-                .map(|slots| slots.iter().map(slot).collect())
-                .collect(),
-        };
         let path = self.path(playthrough);
-        fs::write(&path, serde_json::to_vec(&save)?)?;
+        fs::write(&path, save(playthrough, generation, boxes)?)?;
         Ok(path)
     }
 
     pub fn held(&self, playthrough: &str) -> std::io::Result<Vec<Vec<String>>> {
-        let save: Save = serde_json::from_slice(&fs::read(self.path(playthrough))?)?;
-        let slot = |held: Option<String>| held.unwrap_or_default();
-        Ok(save
-            .boxes
-            .into_iter()
-            .map(|slots| slots.into_iter().map(slot).collect())
-            .collect())
+        held_in(&fs::read(self.path(playthrough))?)
     }
 
     pub fn session(&self) -> std::result::Result<Session<TestFamily>, session::Error> {

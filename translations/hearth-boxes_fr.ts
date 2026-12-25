@@ -549,6 +549,26 @@
         <translation>Le jeu a été lancé entre-temps</translation>
     </message>
     <message>
+        <source>Your last changes were not saved</source>
+        <translation>Tes derniers changements n’ont pas été enregistrés</translation>
+    </message>
+    <message>
+        <source>Hearth Boxes no longer has this game</source>
+        <translation>Hearth Boxes n’a plus ce jeu</translation>
+    </message>
+    <message>
+        <source>There is no room left on your console</source>
+        <translation>Il n’y a plus de place sur ta console</translation>
+    </message>
+    <message>
+        <source>Your console did not take the changes</source>
+        <translation>Ta console n’a pas pris les changements</translation>
+    </message>
+    <message>
+        <source>Your console did not answer</source>
+        <translation>Ta console n’a pas répondu</translation>
+    </message>
+    <message>
         <source>Something went wrong</source>
         <translation>Quelque chose n’a pas marché</translation>
     </message>
@@ -567,6 +587,35 @@
     <message>
         <source>Its save is not the one that was opened, so nothing was written. Open it again to move your Pokémon.</source>
         <translation>Sa sauvegarde n’est plus celle que tu avais ouverte, donc rien n’a été écrit. Rouvre-la pour déplacer tes Pokémon.</translation>
+    </message>
+    <message>
+        <source>Its save is not the one that was opened, so nothing was written. Close Hearth Boxes and open it again to move your Pokémon.</source>
+        <translation>Sa sauvegarde n’est plus celle que tu avais ouverte, donc rien n’a été écrit. Ferme Hearth Boxes et rouvre-le pour déplacer tes Pokémon.</translation>
+    </message>
+    <message>
+        <source>Hearth Boxes was closed too early. Your boxes and your games are as they were before: you can make these changes again.</source>
+        <translation>Hearth Boxes a été fermé trop tôt. Tes boîtes et tes jeux sont comme avant&#xa0;: tu peux refaire ces changements.</translation>
+    </message>
+    <message>
+        <source>Hearth Boxes was closed too early to know whether your last changes reached %1. No Pokémon is lost: when you open the game, those that did not arrive are in its options, and those that you also have elsewhere are marked.</source>
+        <extracomment>%1 is the names of games.</extracomment>
+        <translation>Hearth Boxes a été fermé trop tôt pour savoir si tes derniers changements ont atteint %1. Aucun Pokémon n’est perdu&#xa0;: quand tu ouvres le jeu, ceux qui ne sont pas arrivés sont dans ses options, et ceux que tu as aussi ailleurs sont signalés.</translation>
+    </message>
+    <message>
+        <source>Undo what you moved in it and save again. Or give it back in the options of Hearth Boxes on your console, then open Hearth Boxes again.</source>
+        <translation>Annule ce que tu y as déplacé et enregistre à nouveau. Ou redonne-le dans les options de Hearth Boxes sur ta console, puis rouvre Hearth Boxes.</translation>
+    </message>
+    <message>
+        <source>Nothing was written. Free some space and save again: your changes are still here.</source>
+        <translation>Rien n’a été écrit. Libère de la place et enregistre à nouveau&#xa0;: tes changements sont toujours là.</translation>
+    </message>
+    <message>
+        <source>Nothing was written. Save again: your changes are still here.</source>
+        <translation>Rien n’a été écrit. Enregistre à nouveau&#xa0;: tes changements sont toujours là.</translation>
+    </message>
+    <message>
+        <source>Open Hearth Boxes again to see whether your changes were saved. No Pokémon is lost.</source>
+        <translation>Rouvre Hearth Boxes pour voir si tes changements ont été enregistrés. Aucun Pokémon n’est perdu.</translation>
     </message>
     <message>
         <source>Nothing was written. No Pokémon is lost.</source>
@@ -656,9 +705,21 @@
         <translation>Ouvrir</translation>
     </message>
     <message>
+        <source>No game with Pokémon yet</source>
+        <translation>Pas encore de jeu avec des Pokémon</translation>
+    </message>
+    <message>
+        <source>Your games could not be read</source>
+        <translation>Tes jeux n’ont pas pu être lus</translation>
+    </message>
+    <message>
         <source>No save in the folder %1</source>
         <extracomment>%1 is a folder.</extracomment>
         <translation>Aucune sauvegarde dans le dossier %1</translation>
+    </message>
+    <message>
+        <source>Choose your games in the options of Hearth Boxes on your console, among those that you have already saved in. They are here the next time you open it.</source>
+        <translation>Choisis tes jeux dans les options de Hearth Boxes sur ta console, parmi ceux où tu as déjà sauvegardé. Ils seront là à la prochaine ouverture.</translation>
     </message>
     <message>
         <source>The files that your games save to are looked for there and in the folders inside it.</source>

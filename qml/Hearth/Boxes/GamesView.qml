@@ -4,7 +4,7 @@ import QtQuick
 import Hearth.Design
 import Hearth.Boxes
 
-// The saves of the folder, and what the one with the focus holds.
+// The saves of the folder, or of the games that the console lends, and what the one with the focus holds.
 Screen {
     id: root
 
@@ -17,7 +17,9 @@ Screen {
             return "";
         if (!none)
             return qsTr("Open");
-        return view.isRead ? qsTr("Change folder") : qsTr("Try again");
+        if (!view.isRead)
+            return qsTr("Try again");
+        return view.lent ? "" : qsTr("Change folder");
     }
 
     readonly property bool none: found.length === 0 && !looking
@@ -53,6 +55,8 @@ Screen {
             metrics: root.metrics
             textStyle: UiText.Title
             text: {
+                if (root.view.lent)
+                    return root.view.isRead ? qsTr("No game with Pokémon yet") : qsTr("Your games could not be read");
                 if (!root.view.isRead)
                     //: %1 is a folder.
                     return qsTr("The folder %1 could not be read").arg(root.view.folder);
@@ -68,7 +72,11 @@ Screen {
             wrapMode: Text.Wrap
             metrics: root.metrics
             color: Tokens.textSecondary
-            text: qsTr("The files that your games save to are looked for there and in the folders inside it.")
+            text: {
+                if (root.view.lent)
+                    return qsTr("Choose your games in the options of Hearth Boxes on your console, among those that you have already saved in. They are here the next time you open it.");
+                return qsTr("The files that your games save to are looked for there and in the folders inside it.");
+            }
         }
     }
 

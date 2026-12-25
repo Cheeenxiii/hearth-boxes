@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::{iter, mem};
+use std::{io, iter, mem};
 
 use thiserror::Error;
 
@@ -11,16 +11,17 @@ use crate::family::{
     self, Answer, Book, BookSlot, BoxContent, Bytes, Creature, Departure, Description, Family,
     Move, NameRefusal, Refusal, Request, Stay, Trait,
 };
+use crate::saves::{self, Change, Digest, GivenUp, Saves};
+use crate::shelf::Shelf;
 use crate::sorting::plain;
-use crate::vault::{self, Change, Digest, Vault};
 
-/// The name of the file with the boxes of the player, for [`Vault::open`].
+/// The name of the file with the boxes of the player.
 pub const COLLECTION: &str = "collection.json";
 
 #[derive(Debug, Error)]
 pub enum Error {
     #[error(transparent)]
-    Vault(#[from] vault::Error),
+    Saves(#[from] saves::Error),
     #[error(transparent)]
     Collection(#[from] collection::Error),
     #[error(transparent)]
@@ -86,6 +87,8 @@ pub struct Place {
 #[derive(Debug)]
 pub struct Game {
     pub path: PathBuf,
+    /// What the console calls it.
+    pub title: Option<String>,
     /// Without its boxes.
     pub book: Book,
     pub boxes: Vec<GameBox>,
@@ -288,7 +291,7 @@ enum Filling {
 
 pub struct Session<F> {
     family: F,
-    vault: Vault,
+    saves: Box<dyn Saves>,
     language: String,
     collection: Collection,
     games: Vec<Game>,
@@ -300,15 +303,19 @@ pub struct Session<F> {
 
 impl<F: Family> Session<F> {
     /// Opens the boxes of the player. `language` is that of the names of creatures.
-    pub fn open(family: F, vault: Vault, language: impl Into<String>) -> Result<Self, Error> {
-        let collection = vault
+    pub fn open(
+        family: F,
+        saves: impl Saves + 'static,
+        language: impl Into<String>,
+    ) -> Result<Self, Error> {
+        let collection = saves
             .content()
             .map(Collection::read)
             .transpose()?
             .unwrap_or_default();
         Ok(Self {
             family,
-            vault,
+            saves: Box::new(saves),
             language: language.into(),
             written: collection.at_home().collect(),
             collection,
@@ -318,10 +325,26 @@ impl<F: Family> Session<F> {
         })
     }
 
-    /// The saves that a former change did not reach, for the player to know: the creatures that had
-    /// to arrive there are missing, and those that had to leave are twins.
-    pub fn given_up(&self) -> &[PathBuf] {
-        self.vault.given_up()
+    /// The saves for which a former change was not finished, for the player to know. If one does not
+    /// have the change, the creatures that had to arrive there are missing, and those that had to
+    /// leave are twins.
+    pub fn given_up(&self) -> Vec<GivenUp> {
+        self.saves.given_up()
+    }
+
+    /// Whether the player says in which folder the saves are.
+    pub fn has_a_folder(&self) -> bool {
+        self.saves.are_in_a_folder()
+    }
+
+    /// The saves that can be shown, in this folder if they are in one.
+    pub fn find(&self, folder: Option<&Path>) -> io::Result<Shelf> {
+        self.saves.find(folder)
+    }
+
+    /// What the console calls the game of a save.
+    pub fn title(&self, save: &Path) -> Option<String> {
+        self.saves.title(save)
     }
 
     pub fn collection(&self) -> &Collection {
@@ -336,8 +359,8 @@ impl<F: Family> Session<F> {
     pub fn open_game(&mut self, path: &Path) -> Result<usize, Error> {
         let path = path
             .canonicalize()
-            .map_err(|error| vault::Error::File(path.to_owned(), error))?;
-        let bytes = Bytes(self.vault.read(&path)?);
+            .map_err(|error| saves::Error::File(path.to_owned(), error))?;
+        let bytes = Bytes(self.saves.read(&path)?);
         let request = Request::Open {
             save: &bytes,
             language: &self.language,
@@ -359,6 +382,7 @@ impl<F: Family> Session<F> {
             .collect();
         recognise(&self.collection, &book.playthrough, &mut boxes);
         self.games.push(Game {
+            title: self.saves.title(&path),
             path,
             book,
             written: boxes.clone(),
@@ -1142,24 +1166,28 @@ impl<F: Family> Session<F> {
     pub fn save(&mut self) -> Result<Vec<PathBuf>, Error> {
         let content = self.collection.write()?;
         // If the game was played since, it may have again what it did not have.
-        for journey in self.steps.iter().flat_map(|step| &step.journeys) {
-            if let Journey::Recalled { game, .. } = journey {
-                let game = &self.games[*game];
-                self.vault.check(&game.path, &Digest::of(&game.bytes.0))?;
-            }
-        }
+        let recalled: BTreeSet<_> = self
+            .journeys()
+            .filter_map(|journey| match journey {
+                Journey::Recalled { game, .. } => Some(*game),
+                _ => None,
+            })
+            .collect();
         let mut changes = Vec::new();
         let mut saves = Vec::new();
         for (index, game) in self.games.iter().enumerate() {
             let boxes = game.changed_boxes();
-            if boxes.is_empty() {
+            let save = if !boxes.is_empty() {
+                let answer = self.family.ask(&Request::Write {
+                    save: &game.bytes,
+                    boxes,
+                })?;
+                expect(answer.save, "save")?
+            } else if recalled.contains(&index) {
+                game.bytes.clone()
+            } else {
                 continue;
-            }
-            let answer = self.family.ask(&Request::Write {
-                save: &game.bytes,
-                boxes,
-            })?;
-            let save = expect(answer.save, "save")?;
+            };
             changes.push(Change {
                 path: game.path.clone(),
                 before: Digest::of(&game.bytes.0),
@@ -1167,10 +1195,10 @@ impl<F: Family> Session<F> {
             });
             saves.push((index, save));
         }
-        let waiting = if changes.is_empty() && self.vault.content() == Some(&content) {
+        let waiting = if changes.is_empty() && self.saves.content() == Some(&content) {
             Vec::new()
         } else {
-            self.vault.write(content, &changes)?
+            self.saves.write(content, &changes)?
         };
         for (index, save) in saves {
             let game = &mut self.games[index];

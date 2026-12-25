@@ -14,6 +14,7 @@ use crate::desk::{
 use crate::family::{Description, NameRefusal, Point, Refusal};
 use crate::gallery::Gallery;
 use crate::keeper::{Answer, Failure, Found, Question};
+use crate::saves::Outcome;
 use crate::session::{Blocked, BoxPlace, Place, TwinAt};
 use crate::shelf;
 use crate::shown::{Destination, Passage, ShownBox, ShownGame, ShownSlot, Trip, Truth};
@@ -42,8 +43,9 @@ impl View<'_> {
             .number("focus", folders.focus)
     }
 
-    /// The saves as `found`, the `focus`, the `folder` where they are, and how many creatures the
-    /// player has, `count`, and changes that are not saved, `changes`.
+    /// The saves as `found`, the `focus`, whether they were looked for, `isRead`, the `folder` where
+    /// they are, or whether the console lends them, `lent`, and how many creatures the player has,
+    /// `count`, and changes that are not saved, `changes`.
     pub fn games(&self) -> Described {
         let games = self.desk.games();
         let shown = self.desk.shown();
@@ -53,8 +55,10 @@ impl View<'_> {
             .folder
             .as_ref()
             .map(|it| shelf::name_of(it));
+        let has_files = self.desk.has_a_folder();
         Described::default()
-            .list("found", games.found.iter().map(found))
+            .list("found", games.found.iter().map(|one| found(one, has_files)))
+            .with("lent", &!has_files)
             .number("focus", games.focus)
             .with("isRead", &games.is_read)
             .text("folder", &folder.unwrap_or_default())
@@ -689,14 +693,17 @@ fn address(file: &Path) -> String {
     QUrl::from_local_file(&file.as_ref().into()).to_string()
 }
 
-fn found(found: &Found) -> Described {
+/// `has_files` when the player knows the save as a file, and not as what a game keeps.
+fn found(found: &Found, has_files: bool) -> Described {
     let modified = found
         .modified
+        .filter(|_| has_files)
         .and_then(|it| it.duration_since(UNIX_EPOCH).ok());
+    let file = found.file_name();
     let described = Described::default()
         .text("game", &found.game)
         .text("trainer", &found.trainer)
-        .text("file", &found.file_name())
+        .text("file", if has_files { &file } else { "" })
         .with("minutes", &found.played_minutes)
         .with("seen", &found.seen)
         .number("creatures", found.creatures)
@@ -785,11 +792,19 @@ fn reason(blocked: Blocked) -> &'static str {
     }
 }
 
-pub fn failure(over: Option<Over>) -> &'static str {
-    let failure = match over {
+/// The names that `FailureDialog.qml` puts into words.
+pub fn failure(desk: &Desk) -> &'static str {
+    let failure = match desk.over() {
         Some(Over::Failed(failure)) => failure,
-        Some(Over::GivenUp) => return "changed",
-        Some(Over::Unfinished) => return "unfinished",
+        Some(Over::GivenUp) if desk.has_a_folder() => return "changed",
+        Some(Over::GivenUp) => return "played",
+        Some(Over::Unfinished) => {
+            return match desk.given_up().first().map(|one| one.outcome) {
+                Some(Outcome::TakenBack) => "taken-back",
+                Some(Outcome::Unknown) => "unknown",
+                Some(Outcome::NotReached) | None => "unfinished",
+            };
+        }
         Some(Over::Options { .. } | Over::Leaving { .. } | Over::Confirming { .. }) | None => {
             return "";
         }
@@ -801,6 +816,10 @@ pub fn failure(over: Option<Over>) -> &'static str {
         Failure::Absent => "absent",
         Failure::Busy => "busy",
         Failure::Boxes => "boxes",
+        Failure::NotGiven => "not-given",
+        Failure::NoSpace => "no-space",
+        Failure::Refused => "refused",
+        Failure::Unanswered => "unanswered",
         Failure::Other => "other",
     }
 }

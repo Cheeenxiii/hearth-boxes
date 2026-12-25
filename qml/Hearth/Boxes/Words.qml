@@ -20,7 +20,8 @@ QtObject {
         return qsTr("%n Pokémon in your boxes", "", count);
     }
 
-    // A save does not always tell which one of two games wrote it.
+    // A save does not always tell which one of two games wrote it. The console gives a title, which
+    // is already in words.
     function game(name: string): string {
         switch (name) {
         case "red-blue":
@@ -50,7 +51,7 @@ QtObject {
         case "colosseum-xd":
             return qsTr("Colosseum or XD");
         default:
-            return "";
+            return name;
         }
     }
 

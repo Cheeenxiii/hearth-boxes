@@ -2,7 +2,7 @@ import QtQuick
 import Hearth.Design
 import Hearth.Boxes
 
-// Something could not be done, and nothing was lost.
+// Something could not be done, and nothing was lost. `src/bridge/view.rs` names what.
 DialogLayer {
     id: root
 
@@ -45,9 +45,21 @@ DialogLayer {
             case "boxes":
                 return qsTr("Your boxes can't be read");
             case "changed":
+            case "played":
                 return qsTr("The game was played in the meantime");
             case "unfinished":
+            case "unknown":
                 return qsTr("A former change could not be finished");
+            case "taken-back":
+                return qsTr("Your last changes were not saved");
+            case "not-given":
+                return qsTr("Hearth Boxes no longer has this game");
+            case "no-space":
+                return qsTr("There is no room left on your console");
+            case "refused":
+                return qsTr("Your console did not take the changes");
+            case "unanswered":
+                return qsTr("Your console did not answer");
             default:
                 return qsTr("Something went wrong");
             }
@@ -75,6 +87,21 @@ DialogLayer {
                 return qsTr("The file that keeps them could not be opened. Nothing was changed.");
             case "changed":
                 return qsTr("Its save is not the one that was opened, so nothing was written. Open it again to move your Pokémon.");
+            case "played":
+                return qsTr("Its save is not the one that was opened, so nothing was written. Close Hearth Boxes and open it again to move your Pokémon.");
+            case "taken-back":
+                return qsTr("Hearth Boxes was closed too early. Your boxes and your games are as they were before: you can make these changes again.");
+            case "unknown":
+                //: %1 is the names of games.
+                return qsTr("Hearth Boxes was closed too early to know whether your last changes reached %1. No Pokémon is lost: when you open the game, those that did not arrive are in its options, and those that you also have elsewhere are marked.").arg(root.saves);
+            case "not-given":
+                return qsTr("Undo what you moved in it and save again. Or give it back in the options of Hearth Boxes on your console, then open Hearth Boxes again.");
+            case "no-space":
+                return qsTr("Nothing was written. Free some space and save again: your changes are still here.");
+            case "refused":
+                return qsTr("Nothing was written. Save again: your changes are still here.");
+            case "unanswered":
+                return qsTr("Open Hearth Boxes again to see whether your changes were saved. No Pokémon is lost.");
             case "unfinished":
                 //: %1 is the names of files.
                 return qsTr("Your last changes did not reach %1. No Pokémon is lost: when you open the game, those that did not arrive are in its options, and those that you also have elsewhere are marked.").arg(root.saves);

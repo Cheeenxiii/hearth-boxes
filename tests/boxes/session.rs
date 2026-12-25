@@ -6,11 +6,11 @@ use std::path::{Path, PathBuf};
 
 use hearth_boxes::collection::EntryId;
 use hearth_boxes::family::{NameRefusal, Refusal, Trait};
+use hearth_boxes::saves;
 use hearth_boxes::session::{
     self, ArrivedAt, Blocked, BoxPlace, Edit, IfEarlier, Journey, Place, Session, Slot, Stayed,
 };
 use hearth_boxes::shown::{Destination, Shown};
-use hearth_boxes::vault;
 
 use crate::table::{Save, Table, TestFamily, text};
 
@@ -291,7 +291,7 @@ fn a_save_that_the_game_wrote_meanwhile_is_not_replaced() -> Result {
     table.put("third", 3, &[["ana:5", "", "", ""]])?;
     assert!(matches!(
         session.save(),
-        Err(session::Error::Vault(vault::Error::Changed(_)))
+        Err(session::Error::Saves(saves::Error::Changed(_)))
     ));
     assert_eq!(table.held("third")?, [["ana:5", "", "", ""]]);
     assert!(!table.state().join("collection.json").exists());
@@ -312,7 +312,7 @@ fn a_playthrough_is_open_once() -> Result {
     ));
     assert!(matches!(
         session.open_game(Path::new("/none")),
-        Err(session::Error::Vault(vault::Error::File(..)))
+        Err(session::Error::Saves(saves::Error::File(..)))
     ));
     Ok(())
 }
@@ -848,7 +848,7 @@ fn a_save_that_is_not_there_keeps_the_changes() -> Result {
     fs::rename(&third, &away)?;
     assert!(matches!(
         session.save(),
-        Err(session::Error::Vault(vault::Error::Absent(_)))
+        Err(session::Error::Saves(saves::Error::Absent(_)))
     ));
     assert_eq!(session.changes(), 1);
     fs::rename(&away, &third)?;
@@ -1335,7 +1335,7 @@ fn a_creature_stays_if_its_save_was_played_since_it_was_released() -> Result {
     table.put("third", 3, &[["ana:2", "", "", ""]])?;
     assert!(matches!(
         session.save(),
-        Err(session::Error::Vault(vault::Error::Changed(_)))
+        Err(session::Error::Saves(saves::Error::Changed(_)))
     ));
     assert_eq!(table.held("third")?, [["ana:2", "", "", ""]]);
     Ok(())

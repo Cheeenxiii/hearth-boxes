@@ -1,10 +1,10 @@
 //! What the screens show of a session, copied so that they never wait for it.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
 
 use crate::collection::EntryId;
 use crate::family::{Departure, Description, Family, Verdict};
+use crate::saves::GivenUp;
 use crate::session::{ArrivedAt, Blocked, BoxPlace, Error, Journey, Place, Session, Slot, TwinAt};
 
 #[derive(Clone, Debug, Default)]
@@ -18,8 +18,8 @@ pub struct Shown {
     pub changes: usize,
     /// Those that they take elsewhere or make another.
     pub trips: Vec<Trip>,
-    /// The saves that a former change did not reach.
-    pub given_up: Vec<PathBuf>,
+    /// The saves for which a former change was not finished.
+    pub given_up: Vec<GivenUp>,
 }
 
 #[derive(Clone, Debug)]
@@ -73,7 +73,7 @@ impl ShownCreature {
 
 #[derive(Clone, Debug)]
 pub struct ShownGame {
-    /// As the program of the family names it.
+    /// Its title on the console, or else as the program of the family names it.
     pub game: String,
     pub boxes: Vec<ShownBox>,
     /// The creatures that it was lent and that are not in its boxes. The player may have them along.
@@ -188,7 +188,7 @@ impl Shown {
             count: session.collection().at_home().count(),
             changes: session.changes(),
             trips,
-            given_up: session.given_up().to_vec(),
+            given_up: session.given_up(),
         })
     }
 
@@ -274,7 +274,7 @@ impl ShownGame {
                 .collect(),
         });
         Ok(Self {
-            game: game.book.game.clone(),
+            game: game.title.as_ref().unwrap_or(&game.book.game).clone(),
             boxes: boxes.collect(),
             absent,
             is_damaged: !game.book.intact,

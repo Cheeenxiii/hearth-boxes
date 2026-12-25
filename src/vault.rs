@@ -1,70 +1,29 @@
-//! Keeps a file of the application, and writes it together with files of others.
+//! Keeps the boxes of the player with the saves of a folder, and writes them together.
 //!
 //! The new files are first written next to those that they replace. The file of the application then
 //! takes its place, with the list of those that wait: this decides the change. What a crash or a card
 //! taken out leaves waiting is finished later, except on a file that changed since.
 
 use std::collections::BTreeSet;
-use std::fs::{self, File, OpenOptions, Permissions, TryLockError};
-use std::io::{self, Write};
+use std::fs::{self, File};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
-use sha2::{Digest as _, Sha256};
-use thiserror::Error;
 use tracing::warn;
 
-const LOCK: &str = "lock";
+use crate::own::{OwnFile, at, create, digest, or_warn, remove, replace_json, sync_directory};
+use crate::saves::{Change, Digest, Error, GivenUp, Outcome, Saves};
+use crate::shelf::{self, Shelf};
+
 const BACKUPS: &str = "backups";
 /// Where each file of a backup comes from.
 const ORIGINS: &str = "origins.json";
 /// How many changes can be taken back by hand.
 const KEPT_BACKUPS: usize = 30;
 const STAGED: &str = ".hearth-boxes";
-
-/// Nothing is written when one of these comes back from [`Vault::write`].
-#[derive(Debug, Error)]
-pub enum Error {
-    #[error("the application is already open")]
-    Busy,
-    #[error("{0} changed since it was read")]
-    Changed(PathBuf),
-    #[error("{0} is not there any more")]
-    Absent(PathBuf),
-    #[error("{0}")]
-    File(PathBuf, #[source] io::Error),
-}
-
-/// What tells a content from another one.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct Digest(String);
-
-impl Digest {
-    pub fn of(content: &[u8]) -> Self {
-        Self(
-            Sha256::digest(content)
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect(),
-        )
-    }
-
-    /// In hexadecimal.
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-/// A file to replace.
-#[derive(Debug)]
-pub struct Change {
-    pub path: PathBuf,
-    /// What the file held when it was read.
-    pub before: Digest,
-    pub content: Vec<u8>,
-}
 
 /// A replacement that is decided.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,58 +50,105 @@ struct Kept {
 
 pub struct Vault {
     root: PathBuf,
-    file: PathBuf,
+    own: OwnFile,
     kept: Option<Kept>,
     given_up: Vec<PathBuf>,
-    /// Held as long as the vault is open.
-    _lock: File,
 }
 
 impl Vault {
     /// Opens the file of this name in a directory of the application, and finishes what was decided.
     pub fn open(root: impl Into<PathBuf>, name: &str) -> Result<Self, Error> {
         let root = root.into();
-        fs::create_dir_all(&root).map_err(at(&root))?;
-        let path = root.join(LOCK);
-        let lock = File::create(&path).map_err(at(&path))?;
-        match lock.try_lock() {
-            Ok(()) => {}
-            Err(TryLockError::WouldBlock) => return Err(Error::Busy),
-            Err(TryLockError::Error(error)) => return Err(Error::File(path, error)),
-        }
-        let file = root.join(name);
-        let kept = match read(&file).map_err(at(&file))? {
-            Some(content) => Some(
-                serde_json::from_slice(&content)
-                    .map_err(|error| Error::File(file.clone(), error.into()))?,
-            ),
-            None => None,
-        };
+        let own = OwnFile::open(&root, name)?;
         let mut vault = Self {
+            kept: own.read()?,
             root,
-            file,
-            kept,
+            own,
             given_up: Vec::new(),
-            _lock: lock,
         };
         vault.finish();
         Ok(vault)
     }
 
-    /// The file of the application, in JSON; `None` before the first one.
-    pub fn content(&self) -> Option<&str> {
+    /// Finishes what is decided and within reach.
+    fn finish(&mut self) {
+        let Some(kept) = &mut self.kept else { return };
+        let count = kept.pending.len();
+        kept.pending.retain(|pending| match pending.finish() {
+            Ok(Progress::Done) => false,
+            Ok(Progress::Waits) => true,
+            Ok(Progress::GivenUp) => {
+                warn!(path = %pending.path.display(), "something else wrote this save: its change is given up");
+                self.given_up.push(pending.path.clone());
+                false
+            }
+            Err(error) => {
+                warn!(path = %pending.path.display(), %error, "a change has to wait");
+                true
+            }
+        });
+        if kept.pending.len() != count {
+            self.rewrite();
+        }
+    }
+
+    /// Notes what is done. Without it, the same is found done the next time.
+    fn rewrite(&self) {
+        if let Some(kept) = &self.kept
+            && let Err(error) = self.own.replace(kept)
+        {
+            warn!(%error, "what is done is not noted");
+        }
+    }
+
+    /// Copies the files that will be replaced.
+    fn back_up(&self, changes: &[&Change]) -> Result<PathBuf, Error> {
+        let backups = self.root.join(BACKUPS);
+        fs::create_dir_all(&backups).map_err(at(&backups))?;
+        let last = numbered(&backups)
+            .map_err(at(&backups))?
+            .last()
+            .map_or(0, |(number, _)| *number);
+        let time = Timestamp::now().strftime("%Y-%m-%dT%H-%M-%SZ");
+        let backup = backups.join(format!("{:08}-{time}", last + 1));
+        let copied = copy_all(
+            &backup,
+            self.kept.is_some().then_some(self.own.path.as_path()),
+            changes,
+        );
+        copied.inspect_err(|_| or_warn(&backup, fs::remove_dir_all(&backup)))?;
+        Ok(backup)
+    }
+}
+
+impl Saves for Vault {
+    fn are_in_a_folder(&self) -> bool {
+        true
+    }
+
+    fn find(&self, folder: Option<&Path>) -> io::Result<Shelf> {
+        folder.map_or_else(|| Ok(Shelf::default()), Shelf::of)
+    }
+
+    fn title(&self, _: &Path) -> Option<String> {
+        None
+    }
+
+    fn content(&self) -> Option<&str> {
         self.kept.as_ref().map(|kept| kept.content.get())
     }
 
-    /// The files that a decided change will not reach: they were written since, or what had to take
-    /// their place is gone.
-    pub fn given_up(&self) -> &[PathBuf] {
-        &self.given_up
+    /// Those that were written since the change was decided, or whose new file is gone.
+    fn given_up(&self) -> Vec<GivenUp> {
+        let given_up = self.given_up.iter().map(|path| GivenUp {
+            name: shelf::name_of(path),
+            outcome: Outcome::NotReached,
+        });
+        given_up.collect()
     }
 
-    /// Reads a file that [`Self::write`] can then replace. If its change waits next to it, even under
-    /// a new path, the change is finished first.
-    pub fn read(&mut self, path: &Path) -> Result<Vec<u8>, Error> {
+    /// If a change waits next to the save, even under a new path, it is finished first.
+    fn read(&mut self, path: &Path) -> Result<Vec<u8>, Error> {
         self.finish();
         let content = fs::read(path).map_err(at(path))?;
         let before = Digest::of(&content);
@@ -172,21 +178,16 @@ impl Vault {
         fs::read(path).map_err(at(path))
     }
 
-    /// Whether a file is still as it was read, once what is decided for it is done.
-    pub fn check(&mut self, path: &Path, before: &Digest) -> Result<(), Error> {
-        self.finish();
-        is_unchanged(path, before)
-    }
-
-    /// Replaces the file of the application and these others. Returns those that are out of reach:
-    /// their change is decided and waits for them.
-    pub fn write(&mut self, content: String, changes: &[Change]) -> Result<Vec<PathBuf>, Error> {
+    fn write(&mut self, content: String, changes: &[Change]) -> Result<Vec<PathBuf>, Error> {
         self.finish();
         for change in changes {
             is_unchanged(&change.path, &change.before)?;
         }
-        let content = RawValue::from_string(content)
-            .map_err(|error| Error::File(self.file.clone(), error.into()))?;
+        let changes: Vec<_> = changes
+            .iter()
+            .filter(|change| !change.changes_nothing())
+            .collect();
+        let content = self.own.part(content)?;
         let mut pending = self
             .kept
             .as_ref()
@@ -198,7 +199,7 @@ impl Vault {
             before: change.before.clone(),
             after: Digest::of(&change.content),
         }));
-        let backup = self.back_up(changes)?;
+        let backup = self.back_up(&changes)?;
         let kept = Kept { pending, content };
         let staged =
             changes
@@ -208,9 +209,7 @@ impl Vault {
                     forget_undecided(&change.path, &kept.pending);
                     pending.stage(&change.content).map_err(at(&change.path))
                 });
-        if let Err(error) =
-            staged.and_then(|()| replace_json(&self.file, &kept).map_err(at(&self.file)))
-        {
+        if let Err(error) = staged.and_then(|()| self.own.replace(&kept)) {
             for pending in &kept.pending[waiting..] {
                 or_warn(&pending.staged(), remove(&pending.staged()));
             }
@@ -232,54 +231,6 @@ impl Vault {
             .filter(|pending| still.contains(pending));
         Ok(waits.map(|pending| pending.path).collect())
     }
-
-    /// Finishes what is decided and within reach.
-    fn finish(&mut self) {
-        let Some(kept) = &mut self.kept else { return };
-        let count = kept.pending.len();
-        kept.pending.retain(|pending| match pending.finish() {
-            Ok(Progress::Done) => false,
-            Ok(Progress::Waits) => true,
-            Ok(Progress::GivenUp) => {
-                warn!(path = %pending.path.display(), "something else wrote this save: its change is given up");
-                self.given_up.push(pending.path.clone());
-                false
-            }
-            Err(error) => {
-                warn!(path = %pending.path.display(), %error, "a change has to wait");
-                true
-            }
-        });
-        if kept.pending.len() != count {
-            self.rewrite();
-        }
-    }
-
-    /// Notes what is done. Without it, the same is found done the next time.
-    fn rewrite(&self) {
-        if let Some(kept) = &self.kept {
-            or_warn(&self.file, replace_json(&self.file, kept));
-        }
-    }
-
-    /// Copies the files that will be replaced.
-    fn back_up(&self, changes: &[Change]) -> Result<PathBuf, Error> {
-        let backups = self.root.join(BACKUPS);
-        fs::create_dir_all(&backups).map_err(at(&backups))?;
-        let last = numbered(&backups)
-            .map_err(at(&backups))?
-            .last()
-            .map_or(0, |(number, _)| *number);
-        let time = Timestamp::now().strftime("%Y-%m-%dT%H-%M-%SZ");
-        let backup = backups.join(format!("{:08}-{time}", last + 1));
-        let copied = copy_all(
-            &backup,
-            self.kept.is_some().then_some(self.file.as_path()),
-            changes,
-        );
-        copied.inspect_err(|_| or_warn(&backup, fs::remove_dir_all(&backup)))?;
-        Ok(backup)
-    }
 }
 
 impl Pending {
@@ -288,7 +239,7 @@ impl Pending {
         let name = format!(
             "{}{}{STAGED}",
             staged_prefix(&self.path),
-            &self.after.0[..16]
+            &self.after.as_str()[..16]
         );
         self.path.with_file_name(name)
     }
@@ -337,38 +288,8 @@ fn is_unchanged(path: &Path, before: &Digest) -> Result<(), Error> {
     }
 }
 
-fn at(path: &Path) -> impl FnOnce(io::Error) -> Error {
-    let path = path.to_owned();
-    |error| Error::File(path, error)
-}
-
-fn or_warn(path: &Path, result: io::Result<()>) {
-    if let Err(error) = result {
-        warn!(path = %path.display(), %error, "a file is not up to date");
-    }
-}
-
-fn read(path: &Path) -> io::Result<Option<Vec<u8>>> {
-    match fs::read(path) {
-        Ok(content) => Ok(Some(content)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
-    }
-}
-
-fn digest(path: &Path) -> io::Result<Option<Digest>> {
-    Ok(read(path)?.as_deref().map(Digest::of))
-}
-
-fn name_of(path: &Path) -> String {
-    path.file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned()
-}
-
 fn staged_prefix(path: &Path) -> String {
-    format!(".{}.", name_of(path))
+    format!(".{}.", shelf::name_of(path))
 }
 
 /// Removes what a crash left next to a file before anything was decided.
@@ -379,7 +300,7 @@ fn forget_undecided(path: &Path, decided: &[Pending]) {
         return;
     };
     for found in entries.flatten().map(|entry| entry.path()) {
-        let name = name_of(&found);
+        let name = shelf::name_of(&found);
         let digest = name
             .strip_prefix(&prefix)
             .and_then(|name| name.strip_suffix(STAGED));
@@ -389,39 +310,7 @@ fn forget_undecided(path: &Path, decided: &[Pending]) {
     }
 }
 
-/// Writes a new file, instead of the one that would be there.
-fn create(path: &Path, content: &[u8], permissions: Option<Permissions>) -> io::Result<()> {
-    remove(path)?;
-    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
-    file.write_all(content)?;
-    if let Some(permissions) = permissions {
-        file.set_permissions(permissions)?;
-    }
-    file.sync_all()
-}
-
-/// Replaces a file at once, so that it is never half written. Once this succeeds, the new one is there.
-fn replace_json(path: &Path, content: &impl Serialize) -> io::Result<()> {
-    let staged = path.with_file_name(format!("{}new", staged_prefix(path)));
-    create(&staged, &serde_json::to_vec(content)?, None)?;
-    fs::rename(&staged, path)?;
-    or_warn(path, sync_directory(path));
-    Ok(())
-}
-
-fn remove(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
-}
-
-/// A new name in a directory only lasts once the directory itself is on the disk.
-fn sync_directory(path: &Path) -> io::Result<()> {
-    File::open(path.parent().unwrap_or(Path::new(".")))?.sync_all()
-}
-
-fn copy_all(backup: &Path, own: Option<&Path>, changes: &[Change]) -> Result<(), Error> {
+fn copy_all(backup: &Path, own: Option<&Path>, changes: &[&Change]) -> Result<(), Error> {
     fs::create_dir(backup).map_err(at(backup))?;
     let mut origins = Vec::new();
     for (index, path) in own
@@ -429,7 +318,7 @@ fn copy_all(backup: &Path, own: Option<&Path>, changes: &[Change]) -> Result<(),
         .chain(changes.iter().map(|change| &*change.path))
         .enumerate()
     {
-        let name = format!("{index}-{}", name_of(path));
+        let name = format!("{index}-{}", shelf::name_of(path));
         let copy = backup.join(&name);
         fs::copy(path, &copy)
             .and_then(|_| File::open(&copy)?.sync_all())
@@ -445,7 +334,7 @@ fn numbered(backups: &Path) -> io::Result<Vec<(u64, PathBuf)>> {
     let mut all = Vec::new();
     for entry in fs::read_dir(backups)? {
         let path = entry?.path();
-        let number = name_of(&path)
+        let number = shelf::name_of(&path)
             .split_once('-')
             .and_then(|(number, _)| number.parse().ok());
         if let Some(number) = number
@@ -467,6 +356,7 @@ fn forget_old(backups: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::Permissions;
     use std::os::unix::fs::PermissionsExt;
 
     use tempfile::TempDir;
@@ -546,7 +436,7 @@ mod tests {
             let names = fs::read_dir(self.directory.path())?;
             Ok(names
                 .flatten()
-                .filter(|entry| name_of(&entry.path()).ends_with(STAGED))
+                .filter(|entry| shelf::name_of(&entry.path()).ends_with(STAGED))
                 .count())
         }
 
@@ -617,7 +507,7 @@ mod tests {
         files.reopen()?;
         assert_eq!(files.contents()?, ["new", "new"]);
         assert_eq!((files.litter()?, files.pending()?), (0, 0));
-        assert!(files.vault()?.given_up().is_empty());
+        assert!(files.vault()?.given_up.is_empty());
         Ok(())
     }
 
@@ -628,7 +518,7 @@ mod tests {
         fs::write(files.path("one"), "played")?;
         files.reopen()?;
         let one = files.path("one");
-        assert_eq!(files.vault()?.given_up(), [one]);
+        assert_eq!(files.vault()?.given_up, [one]);
         assert_eq!(files.contents()?, ["played", "new"]);
         assert_eq!((files.litter()?, files.pending()?), (0, 0));
         Ok(())
@@ -644,10 +534,17 @@ mod tests {
         fs::rename(&card, &away)?;
         files.reopen()?;
         fs::rename(&away, &card)?;
+        let as_it_was = |content: &str| Change {
+            path: card.join("save"),
+            before: Digest::of(content.as_bytes()),
+            content: content.as_bytes().to_vec(),
+        };
         let vault = files.vault()?;
-        vault.check(&card.join("save"), &Digest::of(b"new"))?;
-        let changed = vault.check(&card.join("save"), &Digest::of(b"old"));
+        let changed = vault.write("2".to_owned(), &[as_it_was("old")]);
         assert!(matches!(changed, Err(Error::Changed(_))));
+        assert_eq!(vault.content(), Some("1"));
+        vault.write("2".to_owned(), &[as_it_was("new")])?;
+        assert_eq!(vault.content(), Some("2"));
         Ok(())
     }
 
@@ -673,7 +570,7 @@ mod tests {
         let content = files.vault()?.read(&away.join("save"))?;
         assert_eq!(content, b"new");
         assert_eq!(files.pending()?, 0);
-        assert!(files.vault()?.given_up().is_empty());
+        assert!(files.vault()?.given_up.is_empty());
         Ok(())
     }
 
@@ -695,7 +592,7 @@ mod tests {
         fs::write(card.join("save"), "old")?;
         assert_eq!(files.vault()?.read(&card.join("save"))?, b"old");
         assert_eq!(files.pending()?, 0);
-        assert_eq!(files.vault()?.given_up(), [card.join("save")]);
+        assert_eq!(files.vault()?.given_up, [card.join("save")]);
         Ok(())
     }
 
@@ -705,7 +602,7 @@ mod tests {
         files.decide(&["one"])?;
         let staged = fs::read_dir(files.directory.path())?
             .flatten()
-            .find(|entry| name_of(&entry.path()).ends_with(STAGED))
+            .find(|entry| shelf::name_of(&entry.path()).ends_with(STAGED))
             .ok_or("nothing is staged")?;
         fs::write(staged.path(), "something else")?;
         files.reopen()?;

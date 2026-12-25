@@ -9,9 +9,9 @@ use hearth_boxes::desk::{
 };
 use hearth_boxes::family::{NameRefusal, Refusal};
 use hearth_boxes::keeper::{Answer, Failure, Keeper, Order, Question, Report};
-use hearth_boxes::session::{Blocked, BoxPlace, Elsewhere, Place, TwinAt};
+use hearth_boxes::saves::{Digest, GivenUp, Outcome};
+use hearth_boxes::session::{Blocked, BoxPlace, Elsewhere, Place, Session, TwinAt};
 use hearth_boxes::shown::{Destination, ShownCreature, ShownSlot, Truth};
-use hearth_boxes::vault::Digest;
 use hearth_controller::buttons::Button::{self, *};
 use hearth_design::navigation::Direction;
 use hearth_design::text_entry::{Arrangement, Edit, Input, Phase};
@@ -21,8 +21,8 @@ use crate::table::{BREAKS, Save, Table, TestFamily};
 type Result<T = ()> = std::result::Result<T, Box<dyn StdError>>;
 
 /// Without the threads: what a button asks for is done when it is pressed.
-struct Player {
-    desk: Desk,
+pub struct Player {
+    pub desk: Desk,
     keeper: Keeper<TestFamily>,
 }
 
@@ -36,12 +36,17 @@ impl Player {
             folder,
             ..Kept::default()
         };
+        let desk = Desk::new(kept, Some(table.folder()));
+        Ok(Self::new(desk, table.session()?))
+    }
+
+    pub fn new(desk: Desk, session: Session<TestFamily>) -> Self {
         let mut player = Self {
-            desk: Desk::new(kept, table.folder()),
-            keeper: Keeper::new(table.session()?, TestFamily, "en"),
+            desk,
+            keeper: Keeper::new(session, TestFamily, "en"),
         };
         player.settle();
-        Ok(player)
+        player
     }
 
     fn settle(&mut self) {
@@ -56,14 +61,14 @@ impl Player {
         }
     }
 
-    fn press(&mut self, buttons: &[Button]) {
+    pub fn press(&mut self, buttons: &[Button]) {
         for button in buttons {
             self.desk.press(*button);
             self.settle();
         }
     }
 
-    fn choose(&mut self, choice: Choice) {
+    pub fn choose(&mut self, choice: Choice) {
         let choices = self.desk.choices();
         let place = choices.iter().position(|one| *one == choice);
         assert!(place.is_some(), "{choice:?} is not in {choices:?}");
@@ -132,13 +137,13 @@ impl Player {
         Ok(names)
     }
 
-    fn names(&self, side: Side, slots: std::ops::Range<usize>) -> Vec<String> {
+    pub fn names(&self, side: Side, slots: std::ops::Range<usize>) -> Vec<String> {
         slots.map(|slot| self.name(side, slot)).collect()
     }
 }
 
 /// To the first slot of the game, from the first one at home.
-const TO_THE_GAME: [Button; 6] = [Right; 6];
+pub const TO_THE_GAME: [Button; 6] = [Right; 6];
 
 #[test]
 fn a_creature_is_taken_put_down_and_saved() -> Result {
@@ -369,7 +374,7 @@ fn the_buttons_wait_for_what_changes() -> Result {
         folder: Some(table.folder()),
         ..Kept::default()
     };
-    let mut desk = Desk::new(kept, table.folder());
+    let mut desk = Desk::new(kept, Some(table.folder()));
     assert_eq!(desk.waiting(), Some(Waiting::Looking));
     desk.press(Confirm);
     assert!(!desk.has_left());
@@ -802,7 +807,11 @@ fn a_change_that_did_not_reach_a_save_is_told_once() -> Result {
     fs::write(&file, serde_json::to_vec(&kept)?)?;
     let mut player = Player::at(&table)?;
     assert_eq!(player.desk.over(), Some(Over::Unfinished));
-    assert_eq!(player.desk.given_up(), [table.path("third")]);
+    let given_up = GivenUp {
+        name: "third.sav".to_owned(),
+        outcome: Outcome::NotReached,
+    };
+    assert_eq!(player.desk.given_up(), [given_up]);
     player.press(&[Confirm]);
     assert_eq!(player.desk.over(), None);
     player.press(&[Confirm]);

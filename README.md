@@ -49,7 +49,7 @@ dotnet publish family/src -r linux-x64 -o out
 cargo run -- --family out/hearth-boxes-family
 ```
 
-The first time, it asks for the folder of your saves. Put your games in the same folder to see pictures of the creatures: they are read from your games, and none come with Hearth Boxes. Without them, creatures show by name.
+On Hearth, it works with the games that you choose in its options, and Hearth keeps the saves from before. Elsewhere, it asks for the folder of your saves the first time. Put your games in the same folder to see pictures of the creatures: they are read from your games, and none come with Hearth Boxes. Without them, creatures show by name.
 
 [How the parts fit together](docs/protocol.md) and the [decision records](docs/adr) explain the code. Before changing it, read the [working rules](AGENTS.md).
 

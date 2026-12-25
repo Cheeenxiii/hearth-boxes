@@ -10,12 +10,14 @@ use anyhow::{Context, anyhow};
 use clap::Parser;
 use cxx_qt_lib::QGuiApplication;
 use hearth_boxes::bridge::{self, window, window::Window};
+use hearth_boxes::console::{self, Console, Exchange};
 use hearth_boxes::family::Program;
 use hearth_boxes::files::Directories;
 use hearth_boxes::keeper::{Failure, Keeper};
+use hearth_boxes::saves;
 use hearth_boxes::session::{self, COLLECTION, Session};
 use hearth_boxes::table::Table;
-use hearth_boxes::vault::{self, Vault};
+use hearth_boxes::vault::Vault;
 use hearth_controller::buttons::Button;
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
@@ -80,9 +82,15 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
             .into(),
     };
     let family = || Program::new(program.clone());
-    let session = Vault::open(directories.state.clone(), COLLECTION)
-        .map_err(session::Error::from)
-        .and_then(|vault| Session::open(family(), vault, language));
+    let state = &directories.state;
+    let session = match Exchange::of_the_console() {
+        Some(exchange) => Console::open(state, COLLECTION, exchange)
+            .map_err(session::Error::from)
+            .and_then(|console| Session::open(family(), console, language)),
+        None => Vault::open(state, COLLECTION)
+            .map_err(session::Error::from)
+            .and_then(|vault| Session::open(family(), vault, language)),
+    };
     let table = match session {
         Ok(session) => {
             let keeper = Keeper::new(session, family(), language);
@@ -90,7 +98,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         }
         Err(error) => {
             error!(%error, "the boxes do not open");
-            let is_busy = matches!(error, session::Error::Vault(vault::Error::Busy));
+            let is_busy = matches!(error, session::Error::Saves(saves::Error::Busy));
             Table::stopped(if is_busy {
                 Failure::Busy
             } else {
@@ -103,10 +111,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let listener = window
         .listener()
         .ok_or_else(|| anyhow!("the window is gone"))?;
-    // On the console, which has this socket, a controller already confirms with
-    // the button that the player expects.
-    let follows_labels = env::var_os("HEARTH_APP").is_none();
-    hearth_controller::listen(&BUTTONS, follows_labels, listener)
+    hearth_controller::listen(&BUTTONS, !console::swaps_confirm(), listener)
         .context("cannot listen to the controllers")?;
     let app = app
         .as_mut()

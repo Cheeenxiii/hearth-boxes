@@ -16,7 +16,6 @@ use tracing::error;
 use crate::bridge::view::{self, View};
 use crate::desk::{Boundary, Lasting, Over, Page, Side, Waiting};
 use crate::keeper::Failure;
-use crate::shelf;
 use crate::table::{News, Outcome, Table, Tell};
 
 #[cxx_qt::bridge(namespace = "hearth::boxes")]
@@ -162,7 +161,7 @@ pub mod ffi {
         #[qproperty(QMap_QString_QVariant, evolution, READ = evolution, NOTIFY = changed)]
         /// The creature that has the focus, before the player lets it go.
         #[qproperty(QMap_QString_QVariant, leaver, READ = leaver, NOTIFY = changed)]
-        /// The names of the saves that a former change did not reach.
+        /// The names of the saves for which a former change was not finished.
         #[qproperty(QStringList, given_up, cxx_name = "givenUp", READ = given_up, NOTIFY = changed)]
         /// What is held repeats: the view calls `tick()` at each
         /// frame.
@@ -357,7 +356,7 @@ impl Desk {
     }
 
     pub fn failure(&self) -> QString {
-        view::failure(self.table.desk.over()).into()
+        view::failure(&self.table.desk).into()
     }
 
     pub fn folders(&self) -> Object {
@@ -447,7 +446,7 @@ impl Desk {
     pub fn given_up(&self) -> QStringList {
         let mut names = QStringList::default();
         for save in self.table.desk.given_up() {
-            names.append(QString::from(&shelf::name_of(save)));
+            names.append(QString::from(&save.name));
         }
         names
     }
