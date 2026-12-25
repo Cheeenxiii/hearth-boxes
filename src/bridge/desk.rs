@@ -282,6 +282,7 @@ impl Desk {
     pub fn button_labels(&self) -> i32 {
         match self.table.hand.labels {
             Labels::Position => ButtonLabels::Position,
+            Labels::Remote => ButtonLabels::Remote,
             Labels::Xbox => ButtonLabels::Xbox,
             Labels::PlayStation => ButtonLabels::PlayStation,
             Labels::Nintendo => ButtonLabels::Nintendo,
